@@ -7,7 +7,7 @@ export interface MaterialIconProps {
 }
 
 export const MaterialIcon: React.FC<MaterialIconProps> = ({ name, className, 'aria-hidden': ariaHidden }) => (
-    <span className={`material-symbols-outlined ${className ?? ''}`} aria-hidden={ariaHidden}>{name}</span>
+    <span className={`material-symbols-outlined ${className ?? ''}`} aria-hidden={ariaHidden ?? true}>{name}</span>
 );
 
 export const FieldSet: React.FC<{ legend: string; children: React.ReactNode; }> = ({ legend, children }) => (

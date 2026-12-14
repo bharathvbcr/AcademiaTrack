@@ -54,7 +54,7 @@ const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, appl
 
                     {applications.length < 2 ? (
                         <div className="px-6 py-16 text-center">
-                            <span className="material-symbols-outlined text-4xl text-[#a1a1aa] mb-3 block">compare</span>
+                            <MaterialIcon name="compare" className="text-4xl text-[#a1a1aa] mb-3 block" />
                             <p className="text-[#f4f4f5] font-medium">Select at least 2 applications to compare</p>
                             <p className="text-sm text-[#a1a1aa] mt-1">Enter selection mode and pick the schools you want to evaluate.</p>
                         </div>

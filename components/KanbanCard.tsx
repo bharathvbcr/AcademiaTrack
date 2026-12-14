@@ -3,6 +3,7 @@ import { Draggable } from '@hello-pangea/dnd';
 import { Application } from '../types';
 import { getDeadlineInfo } from '../constants';
 import { useUniversityLogo } from '../hooks/useUniversityLogo';
+import { MaterialIcon } from './ApplicationFormUI';
 
 const DeadlineBadge: React.FC<{ deadline: string | null }> = ({ deadline }) => {
   const info = getDeadlineInfo(deadline);
@@ -62,7 +63,7 @@ const KanbanCard: React.FC<KanbanCardProps> = React.memo(({ application, index, 
               )}
               {application.isPinned && (
                 <span className="text-[#a1a1aa] mr-1 inline-block align-text-bottom shrink-0">
-                  <span className="material-symbols-outlined text-sm">push_pin</span>
+                  <MaterialIcon name="push_pin" className="text-sm" />
                 </span>
               )}
               <span className="truncate">{application.universityName}</span>
@@ -77,7 +78,7 @@ const KanbanCard: React.FC<KanbanCardProps> = React.memo(({ application, index, 
                   title="Delete"
                   aria-label={`Delete ${application.universityName}`}
                 >
-                  <span className="material-symbols-outlined text-sm">delete</span>
+                  <MaterialIcon name="delete" className="text-sm" />
                 </button>
               )}
               <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100 transition-opacity">
@@ -88,7 +89,7 @@ const KanbanCard: React.FC<KanbanCardProps> = React.memo(({ application, index, 
                   title="Duplicate"
                   aria-label="Duplicate application"
                 >
-                  <span className="material-symbols-outlined text-sm">content_copy</span>
+                  <MaterialIcon name="content_copy" className="text-sm" />
                 </button>
               )}
               {onUpdate && (
@@ -101,7 +102,7 @@ const KanbanCard: React.FC<KanbanCardProps> = React.memo(({ application, index, 
                   title={application.isPinned ? 'Unpin' : 'Pin to top'}
                   aria-label={application.isPinned ? 'Unpin' : 'Pin to top'}
                 >
-                  <span className="material-symbols-outlined text-sm">push_pin</span>
+                  <MaterialIcon name="push_pin" className="text-sm" />
                 </button>
               )}
               </div>
@@ -114,7 +115,7 @@ const KanbanCard: React.FC<KanbanCardProps> = React.memo(({ application, index, 
           <div className="flex justify-between items-center text-xs gap-1">
             {application.tags && application.tags.length > 0 && (
               <span className="text-xs text-[#f4f4f5]" title={application.tags.join(', ')}>
-                <span className="material-symbols-outlined text-xs">sell</span>
+                <MaterialIcon name="sell" className="text-xs" />
               </span>
             )}
             {deadlineDate ? (
@@ -122,7 +123,7 @@ const KanbanCard: React.FC<KanbanCardProps> = React.memo(({ application, index, 
             ) : (
               <span></span>
             )}
-            <span className="material-symbols-outlined text-[#a1a1aa]/60 text-sm ml-auto">drag_indicator</span>
+            <MaterialIcon name="drag_indicator" className="text-[#a1a1aa]/60 text-sm ml-auto" />
           </div>
         </div>
       )}

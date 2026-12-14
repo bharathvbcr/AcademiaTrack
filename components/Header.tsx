@@ -412,6 +412,7 @@ const Header: React.FC<HeaderProps> = ({
           <Tooltip content="Add New Faculty Contact">
             <button
               onClick={onAddFaculty}
+              aria-label="Add new faculty contact"
               className="flex items-center gap-2 px-3 py-2 border border-[#dc2626]/20 bg-[rgba(220,38,38,0.1)] rounded-xl text-sm font-medium text-[#f4f4f5] hover:bg-[rgba(220,38,38,0.2)] transition-colors"
             >
               <MaterialIcon name="person_add" className="text-lg text-[#a1a1aa]" />

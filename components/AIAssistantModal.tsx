@@ -363,7 +363,7 @@ const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                                                     </>
                                                 ) : (
                                                     <span className="inline-flex items-center gap-2 text-[#a1a1aa]/70 text-sm">
-                                                        <span className="material-symbols-outlined animate-spin text-sm">progress_activity</span>
+                                                        <MaterialIcon name="progress_activity" className="animate-spin text-sm" />
                                                         Thinking…
                                                     </span>
                                                 )

@@ -96,6 +96,7 @@ const DashboardAIBriefing: React.FC<DashboardAIBriefingProps> = ({
                         onClick={() => setMinimized((m) => !m)}
                         className="p-1 rounded-md text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
                         title={minimized ? 'Expand' : 'Minimize'}
+                        aria-label={minimized ? 'Expand AI briefing' : 'Minimize AI briefing'}
                     >
                         <MaterialIcon name={minimized ? 'expand_more' : 'expand_less'} className="text-base" />
                     </button>
@@ -142,7 +143,7 @@ const DashboardAIBriefing: React.FC<DashboardAIBriefingProps> = ({
                                                 </div>
                                             ) : (
                                                 <span className="inline-flex items-center gap-2 text-[#a1a1aa]/70 text-sm">
-                                                    <span className="material-symbols-outlined animate-spin text-sm">progress_activity</span>
+                                                    <MaterialIcon name="progress_activity" className="animate-spin text-sm" />
                                                     Reading your portfolio…
                                                 </span>
                                             )}
