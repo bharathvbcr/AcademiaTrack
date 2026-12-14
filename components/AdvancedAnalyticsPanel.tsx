@@ -33,7 +33,7 @@ const AdvancedAnalyticsPanel: React.FC<AdvancedAnalyticsPanelProps> = ({ applica
           <div key={metric.id} className="rounded-lg border border-[#27272a] bg-[#09090b] p-3">
             <div className="text-xs text-[#a1a1aa]">{metric.name}</div>
             <div className="mt-1 text-lg font-semibold">
-              {metric.unit === '$' ? '$' : ''}{metric.value}{metric.unit && metric.unit !== '$' ? metric.unit : ''}
+              {metric.value}{metric.unit ? ` ${metric.unit}` : ''}
             </div>
           </div>
         ))}

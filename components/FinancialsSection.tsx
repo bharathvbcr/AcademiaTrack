@@ -10,6 +10,8 @@ import {
 } from '../types';
 import { MaterialIcon, formInputClass, formLabelUpperClass, formCheckboxClass } from './ApplicationFormUI';
 import { SCHOLARSHIP_STATUS_COLORS } from '../constants';
+import { DEFAULT_CURRENCY, SUPPORTED_CURRENCIES } from '../utils/financialCalculator';
+import { getCurrencySymbol } from '../utils/formatters';
 
 interface FinancialsSectionProps {
     appData: Application;
@@ -49,6 +51,14 @@ const FinancialsSection: React.FC<FinancialsSectionProps> = ({
         notes: ''
     };
 
+    const appCurrency = appData.currency || DEFAULT_CURRENCY;
+    const offerCurrency = offer.currency || appCurrency;
+    const offerCurrencySymbol = getCurrencySymbol(offerCurrency);
+    const getCurrencyOptions = (activeCode: string) =>
+        SUPPORTED_CURRENCIES.some(c => c.code === activeCode)
+            ? SUPPORTED_CURRENCIES
+            : [...SUPPORTED_CURRENCIES, { code: activeCode, name: activeCode }];
+
     return (
         <div className="space-y-6">
             <div className="flex items-center space-x-2 text-[#f4f4f5] border-b border-[#27272a] pb-2">
@@ -76,16 +86,35 @@ const FinancialsSection: React.FC<FinancialsSectionProps> = ({
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-fade-in">
                         <div className="space-y-1">
                             <label className={formLabelUpperClass}>Stipend Amount</label>
-                            <div className="relative">
-                                <span className="absolute left-3 top-2.5 text-[#a1a1aa]">$</span>
-                                <input
-                                    type="number"
-                                    name="stipendAmount"
-                                    value={offer.stipendAmount}
-                                    onChange={handleFinancialNumericChange}
-                                    className={`${formInputClass} pl-8`}
-                                    placeholder="0"
-                                />
+                            <div className="flex items-center gap-2">
+                                <div className="flex-1 flex items-center liquid-glass-input border border-[#27272a] bg-[#18181b] rounded-lg focus-within:ring-2 focus-within:ring-[#dc2626] focus-within:border-transparent transition">
+                                    <span
+                                        className="pl-3 pr-1.5 text-sm text-[#a1a1aa] select-none shrink-0"
+                                        data-testid="stipend-currency-prefix"
+                                    >
+                                        {offerCurrencySymbol}
+                                    </span>
+                                    <input
+                                        type="number"
+                                        name="stipendAmount"
+                                        aria-label="Stipend Amount"
+                                        value={offer.stipendAmount}
+                                        onChange={handleFinancialNumericChange}
+                                        className="w-full py-2 pr-3 bg-transparent text-[#f4f4f5] placeholder:text-[#a1a1aa]/50 focus:outline-none"
+                                        placeholder="0"
+                                    />
+                                </div>
+                                <select
+                                    name="currency"
+                                    aria-label="Stipend Currency"
+                                    value={offerCurrency}
+                                    onChange={handleFinancialOfferChange}
+                                    className="w-24 px-2 py-2 liquid-glass-input border border-[#27272a] bg-[#18181b] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#dc2626] text-[#f4f4f5] text-sm"
+                                >
+                                    {getCurrencyOptions(offerCurrency).map(curr => (
+                                        <option key={curr.code} value={curr.code}>{curr.code}</option>
+                                    ))}
+                                </select>
                             </div>
                         </div>
 
@@ -259,17 +288,42 @@ const FinancialsSection: React.FC<FinancialsSectionProps> = ({
 
                                     <div className="space-y-1">
                                         <label className={formLabelUpperClass}>Amount</label>
-                                        <div className="relative">
-                                            <span className="absolute left-3 top-2.5 text-[#a1a1aa]">$</span>
-                                            <input
-                                                type="number"
-                                                value={scholarship.amount}
-                                                onChange={(e) => handleScholarshipChange(index, e)}
-                                                name="amount"
-                                                className={`${formInputClass} pl-8`}
-                                                placeholder="0"
-                                            />
-                                        </div>
+                                        {(() => {
+                                            const schCurrency = scholarship.currency || appCurrency;
+                                            const schSymbol = getCurrencySymbol(schCurrency);
+                                            return (
+                                                <div className="flex items-center gap-2">
+                                                    <div className="flex-1 flex items-center liquid-glass-input border border-[#27272a] bg-[#18181b] rounded-lg focus-within:ring-2 focus-within:ring-[#dc2626] focus-within:border-transparent transition">
+                                                        <span
+                                                            className="pl-3 pr-1.5 text-sm text-[#a1a1aa] select-none shrink-0"
+                                                            data-testid={`scholarship-currency-prefix-${index}`}
+                                                        >
+                                                            {schSymbol}
+                                                        </span>
+                                                        <input
+                                                            type="number"
+                                                            aria-label="Scholarship Amount"
+                                                            value={scholarship.amount}
+                                                            onChange={(e) => handleScholarshipChange(index, e)}
+                                                            name="amount"
+                                                            className="w-full py-2 pr-3 bg-transparent text-[#f4f4f5] placeholder:text-[#a1a1aa]/50 focus:outline-none"
+                                                            placeholder="0"
+                                                        />
+                                                    </div>
+                                                    <select
+                                                        name="currency"
+                                                        aria-label={`Scholarship Currency ${index + 1}`}
+                                                        value={schCurrency}
+                                                        onChange={(e) => handleScholarshipChange(index, e)}
+                                                        className="w-24 px-2 py-2 liquid-glass-input border border-[#27272a] bg-[#18181b] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#dc2626] text-[#f4f4f5] text-sm"
+                                                    >
+                                                        {getCurrencyOptions(schCurrency).map(curr => (
+                                                            <option key={curr.code} value={curr.code}>{curr.code}</option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            );
+                                        })()}
                                     </div>
 
                                     <div className="space-y-1">
