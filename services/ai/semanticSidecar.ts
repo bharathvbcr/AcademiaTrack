@@ -2,6 +2,7 @@
  * Desktop integration for the Python semantic sidecar (Tauri auto-start + status).
  */
 import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { isTauriRuntime } from '../../lib/desktopBridge';
 import { AISettings } from './types';
 import {
@@ -12,6 +13,8 @@ import {
     SemanticHealthResponse,
     setSemanticAuthToken,
 } from './semanticBridge';
+
+export const SEMANTIC_SIDECAR_STATUS_EVENT = 'semantic-sidecar-status';
 
 export type SemanticSidecarPhase =
     | 'stopped'
@@ -88,13 +91,29 @@ function normalizeSidecarStatus(raw: RawSidecarStatus): SemanticSidecarStatus {
     };
 }
 
-export function shouldManageSemanticSidecar(settings: AISettings): boolean {
+export function isSemanticRoutingDesired(settings: AISettings): boolean {
     return (
-        isTauriRuntime() &&
         settings.enabled &&
         settings.provider === 'ollama' &&
         resolveSemanticEnabled(settings)
     );
+}
+
+export function shouldManageSemanticSidecar(settings: AISettings): boolean {
+    return isTauriRuntime() && isSemanticRoutingDesired(settings);
+}
+
+export function healthFromSidecarStatus(
+    sidecar: SemanticSidecarStatus | null,
+): SemanticHealthResponse | null {
+    if (!sidecar) return null;
+    if (!sidecar.healthEnabled && !sidecar.healthReady) {
+        return null;
+    }
+    return {
+        enabled: sidecar.healthEnabled,
+        ready: sidecar.healthReady,
+    };
 }
 
 export function formatSemanticRuntimeLabel(status: SemanticRuntimeStatus): string {
@@ -115,7 +134,7 @@ export function buildSemanticRuntimeStatus(
     health: SemanticHealthResponse | null,
     sidecar: SemanticSidecarStatus | null,
 ): SemanticRuntimeStatus {
-    const desired = shouldManageSemanticSidecar(settings) || resolveSemanticEnabled(settings);
+    const desired = isSemanticRoutingDesired(settings);
     const ready = Boolean(health?.enabled && health?.ready);
     const status: SemanticRuntimeStatus = {
         desired,
@@ -126,6 +145,61 @@ export function buildSemanticRuntimeStatus(
     };
     status.label = formatSemanticRuntimeLabel(status);
     return status;
+}
+
+export function buildSemanticRuntimeStatusFromSidecar(
+    settings: AISettings,
+    sidecar: SemanticSidecarStatus | null,
+): SemanticRuntimeStatus {
+    return buildSemanticRuntimeStatus(settings, healthFromSidecarStatus(sidecar), sidecar);
+}
+
+export function areSemanticRuntimeStatusesEqual(
+    a: SemanticRuntimeStatus,
+    b: SemanticRuntimeStatus,
+): boolean {
+    if (a === b) return true;
+    if (a.desired !== b.desired || a.ready !== b.ready || a.label !== b.label) {
+        return false;
+    }
+    if ((a.health === null) !== (b.health === null)) {
+        return false;
+    }
+    if (a.health && b.health) {
+        if (a.health.enabled !== b.health.enabled || a.health.ready !== b.health.ready) {
+            return false;
+        }
+    }
+    if ((a.sidecar === null) !== (b.sidecar === null)) {
+        return false;
+    }
+    if (a.sidecar && b.sidecar) {
+        if (
+            a.sidecar.phase !== b.sidecar.phase ||
+            a.sidecar.port !== b.sidecar.port ||
+            a.sidecar.spawnedByApp !== b.sidecar.spawnedByApp ||
+            (a.sidecar.pid ?? null) !== (b.sidecar.pid ?? null) ||
+            (a.sidecar.error ?? null) !== (b.sidecar.error ?? null) ||
+            a.sidecar.healthEnabled !== b.sidecar.healthEnabled ||
+            a.sidecar.healthReady !== b.sidecar.healthReady ||
+            (a.sidecar.authToken ?? null) !== (b.sidecar.authToken ?? null)
+        ) {
+            return false;
+        }
+    }
+    return true;
+}
+
+export async function subscribeSemanticSidecarStatus(
+    onStatus: (status: SemanticSidecarStatus) => void,
+): Promise<UnlistenFn> {
+    if (!isTauriRuntime()) {
+        return () => {};
+    }
+    return listen<RawSidecarStatus>(SEMANTIC_SIDECAR_STATUS_EVENT, (event) => {
+        if (!event.payload) return;
+        onStatus(normalizeSidecarStatus(event.payload));
+    });
 }
 
 export async function invokeStartSemanticSidecar(
