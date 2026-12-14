@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { backdropVariants, modalVariants } from '../hooks/useAnimations';
 import {
-  Application, FacultyContactStatus, ProgramType,
+  Application, FacultyContactStatus, GlobalRecommender, ProgramType,
   LocationDetails, UniversityResult
 } from '../types';
 import { useUniversityData } from '../hooks/useUniversityData';
@@ -34,9 +34,22 @@ interface ApplicationModalProps {
   onSave: (app: Application) => void;
   onDelete?: (id: string) => void;
   applications: Application[];
+  globalRecommenders?: GlobalRecommender[];
+  onAddGlobalRecommender?: (
+    recommender: Omit<GlobalRecommender, 'id' | 'applicationIds'>
+  ) => GlobalRecommender;
 }
 
-const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, applicationToEdit, onSave, onDelete, applications }) => {
+const ApplicationModal: React.FC<ApplicationModalProps> = ({
+  isOpen,
+  onClose,
+  applicationToEdit,
+  onSave,
+  onDelete,
+  applications,
+  globalRecommenders = [],
+  onAddGlobalRecommender,
+}) => {
   const {
     universitySuggestions,
     showSuggestions,
@@ -84,6 +97,7 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
     handleOpenEssayDraftFile,
     handleRemoveEssayDraftFile,
     handleRecommenderChange,
+    updateRecommenderFields,
     addRecommender,
     removeRecommender,
     addReminder,
@@ -398,10 +412,13 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
                 <RecommenderSection
                   appData={appData}
                   handleRecommenderChange={handleRecommenderChange}
+                  updateRecommenderFields={updateRecommenderFields}
                   addRecommender={addRecommender}
                   removeRecommender={removeRecommender}
                   isRecommenderOpen={isRecommenderOpen}
                   setIsRecommenderOpen={setIsRecommenderOpen}
+                  globalRecommenders={globalRecommenders}
+                  onAddGlobalRecommender={onAddGlobalRecommender}
                 />
                 <FinancialsSection
                   appData={appData}

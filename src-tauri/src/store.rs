@@ -17,7 +17,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Must match `CURRENT_DATA_VERSION` in `utils/dataMigration.ts`.
-pub const CURRENT_DATA_VERSION: u64 = 3;
+pub const CURRENT_DATA_VERSION: u64 = 4;
 pub const MAX_BYTES: usize = 50 * 1024 * 1024;
 pub const BUNDLE_ID: &str = "com.bharathvbcr.academiatrack";
 
@@ -1376,6 +1376,7 @@ fn empty_document() -> Value {
   json!({
     "version": CURRENT_DATA_VERSION,
     "applications": [],
+    "recommenders": [],
     "lastUpdated": Utc::now().to_rfc3339(),
   })
 }
@@ -1435,6 +1436,7 @@ fn migrate(mut data: Value) -> Result<Value, String> {
       0 => migrate_0(data)?,
       1 => migrate_1(data)?,
       2 => migrate_2(data)?,
+      3 => migrate_3(data)?,
       _ => return Err(format!("no migration for data.json version {version}")),
     };
     version += 1;
@@ -1491,6 +1493,185 @@ fn migrate_2(data: Value) -> Result<Value, String> {
   Ok(doc)
 }
 
+fn recommender_dedup_key(rec: &Map<String, Value>) -> Option<String> {
+  let email = rec
+    .get("email")
+    .and_then(|v| v.as_str())
+    .unwrap_or("")
+    .trim()
+    .to_lowercase();
+  if !email.is_empty() {
+    return Some(format!("email:{email}"));
+  }
+  let name = rec
+    .get("name")
+    .and_then(|v| v.as_str())
+    .unwrap_or("")
+    .trim()
+    .to_lowercase();
+  let title = rec
+    .get("title")
+    .and_then(|v| v.as_str())
+    .unwrap_or("")
+    .trim()
+    .to_lowercase();
+  if !name.is_empty() || !title.is_empty() {
+    return Some(format!("name:{name}|title:{title}"));
+  }
+  None
+}
+
+fn migrate_3(data: Value) -> Result<Value, String> {
+  use std::collections::{HashMap, HashSet};
+
+  let mut doc = data;
+  let mut global_recommenders: Vec<Map<String, Value>> = Vec::new();
+  let mut by_key: HashMap<String, usize> = HashMap::new();
+  let mut by_id: HashMap<String, usize> = HashMap::new();
+  let mut used_ids: HashSet<String> = HashSet::new();
+
+  if let Some(existing_globals) = doc.get("recommenders").and_then(|v| v.as_array()) {
+    for item in existing_globals {
+      let Some(obj) = item.as_object() else {
+        continue;
+      };
+      let Some(id) = obj.get("id").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) else {
+        continue;
+      };
+      let mut cloned = obj.clone();
+      cloned.entry("name").or_insert_with(|| json!(""));
+      cloned.entry("title").or_insert_with(|| json!(""));
+      cloned.entry("institution").or_insert_with(|| json!(""));
+      cloned.entry("email").or_insert_with(|| json!(""));
+      cloned.entry("relationship").or_insert_with(|| json!(""));
+      cloned.entry("notes").or_insert_with(|| json!(""));
+      if !cloned.get("applicationIds").map(|v| v.is_array()).unwrap_or(false) {
+        cloned.insert("applicationIds".to_string(), json!([]));
+      }
+      let idx = global_recommenders.len();
+      let id_owned = id.to_string();
+      used_ids.insert(id_owned.clone());
+      by_id.insert(id_owned, idx);
+      if let Some(key) = recommender_dedup_key(&cloned) {
+        by_key.entry(key).or_insert(idx);
+      }
+      global_recommenders.push(cloned);
+    }
+  }
+
+  let mut next_id_counter: usize = 1;
+
+  if let Some(apps) = doc.get_mut("applications").and_then(|v| v.as_array_mut()) {
+    for app in apps.iter_mut() {
+      let Some(app_obj) = app.as_object_mut() else {
+        continue;
+      };
+      let app_id = app_obj
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+      let Some(recs) = app_obj.get_mut("recommenders").and_then(|v| v.as_array_mut()) else {
+        continue;
+      };
+
+      for rec in recs.iter_mut() {
+        let Some(rec_obj) = rec.as_object_mut() else {
+          continue;
+        };
+
+        let mut target_idx: Option<usize> = rec_obj
+          .get("globalRecommenderId")
+          .and_then(|v| v.as_str())
+          .filter(|s| !s.is_empty())
+          .and_then(|id| by_id.get(id).copied());
+
+        let key = recommender_dedup_key(rec_obj);
+        if target_idx.is_none() {
+          if let Some(ref k) = key {
+            target_idx = by_key.get(k).copied();
+          }
+        }
+
+        if target_idx.is_none() {
+          if let Some(ref k) = key {
+            while used_ids.contains(&format!("global-rec-{next_id_counter}")) {
+              next_id_counter += 1;
+            }
+            let new_id = format!("global-rec-{next_id_counter}");
+            next_id_counter += 1;
+            used_ids.insert(new_id.clone());
+
+            let name = rec_obj.get("name").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+            let title = rec_obj.get("title").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+            let email = rec_obj.get("email").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+            let relationship = rec_obj
+              .get("relationship")
+              .and_then(|v| v.as_str())
+              .unwrap_or("")
+              .trim()
+              .to_string();
+
+            let mut global_rec = Map::new();
+            global_rec.insert("id".to_string(), Value::String(new_id.clone()));
+            global_rec.insert("name".to_string(), Value::String(name));
+            global_rec.insert("title".to_string(), Value::String(title));
+            global_rec.insert("institution".to_string(), Value::String(String::new()));
+            global_rec.insert("email".to_string(), Value::String(email));
+            global_rec.insert("relationship".to_string(), Value::String(relationship));
+            global_rec.insert("notes".to_string(), Value::String(String::new()));
+            global_rec.insert("applicationIds".to_string(), json!([]));
+
+            let idx = global_recommenders.len();
+            global_recommenders.push(global_rec);
+            by_id.insert(new_id, idx);
+            by_key.insert(k.clone(), idx);
+            target_idx = Some(idx);
+          }
+        }
+
+        let Some(idx) = target_idx else {
+          continue;
+        };
+
+        let target = &mut global_recommenders[idx];
+        for field in ["name", "title", "email", "relationship"] {
+          let current_empty = target
+            .get(field)
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().is_empty())
+            .unwrap_or(true);
+          if current_empty {
+            if let Some(candidate) = rec_obj.get(field).and_then(|v| v.as_str()).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+              target.insert(field.to_string(), Value::String(candidate.to_string()));
+            }
+          }
+        }
+        if !app_id.is_empty() {
+          if let Some(app_ids) = target.get_mut("applicationIds").and_then(|v| v.as_array_mut()) {
+            let already_linked = app_ids.iter().any(|v| v.as_str() == Some(app_id.as_str()));
+            if !already_linked {
+              app_ids.push(Value::String(app_id.clone()));
+            }
+          }
+        }
+
+        if let Some(global_id) = target.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()) {
+          rec_obj.insert("globalRecommenderId".to_string(), Value::String(global_id));
+        }
+      }
+    }
+  }
+
+  let recommenders_value = Value::Array(global_recommenders.into_iter().map(Value::Object).collect());
+  if let Some(object) = doc.as_object_mut() {
+    object.insert("version".to_string(), json!(4));
+    object.insert("recommenders".to_string(), recommenders_value);
+    object.insert("lastUpdated".to_string(), Value::String(Utc::now().to_rfc3339()));
+  }
+  Ok(doc)
+}
+
 fn wrap_document(version: u64, applications: Value) -> Value {
   json!({
     "version": version,
@@ -1502,6 +1683,7 @@ fn wrap_document(version: u64, applications: Value) -> Value {
 fn schema_ok(value: &Value) -> bool {
   value.get("version").and_then(|version| version.as_u64()).is_some()
     && value.get("applications").and_then(|apps| apps.as_array()).is_some()
+    && value.get("recommenders").map(|recs| recs.is_array()).unwrap_or(true)
     && value.get("lastUpdated").and_then(|stamp| stamp.as_str()).is_some()
 }
 
@@ -1748,7 +1930,7 @@ mod tests {
   #[test]
   fn schema_version_matches_typescript() {
     let migration = include_str!("../../utils/dataMigration.ts");
-    assert!(migration.contains("export const CURRENT_DATA_VERSION = 3;"));
+    assert!(migration.contains("export const CURRENT_DATA_VERSION = 4;"));
     let enums = include_str!("../../types/enums.ts");
     for (_, status) in CANONICAL_STATUSES {
       assert!(enums.contains(&format!("'{status}'")), "{status}");
@@ -1765,7 +1947,7 @@ mod tests {
   }
 
   #[test]
-  fn add_writes_ui_shaped_version_3_document() {
+  fn add_writes_ui_shaped_version_4_document() {
     let dir = TempDir::new();
     let store = dir.store();
     let added = store.add_application(sample("MIT", "EECS PhD")).unwrap();
@@ -1774,8 +1956,9 @@ mod tests {
     assert_eq!(added["gre"]["status"], "Not Applicable");
     assert!(added["facultyContacts"].is_array());
     let raw = store.load_raw().unwrap().unwrap();
-    assert_eq!(raw["version"], 3);
+    assert_eq!(raw["version"], 4);
     assert_eq!(raw["applications"].as_array().unwrap().len(), 1);
+    assert!(raw["recommenders"].as_array().unwrap().is_empty());
     assert!(!store.data_path().with_extension("json.tmp").exists());
     assert!(store.root().join(HISTORY_FILE).exists());
   }
@@ -1809,9 +1992,97 @@ mod tests {
     assert_eq!(fs::read(store.data_path()).unwrap(), br#"[{"id":"old","universityName":"CMU","programName":"ML"}]"#);
     store.add_application(sample("Berkeley", "EECS")).unwrap();
     let saved = store.load_raw().unwrap().unwrap();
-    assert_eq!(saved["version"], 3);
+    assert_eq!(saved["version"], 4);
     assert_eq!(saved["applications"].as_array().unwrap().len(), 2);
     assert_eq!(saved["applications"][0]["id"], "old");
+  }
+
+  #[test]
+  fn migrates_v3_inline_recommenders_to_v4_directory() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let v3 = json!({
+      "version": 3,
+      "extraRoot": "keep",
+      "lastUpdated": "2026-01-01T00:00:00Z",
+      "applications": [
+        {
+          "id": "app-1",
+          "universityName": "MIT",
+          "programName": "CS PhD",
+          "recommenders": [
+            {
+              "id": "r1",
+              "name": "Prof. Ada Lovelace",
+              "title": "Professor",
+              "email": "ADA@MIT.EDU ",
+              "relationship": "Advisor",
+              "status": "Requested",
+              "dateRequested": "2026-10-01",
+              "dateSubmitted": null,
+              "notes": "First school"
+            },
+            {
+              "id": "r2",
+              "name": "Dr. Alan Turing",
+              "title": "Chair",
+              "email": "",
+              "relationship": "Mentor",
+              "status": "Not Started",
+              "dateRequested": null,
+              "dateSubmitted": null,
+              "notes": ""
+            }
+          ]
+        },
+        {
+          "id": "app-2",
+          "universityName": "Stanford",
+          "programName": "CS PhD",
+          "recommenders": [
+            {
+              "id": "r3",
+              "name": "Prof. Ada Lovelace",
+              "title": "Professor",
+              "email": "ada@mit.edu",
+              "relationship": "Advisor",
+              "status": "Submitted",
+              "dateRequested": "2026-10-01",
+              "dateSubmitted": "2026-10-15",
+              "notes": "Second school"
+            },
+            {
+              "id": "r4",
+              "name": "  dr. alan turing ",
+              "title": "chair",
+              "email": "",
+              "relationship": "Mentor",
+              "status": "Requested",
+              "dateRequested": null,
+              "dateSubmitted": null,
+              "notes": ""
+            }
+          ]
+        }
+      ]
+    });
+    fs::write(store.data_path(), serde_json::to_vec(&v3).unwrap()).unwrap();
+    store.add_application(sample("CMU", "ML PhD")).unwrap();
+    let saved = store.load_raw().unwrap().unwrap();
+    assert_eq!(saved["version"], 4);
+    assert_eq!(saved["extraRoot"], "keep");
+    let recs = saved["recommenders"].as_array().unwrap();
+    assert_eq!(recs.len(), 2);
+    assert_eq!(recs[0]["id"], "global-rec-1");
+    assert_eq!(recs[0]["email"], "ADA@MIT.EDU");
+    assert_eq!(recs[0]["applicationIds"], json!(["app-1", "app-2"]));
+    assert_eq!(recs[1]["id"], "global-rec-2");
+    assert_eq!(recs[1]["name"], "Dr. Alan Turing");
+    assert_eq!(recs[1]["applicationIds"], json!(["app-1", "app-2"]));
+    assert_eq!(saved["applications"][0]["recommenders"][0]["globalRecommenderId"], "global-rec-1");
+    assert_eq!(saved["applications"][1]["recommenders"][0]["globalRecommenderId"], "global-rec-1");
+    assert_eq!(saved["applications"][0]["recommenders"][1]["globalRecommenderId"], "global-rec-2");
+    assert_eq!(saved["applications"][1]["recommenders"][1]["globalRecommenderId"], "global-rec-2");
   }
 
   #[test]
@@ -1820,13 +2091,13 @@ mod tests {
     let store = dir.store();
     fs::write(
       store.data_path(),
-      r#"{"version":4,"applications":[{"id":"a","universityName":"U","programName":"P"}],"lastUpdated":"2026-01-01T00:00:00Z"}"#,
+      r#"{"version":5,"applications":[{"id":"a","universityName":"U","programName":"P"}],"recommenders":[],"lastUpdated":"2026-01-01T00:00:00Z"}"#,
     )
     .unwrap();
     let error = store.add_application(sample("U2", "P2")).unwrap_err();
-    assert!(error.contains("version 4"), "{error}");
+    assert!(error.contains("version 5"), "{error}");
     let text = fs::read_to_string(store.data_path()).unwrap();
-    assert!(text.contains("\"version\":4") || text.contains("\"version\": 4"));
+    assert!(text.contains("\"version\":5") || text.contains("\"version\": 5"));
   }
 
   #[test]

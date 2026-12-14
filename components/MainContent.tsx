@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Application, ApplicationStatus } from '../types';
+import { Application, ApplicationStatus, GlobalRecommender } from '../types';
 import { SortConfig, SortKey } from '../hooks/useSortAndFilter';
 import { DropResult } from '@hello-pangea/dnd';
 import { pageVariants } from '../hooks/useAnimations';
@@ -49,6 +49,16 @@ interface MainContentProps {
     ai: UseAIReturn;
     /** Opens Settings on the AI tab so the user can configure a local model. */
     onConfigureAI: () => void;
+    globalRecommenders?: GlobalRecommender[];
+    addGlobalRecommender?: (
+        recommender: Omit<GlobalRecommender, 'id' | 'applicationIds'>
+    ) => GlobalRecommender;
+    updateGlobalRecommender?: (recommender: GlobalRecommender) => void;
+    deleteGlobalRecommender?: (id: string, mode?: 'unlink' | 'remove') => void;
+    assignGlobalRecommenderToApplications?: (
+        globalRecommenderId: string,
+        applicationIds: string[]
+    ) => number;
 }
 
 const LoadingFallback: React.FC<{ text?: string }> = ({ text }) => (
@@ -83,6 +93,11 @@ const MainContent: React.FC<MainContentProps> = ({
     onBulkCompare,
     ai,
     onConfigureAI,
+    globalRecommenders,
+    addGlobalRecommender,
+    updateGlobalRecommender,
+    deleteGlobalRecommender,
+    assignGlobalRecommenderToApplications,
 }) => {
     const { isSelectionMode, selectedIds, onToggleSelection, onEnterSelectionMode } = useBulkSelectionContext();
     const { openModal, requestDelete, requestDeleteUniversity, requestRenameUniversity, requestSetUniversityStatus, updateApplication, duplicateApplication } = useApplicationActionsContext();
@@ -172,6 +187,11 @@ const MainContent: React.FC<MainContentProps> = ({
                             applications={applications}
                             updateApplication={updateApplication}
                             openModal={openModal}
+                            globalRecommenders={globalRecommenders}
+                            addGlobalRecommender={addGlobalRecommender}
+                            updateGlobalRecommender={updateGlobalRecommender}
+                            deleteGlobalRecommender={deleteGlobalRecommender}
+                            assignGlobalRecommenderToApplications={assignGlobalRecommenderToApplications}
                         />
                     </Suspense>
                 );
