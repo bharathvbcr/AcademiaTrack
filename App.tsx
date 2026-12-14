@@ -21,6 +21,7 @@ import { useThemeCustomization } from './hooks/useThemeCustomization';
 import { ProgramType, Application, FacultyContact, ApplicationStatus } from './types';
 import { DropResult } from '@hello-pangea/dnd';
 import { exportToCSV, parseCSV } from './utils';
+import type { ImportCommitPlan } from './utils/importIngestion';
 import { ApplicationSearchIndexWrapper } from './utils/searchIndexWrapper';
 import { DESKTOP_BRIDGE_READY_EVENT, isDesktopRuntime } from './lib/desktopBridge';
 import { planUniversityRename, planUniversityStatus, universityKey } from './utils/universityBatch';
@@ -54,6 +55,7 @@ const AutomationRulesModal = lazy(() => import('./components/AutomationRulesModa
 const BulkOperationsModal = lazy(() => import('./components/BulkOperationsModal'));
 const AdvancedFilterBuilder = lazy(() => import('./components/AdvancedFilterBuilder'));
 const SettingsModal = lazy(() => import('./components/SettingsModal'));
+const ImportWizardModal = lazy(() => import('./components/ImportWizardModal'));
 
 const App: React.FC = () => {
   useDarkMode();
@@ -69,6 +71,7 @@ const App: React.FC = () => {
     duplicateApplication,
     importApplications,
     mergeApplications,
+    commitImport,
     undo,
     redo,
     canUndo,
@@ -112,6 +115,7 @@ const App: React.FC = () => {
     results: Application[];
   }>({ active: false, results: [] });
   const [isExportConfigOpen, setIsExportConfigOpen] = React.useState(false);
+  const [isImportWizardOpen, setIsImportWizardOpen] = React.useState(false);
   const [isKanbanConfigOpen, setIsKanbanConfigOpen] = React.useState(false);
   const [isColumnConfigOpen, setIsColumnConfigOpen] = React.useState(false);
   const [isViewPresetOpen, setIsViewPresetOpen] = React.useState(false);
@@ -314,6 +318,10 @@ const App: React.FC = () => {
     setSettingsOpen(true);
   }, []);
 
+  const handleOpenImportWizard = React.useCallback(() => {
+    setIsImportWizardOpen(true);
+  }, []);
+
   // Initialize App Commands
   useAppCommands({
     openCommandPalette: commandPalette.open,
@@ -324,6 +332,7 @@ const App: React.FC = () => {
     setSettingsTab,
     setIsBulkOperationsOpen,
     setIsQuickCaptureOpen,
+    openImportWizard: handleOpenImportWizard,
     setIsHelpOpen,
     setIsAdvancedFilterOpen,
     setIsAutomationRulesOpen,
@@ -740,6 +749,24 @@ const App: React.FC = () => {
     setIsQuickCaptureOpen(false);
     setQuickCaptureText('');
   }, []);
+  const handleCloseImportWizard = useCallback(() => setIsImportWizardOpen(false), []);
+  const handleCommitImport = useCallback((plan: ImportCommitPlan) => {
+    try {
+      const result = commitImport(plan);
+      const parts: string[] = [];
+      if (result.imported > 0) parts.push(`${result.imported} imported`);
+      if (result.updated > 0) parts.push(`${result.updated} updated`);
+      if (result.skipped > 0) parts.push(`${result.skipped} skipped`);
+      const summary = parts.length > 0 ? parts.join(', ') : 'No changes made';
+      showToast('success', `${summary}. Undo with Ctrl+Z.`, 'Import Complete');
+    } catch (error) {
+      showToast(
+        'error',
+        error instanceof Error ? error.message : 'Failed to import applications',
+        'Import Error'
+      );
+    }
+  }, [commitImport, showToast]);
   const handleCloseExportConfig = useCallback(() => setIsExportConfigOpen(false), []);
   const handleCloseKanbanConfig = useCallback(() => setIsKanbanConfigOpen(false), []);
   const handleCloseColumnConfig = useCallback(() => setIsColumnConfigOpen(false), []);
@@ -758,6 +785,7 @@ const App: React.FC = () => {
           onSetDefaultProgramType={setDefaultProgramType}
           onExport={handleExportWithConfig}
           onImport={handleImport}
+          onOpenImport={handleOpenImportWizard}
           viewMode={viewMode}
           onViewChange={setViewMode}
           onShowHelp={handleShowHelp}
@@ -802,6 +830,7 @@ const App: React.FC = () => {
               onBulkCompare={handleBulkCompare}
               ai={ai}
               onConfigureAI={handleOpenAISettings}
+              onOpenImport={handleOpenImportWizard}
             />
           </ApplicationActionsProvider>
         </BulkSelectionProvider>
@@ -910,6 +939,18 @@ const App: React.FC = () => {
           initialText={quickCaptureText}
         />
       )}
+
+      {/* Import Wizard Modal (lazy-loaded) */}
+      <Suspense fallback={null}>
+        {isImportWizardOpen && (
+          <ImportWizardModal
+            isOpen={true}
+            onClose={handleCloseImportWizard}
+            existingApplications={applications}
+            onCommitImport={handleCommitImport}
+          />
+        )}
+      </Suspense>
 
       {/* Export Config Modal */}
       {isExportConfigOpen && (

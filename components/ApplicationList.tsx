@@ -30,6 +30,7 @@ interface ApplicationListProps {
   onToggleSelection?: (id: string) => void;
   onEnterSelectionMode?: () => void;
   visibleColumns?: string[];
+  onOpenImport?: () => void;
 }
 
 const headerActionClass = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-full text-[#f4f4f5] border border-[#27272a] hover:bg-[#27272a] focus:outline-none focus:ring-2 focus:ring-[#dc2626]';
@@ -135,6 +136,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
   onToggleSelection,
   onEnterSelectionMode,
   visibleColumns,
+  onOpenImport,
 }) => {
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -249,9 +251,11 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
           : "Start tracking your academic journey by adding your first application."}
         actionLabel={!hasActiveFilter ? "Add Your First Application" : undefined}
         onAction={!hasActiveFilter ? onEdit.bind(null, null as any) : undefined}
+        secondaryActionLabel={!hasActiveFilter && onOpenImport ? "Import Data" : undefined}
+        onSecondaryAction={!hasActiveFilter ? onOpenImport : undefined}
         tips={!hasActiveFilter ? [
           "Use Quick Capture (Ctrl+Shift+C) to quickly add applications",
-          "Import existing data from CSV or JSON files",
+          "Import spreadsheets (.xlsx, .xls, .csv, .tsv), JSON backups, or portal URLs",
           "Create templates for common application types"
         ] : [
           "Clear your search query to see all applications",

@@ -176,4 +176,72 @@ describe('useApplications', () => {
 
     expect(result.current.applications.map(app => app.universityName)).toEqual(['Stanford', 'Stanford', 'MIT']);
   });
+
+  it('commits replace imports as a single undoable entry and returns exact counts', () => {
+    localStorage.clear();
+    const { result } = renderHook(() => useApplications());
+
+    act(() => {
+      result.current.addApplication({ ...createApplication(), universityName: 'MIT', programName: 'CS' });
+    });
+
+    let commitResult = { imported: 0, updated: 0, skipped: 0 };
+    act(() => {
+      commitResult = result.current.importApplications(
+        [
+          { ...createApplication(), id: 'imp-1', universityName: 'Oxford', programName: 'DPhil' },
+          { ...createApplication(), id: 'imp-2', universityName: 'Cambridge', programName: 'PhD' },
+        ],
+        1
+      );
+    });
+
+    expect(commitResult).toEqual({ imported: 2, updated: 0, skipped: 1 });
+    expect(result.current.applications.map(a => a.universityName)).toEqual(['Oxford', 'Cambridge']);
+    expect(result.current.canUndo).toBe(true);
+
+    act(() => {
+      result.current.undo();
+    });
+
+    expect(result.current.applications.map(a => a.universityName)).toEqual(['MIT']);
+  });
+
+  it('commits merge imports with inserts and overwrites in one undoable step and returns exact counts', () => {
+    localStorage.clear();
+    const { result } = renderHook(() => useApplications());
+
+    act(() => {
+      result.current.addApplication({ ...createApplication(), universityName: 'MIT', programName: 'CS' });
+    });
+
+    const existingMit = result.current.applications[0];
+    let commitResult = { imported: 0, updated: 0, skipped: 0 };
+
+    act(() => {
+      commitResult = result.current.commitImport({
+        mode: 'merge',
+        toInsert: [
+          { ...createApplication(), id: 'new-1', universityName: 'Stanford', programName: 'AI' },
+        ],
+        toUpdate: [
+          { ...existingMit, status: ApplicationStatus.Accepted },
+        ],
+        skippedCount: 2,
+      });
+    });
+
+    expect(commitResult).toEqual({ imported: 1, updated: 1, skipped: 2 });
+    expect(result.current.applications).toHaveLength(2);
+    expect(result.current.applications.find(a => a.id === existingMit.id)?.status).toBe(ApplicationStatus.Accepted);
+    expect(result.current.applications.find(a => a.universityName === 'Stanford')).toBeDefined();
+
+    // Single undo reverses BOTH the overwrite and the insert
+    act(() => {
+      result.current.undo();
+    });
+
+    expect(result.current.applications).toHaveLength(1);
+    expect(result.current.applications[0].status).toBe(ApplicationStatus.NotStarted);
+  });
 });
