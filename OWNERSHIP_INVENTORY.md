@@ -130,6 +130,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/DateInput.tsx` — Renderer-UI
 - `components/DocumentsSection.tsx` — Renderer-UI
 - `components/EmptyState.tsx` — Renderer-UI
+- `components/OnboardingWelcomeHub.tsx` — Renderer-UI
 - `components/ErrorBoundary.tsx` — Renderer-UI + Persistence
 - `components/EssaysSection.tsx` — Renderer-UI
 - `components/ExportConfigModal.tsx` — Renderer-UI
@@ -175,7 +176,9 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/Header.view-switching.test.tsx` — Testing
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
+- `components/__tests__/OnboardingWelcomeHub.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing
+- `components/__tests__/TemplateManagement.test.tsx` — Testing
 
 ## Contexts
 
@@ -324,6 +327,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/browserStorage.ts` — Persistence
 - `utils/calendarExport.ts` — Data/Model
 - `utils/applicationDefaults.ts` — Persistence
+- `utils/sampleApplications.ts` — Data/Model
 - `utils/dataMigration.ts` — Persistence
 - `utils/dateUtils.ts` — Data/Model
 - `utils/exportFields.ts` — Data/Model

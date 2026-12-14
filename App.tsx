@@ -21,6 +21,7 @@ import { useThemeCustomization } from './hooks/useThemeCustomization';
 import { ProgramType, Application, FacultyContact, ApplicationStatus } from './types';
 import { DropResult } from '@hello-pangea/dnd';
 import { exportToCSV, parseCSV } from './utils';
+import { createSampleApplications } from './utils/sampleApplications';
 import { ApplicationSearchIndexWrapper } from './utils/searchIndexWrapper';
 import { DESKTOP_BRIDGE_READY_EVENT, isDesktopRuntime } from './lib/desktopBridge';
 import { planUniversityRename, planUniversityStatus, universityKey } from './utils/universityBatch';
@@ -80,11 +81,14 @@ const App: React.FC = () => {
     isModalOpen,
     isFacultyModalOpen,
     editingApplication,
+    initialTemplateId,
     openModal,
     closeModal,
     openFacultyModal,
     closeFacultyModal,
   } = useAppModals();
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const {
     isSelectionMode,
@@ -720,6 +724,15 @@ const App: React.FC = () => {
   }, [executeRules, addApplication, showToast]);
 
   const handleAddNew = useCallback(() => openModal(null), [openModal]);
+  const handleTriggerImport = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+  const handleLoadSampleData = useCallback(() => {
+    if (applications.length > 0) return;
+    const sampleApps = createSampleApplications();
+    mergeApplications(sampleApps);
+    showToast('success', `Loaded ${sampleApps.length} sample applications. Press Ctrl+Z to undo.`, 'Sample Data Loaded');
+  }, [applications.length, mergeApplications, showToast]);
   const handleShowHelp = useCallback(() => setIsHelpOpen(true), []);
   const handleCloseHelp = useCallback(() => setIsHelpOpen(false), []);
   const handleCloseComparison = useCallback(() => setIsComparisonOpen(false), []);
@@ -751,13 +764,26 @@ const App: React.FC = () => {
       <TitleBar />
       <div className={`min-h-screen text-[#f4f4f5] font-sans p-4 sm:p-6 lg:p-8 ${desktopRuntime ? 'pt-14 sm:pt-16 lg:pt-16' : ''} relative z-10`}>
         <div className="max-w-7xl mx-auto">
+        <label htmlFor="file-import" className="sr-only">
+          Import data file
+        </label>
+        <input
+          id="file-import"
+          type="file"
+          ref={fileInputRef}
+          onChange={handleImport}
+          accept=".json,.csv"
+          className="hidden"
+          title="Import data file"
+        />
+
         <Header
           onAddNew={handleAddNew}
           onAddFaculty={openFacultyModal}
           defaultProgramType={defaultProgramType}
           onSetDefaultProgramType={setDefaultProgramType}
           onExport={handleExportWithConfig}
-          onImport={handleImport}
+          onTriggerImport={handleTriggerImport}
           viewMode={viewMode}
           onViewChange={setViewMode}
           onShowHelp={handleShowHelp}
@@ -790,7 +816,7 @@ const App: React.FC = () => {
               sortConfig={sortConfig}
               requestSort={requestSort}
               searchQuery={searchQuery}
-              hasActiveAdvancedSearch={advancedSearchState.active}
+              hasActiveAdvancedSearch={advancedSearchState.active || Boolean(activeFilter)}
               setSearchQuery={setSearchQuery}
               handleDragEnd={handleDragEnd}
               selectedCount={selectedCount}
@@ -802,6 +828,8 @@ const App: React.FC = () => {
               onBulkCompare={handleBulkCompare}
               ai={ai}
               onConfigureAI={handleOpenAISettings}
+              onTriggerImport={handleTriggerImport}
+              onLoadSampleData={handleLoadSampleData}
             />
           </ApplicationActionsProvider>
         </BulkSelectionProvider>
@@ -832,6 +860,8 @@ const App: React.FC = () => {
           onSave={handleSave}
           onDelete={requestDelete}
           applicationToEdit={editingApplication || undefined}
+          initialTemplateId={initialTemplateId}
+          onShowToast={showToast}
           applications={applications}
         />
         <FacultyContactModal

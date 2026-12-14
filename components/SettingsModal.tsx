@@ -6,9 +6,18 @@ import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { useCustomFields } from '../hooks/useCustomFields';
-import { useTemplates } from '../hooks/useTemplates';
+import { ApplicationTemplate, isBuiltInTemplate, useTemplates } from '../hooks/useTemplates';
 import { useThemeCustomization } from '../hooks/useThemeCustomization';
-import { BackupInfo, CustomFieldDefinition } from '../types';
+import {
+  Application,
+  ApplicationFeeWaiverStatus,
+  BackupInfo,
+  CustomFieldDefinition,
+  DocumentStatus,
+  ProgramType,
+  TestStatus,
+} from '../types';
+import { PROGRAM_TYPE_OPTIONS, TEST_STATUS_OPTIONS } from '../constants';
 import AISettingsPanel from './AISettingsPanel';
 import { UseAIReturn } from '../hooks/useAI';
 import {
@@ -31,6 +40,75 @@ interface SettingsModalProps {
   ai?: UseAIReturn;
 }
 
+type DocumentSlotKey = keyof Application['documents'];
+
+const TEMPLATE_DOCUMENT_SLOTS: Array<{ key: DocumentSlotKey; label: string }> = [
+  { key: 'cv', label: 'CV / Resume' },
+  { key: 'statementOfPurpose', label: 'Statement of Purpose' },
+  { key: 'transcripts', label: 'Transcripts' },
+  { key: 'lor1', label: 'LOR 1' },
+  { key: 'lor2', label: 'LOR 2' },
+  { key: 'lor3', label: 'LOR 3' },
+  { key: 'writingSample', label: 'Writing Sample' },
+];
+
+const ENGLISH_TEST_TYPES = ['Not Required', 'TOEFL', 'IELTS', 'Duolingo'] as const;
+
+interface TemplateDraft {
+  name: string;
+  description: string;
+  programType: ProgramType;
+  applicationFee: number;
+  greStatus: TestStatus;
+  englishTestType: string;
+  englishTestStatus: TestStatus;
+  isR1: boolean;
+  requiredDocs: Record<DocumentSlotKey, boolean>;
+}
+
+const createEmptyTemplateDraft = (): TemplateDraft => ({
+  name: '',
+  description: '',
+  programType: ProgramType.PhD,
+  applicationFee: 0,
+  greStatus: TestStatus.NotApplicable,
+  englishTestType: 'Not Required',
+  englishTestStatus: TestStatus.NotApplicable,
+  isR1: false,
+  requiredDocs: {
+    cv: true,
+    statementOfPurpose: true,
+    transcripts: true,
+    lor1: true,
+    lor2: true,
+    lor3: false,
+    writingSample: false,
+  },
+});
+
+const draftFromTemplate = (template: ApplicationTemplate): TemplateDraft => {
+  const docs = template.defaultValues.documents;
+  return {
+    name: template.name,
+    description: template.description || '',
+    programType: template.programType || template.defaultValues.programType || ProgramType.PhD,
+    applicationFee: template.defaultValues.applicationFee ?? 0,
+    greStatus: template.defaultValues.gre?.status ?? TestStatus.NotApplicable,
+    englishTestType: template.defaultValues.englishTest?.type ?? 'Not Required',
+    englishTestStatus: template.defaultValues.englishTest?.status ?? TestStatus.NotApplicable,
+    isR1: template.defaultValues.isR1 ?? false,
+    requiredDocs: {
+      cv: docs?.cv?.required ?? true,
+      statementOfPurpose: docs?.statementOfPurpose?.required ?? true,
+      transcripts: docs?.transcripts?.required ?? true,
+      lor1: docs?.lor1?.required ?? false,
+      lor2: docs?.lor2?.required ?? false,
+      lor3: docs?.lor3?.required ?? false,
+      writingSample: docs?.writingSample?.required ?? false,
+    },
+  };
+};
+
 const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
@@ -41,8 +119,26 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   initialTab,
   ai,
 }) => {
+  const [isTemplateFormOpen, setIsTemplateFormOpen] = useState(false);
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
+  const [templateDraft, setTemplateDraft] = useState<TemplateDraft>(createEmptyTemplateDraft);
+  const [templateFormError, setTemplateFormError] = useState('');
+
+  const closeTemplateForm = React.useCallback(() => {
+    setIsTemplateFormOpen(false);
+    setEditingTemplateId(null);
+    setTemplateDraft(createEmptyTemplateDraft());
+    setTemplateFormError('');
+  }, []);
+
   useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
+  useEscapeKey(isOpen, () => {
+    if (isTemplateFormOpen) {
+      closeTemplateForm();
+    } else {
+      onClose();
+    }
+  });
   const { shortcuts, updateShortcut, resetShortcuts, enabled, setEnabled } = useEnhancedKeyboardShortcuts({}, { listen: false });
   const {
     customThemes,
@@ -56,7 +152,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     setDensity: setViewDensity,
     applyActiveTheme,
   } = useThemeCustomization();
-  const { templates, deleteTemplate } = useTemplates();
+  const { templates, createTemplate, updateTemplate, deleteTemplate } = useTemplates();
 
   const [editingShortcut, setEditingShortcut] = useState<string | null>(null);
   const [autoSaveEnabled, setAutoSaveEnabled] = useLocalStorage<boolean>('auto-save-enabled', true);
@@ -194,6 +290,67 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     } finally {
       setIsMaintenanceBusy(false);
     }
+  };
+
+  const openNewTemplateForm = () => {
+    setEditingTemplateId(null);
+    setTemplateDraft(createEmptyTemplateDraft());
+    setTemplateFormError('');
+    setIsTemplateFormOpen(true);
+  };
+
+  const openEditTemplateForm = (template: ApplicationTemplate) => {
+    setEditingTemplateId(template.id);
+    setTemplateDraft(draftFromTemplate(template));
+    setTemplateFormError('');
+    setIsTemplateFormOpen(true);
+  };
+
+  const handleSaveTemplate = () => {
+    const trimmedName = templateDraft.name.trim();
+    if (!trimmedName) {
+      setTemplateFormError('Template name is required.');
+      return;
+    }
+
+    const documents = Object.fromEntries(
+      TEMPLATE_DOCUMENT_SLOTS.map(({ key }) => [
+        key,
+        {
+          required: templateDraft.requiredDocs[key],
+          status: DocumentStatus.NotStarted,
+          submitted: null,
+        },
+      ])
+    ) as Application['documents'];
+
+    const defaultValues: Partial<Application> = {
+      programType: templateDraft.programType,
+      applicationFee: Math.max(0, Number(templateDraft.applicationFee) || 0),
+      feeWaiverStatus: ApplicationFeeWaiverStatus.NotRequested,
+      gre: { status: templateDraft.greStatus },
+      englishTest: {
+        type: templateDraft.englishTestType,
+        status: templateDraft.englishTestStatus,
+      },
+      documents,
+      isR1: templateDraft.isR1,
+    };
+
+    const trimmedDescription = templateDraft.description.trim();
+
+    if (editingTemplateId) {
+      updateTemplate(editingTemplateId, {
+        name: trimmedName,
+        description: trimmedDescription,
+        programType: templateDraft.programType,
+        defaultValues,
+      });
+    } else {
+      createTemplate(trimmedName, trimmedDescription, defaultValues);
+    }
+
+    closeTemplateForm();
   };
 
   return (
@@ -530,27 +687,275 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
               <div className="border-t border-[#27272a] pt-6">
-                <h3 className="text-lg font-semibold">Application Templates</h3>
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-lg font-semibold">Application Templates</h3>
+                    <p className="text-sm text-[#a1a1aa]">
+                      Create reusable defaults for degree tracks, fees, tests, and required documents.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openNewTemplateForm}
+                    className={`${formPrimaryBtnClass} px-3 py-1.5 text-sm inline-flex items-center gap-1.5 shrink-0`}
+                  >
+                    <MaterialIcon name="add" className="text-base" aria-hidden="true" />
+                    New Template
+                  </button>
+                </div>
+
+                {isTemplateFormOpen && (
+                  <div
+                    className="mt-4 p-4 rounded-xl border border-[#27272a] bg-[#18181b] space-y-4"
+                    role="region"
+                    aria-label={editingTemplateId ? 'Edit template form' : 'New template form'}
+                  >
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-sm font-semibold text-[#f4f4f5]">
+                        {editingTemplateId ? 'Edit Template' : 'Create New Template'}
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={closeTemplateForm}
+                        className="p-1 text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] rounded focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
+                        aria-label="Close template form"
+                      >
+                        <MaterialIcon name="close" className="text-base" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="template-name-input" className="block text-xs font-medium text-[#a1a1aa] mb-1">
+                          Template Name *
+                        </label>
+                        <input
+                          id="template-name-input"
+                          type="text"
+                          value={templateDraft.name}
+                          onChange={(e) => {
+                            setTemplateDraft(prev => ({ ...prev, name: e.target.value }));
+                            if (templateFormError) setTemplateFormError('');
+                          }}
+                          className={formInputSmClass}
+                          placeholder="e.g., MS Data Science"
+                          autoFocus
+                          aria-invalid={templateFormError ? true : undefined}
+                          aria-describedby={templateFormError ? 'template-form-error' : undefined}
+                        />
+                        {templateFormError && (
+                          <p id="template-form-error" className="mt-1 text-xs text-red-400" role="alert">
+                            {templateFormError}
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label htmlFor="template-program-type" className="block text-xs font-medium text-[#a1a1aa] mb-1">
+                          Program Type
+                        </label>
+                        <select
+                          id="template-program-type"
+                          value={templateDraft.programType}
+                          onChange={(e) => setTemplateDraft(prev => ({ ...prev, programType: e.target.value as ProgramType }))}
+                          className={formInputSmClass}
+                        >
+                          {PROGRAM_TYPE_OPTIONS.map(type => (
+                            <option key={type} value={type}>{type}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label htmlFor="template-description-input" className="block text-xs font-medium text-[#a1a1aa] mb-1">
+                          Description
+                        </label>
+                        <input
+                          id="template-description-input"
+                          type="text"
+                          value={templateDraft.description}
+                          onChange={(e) => setTemplateDraft(prev => ({ ...prev, description: e.target.value }))}
+                          className={formInputSmClass}
+                          placeholder="Short note about when to use this template"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="template-fee-input" className="block text-xs font-medium text-[#a1a1aa] mb-1">
+                          Default Application Fee ($)
+                        </label>
+                        <input
+                          id="template-fee-input"
+                          type="number"
+                          min={0}
+                          value={templateDraft.applicationFee}
+                          onChange={(e) => setTemplateDraft(prev => ({
+                            ...prev,
+                            applicationFee: e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)),
+                          }))}
+                          className={formInputSmClass}
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="template-gre-status" className="block text-xs font-medium text-[#a1a1aa] mb-1">
+                          GRE Status
+                        </label>
+                        <select
+                          id="template-gre-status"
+                          value={templateDraft.greStatus}
+                          onChange={(e) => setTemplateDraft(prev => ({ ...prev, greStatus: e.target.value as TestStatus }))}
+                          className={formInputSmClass}
+                        >
+                          {TEST_STATUS_OPTIONS.map(status => (
+                            <option key={status} value={status}>{status}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="template-english-type" className="block text-xs font-medium text-[#a1a1aa] mb-1">
+                          English Test Type
+                        </label>
+                        <select
+                          id="template-english-type"
+                          value={templateDraft.englishTestType}
+                          onChange={(e) => setTemplateDraft(prev => ({ ...prev, englishTestType: e.target.value }))}
+                          className={formInputSmClass}
+                        >
+                          {ENGLISH_TEST_TYPES.map(type => (
+                            <option key={type} value={type}>{type}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="template-english-status" className="block text-xs font-medium text-[#a1a1aa] mb-1">
+                          English Test Status
+                        </label>
+                        <select
+                          id="template-english-status"
+                          value={templateDraft.englishTestStatus}
+                          onChange={(e) => setTemplateDraft(prev => ({ ...prev, englishTestStatus: e.target.value as TestStatus }))}
+                          className={formInputSmClass}
+                        >
+                          {TEST_STATUS_OPTIONS.map(status => (
+                            <option key={status} value={status}>{status}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="block text-xs font-medium text-[#a1a1aa] mb-2">
+                        Required Documents
+                      </span>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {TEMPLATE_DOCUMENT_SLOTS.map(({ key, label }) => (
+                          <label key={key} className="flex items-center gap-2 text-xs text-[#f4f4f5] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={templateDraft.requiredDocs[key]}
+                              onChange={(e) => setTemplateDraft(prev => ({
+                                ...prev,
+                                requiredDocs: {
+                                  ...prev.requiredDocs,
+                                  [key]: e.target.checked,
+                                },
+                              }))}
+                              className={formCheckboxClass}
+                            />
+                            <span>{label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2 text-xs text-[#f4f4f5] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={templateDraft.isR1}
+                        onChange={(e) => setTemplateDraft(prev => ({ ...prev, isR1: e.target.checked }))}
+                        className={formCheckboxClass}
+                      />
+                      <span>Mark institution as R1 Research University by default</span>
+                    </label>
+
+                    <div className="flex justify-end gap-2 pt-2 border-t border-[#27272a]">
+                      <button
+                        type="button"
+                        onClick={closeTemplateForm}
+                        className="px-3 py-1.5 text-sm border border-[#27272a] rounded-lg hover:bg-[#27272a] text-[#f4f4f5] transition-colors focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveTemplate}
+                        className={`${formPrimaryBtnClass} px-3.5 py-1.5 text-sm`}
+                      >
+                        {editingTemplateId ? 'Update Template' : 'Save Template'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="mt-3 space-y-2">
                   {templates.length === 0 ? (
                     <p className="text-sm text-[#a1a1aa]">No templates available.</p>
-                  ) : templates.map(template => (
-                    <div key={template.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#27272a] bg-[#18181b] p-3">
-                      <div>
-                        <div className="text-sm font-medium">{template.name}</div>
-                        <div className="text-xs text-[#a1a1aa]">
-                          {template.programType} · used {template.useCount} time{template.useCount === 1 ? '' : 's'}
+                  ) : templates.map(template => {
+                    const builtIn = isBuiltInTemplate(template.id);
+                    const requiredDocsCount = template.defaultValues.documents
+                      ? Object.values(template.defaultValues.documents).filter(d => d?.required).length
+                      : 0;
+                    return (
+                      <div key={template.id} className="flex items-center justify-between gap-3 rounded-lg border border-[#27272a] bg-[#18181b] p-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-medium text-[#f4f4f5]">{template.name}</span>
+                            {builtIn && (
+                              <span className="px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider rounded bg-[#27272a] text-[#a1a1aa]">
+                                Built-in
+                              </span>
+                            )}
+                          </div>
+                          {template.description && (
+                            <p className="text-xs text-[#a1a1aa] truncate mt-0.5">{template.description}</p>
+                          )}
+                          <div className="text-xs text-[#a1a1aa] mt-0.5">
+                            {template.programType}
+                            {typeof template.defaultValues.applicationFee === 'number' && template.defaultValues.applicationFee > 0
+                              ? ` · $${template.defaultValues.applicationFee}`
+                              : ''}
+                            {requiredDocsCount > 0 ? ` · ${requiredDocsCount} required doc${requiredDocsCount === 1 ? '' : 's'}` : ''}
+                            {` · used ${template.useCount} time${template.useCount === 1 ? '' : 's'}`}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {!builtIn && (
+                            <button
+                              type="button"
+                              onClick={() => openEditTemplateForm(template)}
+                              className="px-2.5 py-1 text-xs border border-[#27272a] text-[#f4f4f5] rounded hover:bg-[#27272a] focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
+                              aria-label={`Edit template ${template.name}`}
+                            >
+                              Edit
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => deleteTemplate(template.id)}
+                            disabled={builtIn}
+                            aria-label={builtIn ? `Built-in template ${template.name} cannot be deleted` : `Delete template ${template.name}`}
+                            title={builtIn ? 'Built-in templates cannot be deleted' : `Delete ${template.name}`}
+                            className="px-2.5 py-1 text-xs border border-red-500/40 text-red-300 rounded hover:bg-red-500/10 disabled:opacity-40 focus:outline-none focus:ring-2 focus:ring-red-500"
+                          >
+                            Delete
+                          </button>
                         </div>
                       </div>
-                      <button
-                        onClick={() => deleteTemplate(template.id)}
-                        disabled={template.id === 'phd-cs' || template.id === 'masters-funded'}
-                        className="px-2 py-1 text-xs border border-red-500/40 text-red-300 rounded hover:bg-red-500/10 disabled:opacity-40"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>
