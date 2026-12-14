@@ -1,10 +1,9 @@
 import React from 'react';
 import { Application } from '../types';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { formatCurrency } from '../utils/formatters';
 import { formatLocalDate } from '../utils/dateUtils';
 import { STATUS_COLORS } from '../constants';
+import ModalShell from './ModalShell';
 import { MaterialIcon } from './ApplicationFormUI';
 
 interface ComparisonModalProps {
@@ -19,20 +18,17 @@ const cellClass = 'px-5 py-3.5 text-sm text-[#a1a1aa]';
 const sectionRowClass = 'bg-[#09090b]/60';
 
 const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, applications }) => {
-    useLockBodyScroll(isOpen);
-    useEscapeKey(isOpen, onClose);
-    if (!isOpen) return null;
-
     return (
-        <div className="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
-            <div className="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-                <div
-                    className="fixed inset-0 liquid-glass-modal transition-opacity"
-                    aria-hidden="true"
-                    onClick={onClose}
-                />
-
-                <div className="inline-block align-bottom liquid-glass-modal-content rounded-2xl text-left overflow-hidden transform transition-all sm:my-8 sm:align-middle sm:w-full sm:max-w-6xl">
+        <ModalShell
+            isOpen={isOpen}
+            onClose={onClose}
+            animated={false}
+            role="dialog"
+            ariaModal="true"
+            ariaLabelledBy="modal-title"
+            overlayClassName="flex items-start sm:items-center justify-center overflow-y-auto p-4"
+            panelClassName="rounded-2xl text-left overflow-hidden w-full max-w-6xl my-auto"
+        >
                     <div className="h-0.5 bg-gradient-to-r from-[#dc2626]/60 via-[#dc2626]/40 to-transparent" />
                     <div className="px-5 pt-5 pb-4 sm:px-6 border-b border-[#27272a] flex justify-between items-center gap-4">
                         <div>
@@ -174,9 +170,7 @@ const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, appl
                             Close
                         </button>
                     </div>
-                </div>
-            </div>
-        </div>
+        </ModalShell>
     );
 };
 

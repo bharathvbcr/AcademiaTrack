@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { Application, ApplicationStatus, DocumentStatus, ApplicationFeeWaiverStatus, ProgramType, FinancialOffer } from '../types';
 import { STATUS_OPTIONS, DOCUMENT_STATUS_OPTIONS, FEE_WAIVER_STATUS_OPTIONS, TAG_PRESETS, PROGRAM_TYPE_OPTIONS, ADMISSION_TERM_OPTIONS, TAG_REMOVE_PREFIX } from '../constants';
 import { useCustomFields } from '../hooks/useCustomFields';
+import ModalShell, { ModalHeader } from './ModalShell';
 import {
   formCheckboxClass,
   formInputClass,
@@ -11,7 +10,6 @@ import {
   formPrimaryBtnClass,
   formSecondaryBtnClass,
   formInfoBoxClass,
-  formIconBtnClass,
   MaterialIcon,
 } from './ApplicationFormUI';
 
@@ -45,8 +43,6 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
   selectedApplications,
   onUpdate,
 }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
   const [activeTab, setActiveTab] = useState<'status' | 'fields' | 'documents' | 'tags' | 'dates' | 'recommenders' | 'ranking' | 'location' | 'program' | 'custom' | 'reminders' | 'faculty' | 'financial'>('status');
   const [updates, setUpdates] = useState<Omit<Partial<Application>, 'documents'> & { documents?: Partial<Application['documents']> }>({});
 
@@ -68,8 +64,6 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
   // Faculty contact state
   const [facultyToAdd, setFacultyToAdd] = useState({ name: '', email: '', researchArea: '' });
   const [addFacultyEnabled, setAddFacultyEnabled] = useState(false);
-
-  if (!isOpen) return null;
 
   const handleApply = () => {
     // Check if we have standard updates
@@ -171,26 +165,20 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center liquid-glass-modal">
-      <div className="liquid-glass-modal-content rounded-2xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="p-6 border-b border-[#27272a]">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Bulk Operations</h2>
-              <p className="text-sm text-[#a1a1aa] mt-1">
-                Updating {selectedApplications.length} application{selectedApplications.length !== 1 ? 's' : ''}
-              </p>
-            </div>
-            <button
-              onClick={onClose}
-              className={formIconBtnClass}
-              aria-label="Close bulk operations modal"
-            >
-              <MaterialIcon name="close" className="text-xl" />
-            </button>
-          </div>
-        </div>
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      animated={false}
+      closeOnBackdropClick={false}
+      overlayClassName="flex items-center justify-center"
+      panelClassName="rounded-2xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-hidden flex flex-col"
+    >
+        <ModalHeader
+          title="Bulk Operations"
+          subtitle={`Updating ${selectedApplications.length} application${selectedApplications.length !== 1 ? 's' : ''}`}
+          onClose={onClose}
+          closeLabel="Close bulk operations modal"
+        />
 
         {/* Tabs */}
         <div className="flex border-b border-[#27272a] overflow-x-auto">
@@ -827,8 +815,7 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
             Apply to {selectedApplications.length} Application{selectedApplications.length !== 1 ? 's' : ''}
           </button>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 };
 

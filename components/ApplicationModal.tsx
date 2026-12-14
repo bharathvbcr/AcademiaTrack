@@ -1,6 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
 import {
   Application, FacultyContactStatus, ProgramType,
   LocationDetails, UniversityResult
@@ -9,9 +7,8 @@ import { useUniversityData } from '../hooks/useUniversityData';
 import { useDebounce } from '../hooks/useDebounce';
 import { useApplicationForm } from '../hooks/useApplicationForm';
 import { useTemplates } from '../hooks/useTemplates';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useFocusManagement } from '../hooks/useFocusManagement';
+import ModalShell from './ModalShell';
 import { MaterialIcon } from './ApplicationFormUI';
 import Tooltip from './Tooltip';
 import ProgramDetailsSection from './ProgramDetailsSection';
@@ -44,8 +41,6 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
     searchUniversities
   } = useUniversityData();
 
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
   const modalRef = React.useRef<HTMLDivElement>(null);
   useFocusManagement(isOpen, modalRef as React.RefObject<HTMLElement>);
 
@@ -263,33 +258,16 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
   }, [isOpen, appData, applicationToEdit, onSave, onClose]);
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div
-          ref={modalRef}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          aria-labelledby="modal-title"
-          role="dialog"
-          aria-modal="true"
-          aria-describedby="modal-description"
-        >
-          <motion.div
-            onClick={onClose}
-            className="fixed inset-0 liquid-glass-modal"
-            aria-hidden="true"
-            variants={backdropVariants}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-          />
-
-          <motion.div
-            className="relative liquid-glass-modal-content rounded-3xl w-full max-w-3xl"
-            variants={modalVariants}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-          >
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      containerRef={modalRef}
+      panelClassName="rounded-3xl w-full max-w-3xl"
+      role="dialog"
+      ariaModal="true"
+      ariaLabelledBy="modal-title"
+      ariaDescribedBy="modal-description"
+    >
             <div className="flex items-center justify-between p-5 border-b border-[#27272a]">
               <div>
                 <h3 className="text-xl font-semibold text-[#f4f4f5]" id="modal-title">{applicationToEdit ? 'Edit Application' : 'Add New Application'}</h3>
@@ -461,10 +439,7 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
                 </div>
               </div>
             </form>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+    </ModalShell>
   );
 };
 

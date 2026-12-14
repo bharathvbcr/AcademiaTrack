@@ -1,11 +1,8 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useViewState, ViewPreset, ViewMode } from '../hooks/useViewState';
 import { useConfirmation } from '../hooks/useConfirmation';
 import ConfirmationModal from './ConfirmationModal';
+import ModalShell, { ModalHeader } from './ModalShell';
 import { MaterialIcon, formInputClass, formInputSmClass, formPrimaryBtnClass } from './ApplicationFormUI';
 
 interface ViewPresetModalProps {
@@ -16,8 +13,6 @@ interface ViewPresetModalProps {
 }
 
 const ViewPresetModal: React.FC<ViewPresetModalProps> = ({ isOpen, onClose, viewMode, currentState }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
   const { savePreset, loadPreset, deletePreset, updatePreset, getPresetsForView } = useViewState(viewMode);
   const { confirmation, showConfirmation, closeConfirmation } = useConfirmation();
   const [presetName, setPresetName] = useState('');
@@ -58,50 +53,21 @@ const ViewPresetModal: React.FC<ViewPresetModalProps> = ({ isOpen, onClose, view
     }
   };
 
-  if (!isOpen) return null;
-
   return (
     <>
-    <ConfirmationModal
-      isOpen={confirmation.isOpen}
-      onClose={closeConfirmation}
-      onConfirm={confirmation.onConfirm}
-      title={confirmation.title}
-      message={confirmation.message}
-      isDanger={confirmation.isDanger}
-    />
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-        <motion.div
-          onClick={onClose}
-          className="fixed inset-0 liquid-glass-modal"
-          variants={backdropVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-        />
-
-        <motion.div
-          className="relative liquid-glass-modal-content rounded-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden flex flex-col"
-          variants={modalVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="p-6 border-b border-[#27272a]">
-            <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">View Presets</h2>
-              <button
-                onClick={onClose}
-                className="p-2 rounded-lg text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:ring-offset-2 focus:ring-offset-[#09090b]"
-                aria-label="Close view presets modal"
-                title="Close view presets modal"
-              >
-                <MaterialIcon name="close" className="text-xl" />
-              </button>
-            </div>
-          </div>
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      zIndex="z-[60]"
+      panelClassName="rounded-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden flex flex-col"
+    >
+          <ModalHeader
+            title="View Presets"
+            onClose={onClose}
+            closeLabel="Close view presets modal"
+            closeTitle="Close view presets modal"
+            closeButtonClassName="p-2 rounded-lg text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:ring-offset-2 focus:ring-offset-[#09090b]"
+          />
 
           <div className="flex-1 overflow-y-auto p-6 space-y-4">
             {/* Save Current View */}
@@ -220,9 +186,15 @@ const ViewPresetModal: React.FC<ViewPresetModalProps> = ({ isOpen, onClose, view
               )}
             </div>
           </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+    </ModalShell>
+    <ConfirmationModal
+      isOpen={confirmation.isOpen}
+      onClose={closeConfirmation}
+      onConfirm={confirmation.onConfirm}
+      title={confirmation.title}
+      message={confirmation.message}
+      isDanger={confirmation.isDanger}
+    />
     </>
   );
 };

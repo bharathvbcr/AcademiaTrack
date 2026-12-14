@@ -1,12 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { Application } from '../types';
 import { UseAIReturn } from '../hooks/useAI';
+import ModalShell from './ModalShell';
 import {
     ChatMessage,
     SYSTEM_PROMPT,
@@ -44,9 +41,6 @@ const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
     ai,
     onOpenSettings,
 }) => {
-    useLockBodyScroll(isOpen);
-    useEscapeKey(isOpen, onClose);
-
     const [messages, setMessages] = useState<UIMessage[]>([]);
     const [input, setInput] = useState('');
     const [error, setError] = useState<string | null>(null);
@@ -200,26 +194,12 @@ const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
         'flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border border-[#27272a] text-[#f4f4f5] hover:bg-[#27272a] disabled:opacity-40 disabled:cursor-not-allowed transition-colors';
 
     return (
-        <AnimatePresence>
-            {isOpen && (
-                <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-                    <motion.div
-                        onClick={onClose}
-                        className="fixed inset-0 liquid-glass-modal"
-                        variants={backdropVariants}
-                        initial="hidden"
-                        animate="visible"
-                        exit="exit"
-                    />
-
-                    <motion.div
-                        className="relative w-full max-w-3xl"
-                        variants={modalVariants}
-                        initial="hidden"
-                        animate="visible"
-                        exit="exit"
-                    >
-                        <div className="liquid-glass-modal-content rounded-2xl overflow-hidden flex flex-col max-h-[85vh]">
+        <ModalShell
+            isOpen={isOpen}
+            onClose={onClose}
+            zIndex="z-[60]"
+            panelClassName="rounded-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[85vh]"
+        >
                             <div className="p-1 bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500" />
 
                             {/* Header */}
@@ -420,11 +400,7 @@ const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                                     Runs on your configured local model — your data stays on your machine.
                                 </p>
                             </div>
-                        </div>
-                    </motion.div>
-                </div>
-            )}
-        </AnimatePresence>
+        </ModalShell>
     );
 };
 

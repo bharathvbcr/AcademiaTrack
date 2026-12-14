@@ -1,11 +1,8 @@
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { Application } from '../types';
 import { useLocalStorage } from '../hooks/useLocalStorage';
-import { MaterialIcon, formInputSmClass, formSecondaryBtnClass, formPrimaryBtnClass, formIconBtnClass, formMutedTextClass, formCheckboxClass } from './ApplicationFormUI';
+import ModalShell, { ModalHeader } from './ModalShell';
+import { MaterialIcon, formInputSmClass, formSecondaryBtnClass, formPrimaryBtnClass, formMutedTextClass, formCheckboxClass } from './ApplicationFormUI';
 
 interface ExportConfigModalProps {
   isOpen: boolean;
@@ -52,8 +49,6 @@ const EXPORT_FIELDS = [
 ];
 
 const ExportConfigModal: React.FC<ExportConfigModalProps> = ({ isOpen, onClose, applications, onExport }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
   const [selectedFields, setSelectedFields] = useState<string[]>(
     EXPORT_FIELDS.filter(f => f.defaultSelected).map(f => f.id)
   );
@@ -122,44 +117,20 @@ const ExportConfigModal: React.FC<ExportConfigModalProps> = ({ isOpen, onClose, 
     onClose();
   };
 
-  if (!isOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-        <motion.div
-          onClick={onClose}
-          className="fixed inset-0 liquid-glass-modal"
-          variants={backdropVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-        />
-
-        <motion.div
-          className="relative liquid-glass-modal-content rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
-          variants={modalVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="p-6 border-b border-[#27272a]">
-            <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Export Configuration</h2>
-              <button
-                onClick={onClose}
-                className={formIconBtnClass}
-                aria-label="Close export configuration modal"
-                title="Close"
-              >
-                <MaterialIcon name="close" className="text-xl" />
-              </button>
-            </div>
-            <p className={`text-sm ${formMutedTextClass} mt-2`}>
-              Exporting {applications.length} application{applications.length !== 1 ? 's' : ''}
-            </p>
-          </div>
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      zIndex="z-[60]"
+      panelClassName="rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+    >
+          <ModalHeader
+            title="Export Configuration"
+            subtitle={`Exporting ${applications.length} application${applications.length !== 1 ? 's' : ''}`}
+            onClose={onClose}
+            closeLabel="Close export configuration modal"
+            closeTitle="Close"
+          />
 
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
             {/* Format Selection */}
@@ -310,9 +281,7 @@ const ExportConfigModal: React.FC<ExportConfigModalProps> = ({ isOpen, onClose, 
               Export ({selectedFields.length} fields)
             </button>
           </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+    </ModalShell>
   );
 };
 
