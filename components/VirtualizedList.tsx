@@ -9,6 +9,8 @@ interface VirtualizedListProps {
   layout?: 'list' | 'grid';
   gridGap?: number;
   minItemWidth?: number;
+  height?: number | string;
+  className?: string;
 }
 
 const VirtualizedList: React.FC<VirtualizedListProps> = ({
@@ -19,6 +21,8 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
   layout = 'list',
   gridGap = 16, // 1rem
   minItemWidth = 300,
+  height,
+  className,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -29,14 +33,21 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
     const container = containerRef.current;
     if (!container) return;
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        setContainerWidth(entry.contentRect.width);
-        setContainerHeight(entry.contentRect.height);
-      }
-    });
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.contentRect.width > 0) {
+            setContainerWidth(entry.contentRect.width);
+          }
+          if (entry.contentRect.height > 0) {
+            setContainerHeight(entry.contentRect.height);
+          }
+        }
+      });
 
-    resizeObserver.observe(container);
+      resizeObserver.observe(container);
+    }
 
     let rafId: number | null = null;
     const handleScroll = () => {
@@ -50,7 +61,7 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
 
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
-      resizeObserver.disconnect();
+      resizeObserver?.disconnect();
       container.removeEventListener('scroll', handleScroll);
     };
   }, []);
@@ -73,14 +84,25 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
   }, [layout, containerWidth, columns, gridGap]);
 
   const totalRows = Math.ceil(items.length / columns);
-  const totalHeight = totalRows * (itemHeight + gridGap) - gridGap;
+  const totalHeight = Math.max(0, totalRows * (itemHeight + gridGap) - gridGap);
 
   const rowHeight = itemHeight + gridGap;
+  const maxScrollTop = Math.max(0, totalHeight - containerHeight);
+  const effectiveScrollTop = Math.min(scrollTop, maxScrollTop);
 
-  const startIndex = Math.max(0, Math.floor(scrollTop / rowHeight) - overscan);
+  useEffect(() => {
+    if (scrollTop > maxScrollTop) {
+      setScrollTop(maxScrollTop);
+      if (containerRef.current) {
+        containerRef.current.scrollTop = maxScrollTop;
+      }
+    }
+  }, [scrollTop, maxScrollTop]);
+
+  const startIndex = Math.max(0, Math.floor(effectiveScrollTop / rowHeight) - overscan);
   const endIndex = Math.min(
     totalRows - 1,
-    Math.ceil((scrollTop + containerHeight) / rowHeight) + overscan
+    Math.ceil((effectiveScrollTop + containerHeight) / rowHeight) + overscan
   );
 
   const visibleRows = useMemo(() => {
@@ -92,7 +114,7 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
   }, [startIndex, endIndex]);
 
   const containerStyle: React.CSSProperties = {
-    height: '100%',
+    ...(height !== undefined ? { height } : {}),
     overflowY: 'auto',
     overflowX: 'hidden',
   };
@@ -103,11 +125,15 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
     width: '100%',
   };
 
+  const containerClassName = className
+    ? `relative w-full ${className}`
+    : 'relative w-full h-[calc(100vh-200px)] min-h-[400px]';
+
   return (
     <div
       ref={containerRef}
       style={containerStyle}
-      className="relative w-full h-[calc(100vh-200px)] min-h-[400px]" // Fallback height
+      className={containerClassName}
     >
       <div style={innerStyle}>
         {visibleRows.map(rowIndex => {

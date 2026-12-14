@@ -47,16 +47,18 @@ const KanbanColumn: React.FC<KanbanColumnProps> = React.memo(({ status, applicat
                                 itemHeight={120} // Approximate height of a Kanban card
                                 layout="list"
                                 overscan={3}
-                                renderItem={(app, index) => (
-                                    <KanbanCard
-                                        key={app.id}
-                                        application={app}
-                                        index={index}
-                                        onEdit={onEdit}
-                                        onUpdate={onUpdate}
-                                        onDuplicate={onDuplicate}
-                                        onDelete={onDelete}
-                                    />
+                                className="h-[calc(100vh-300px)] min-h-[150px]"
+                                renderItem={(app, index, style) => (
+                                    <div key={app.id} style={style}>
+                                        <KanbanCard
+                                            application={app}
+                                            index={index}
+                                            onEdit={onEdit}
+                                            onUpdate={onUpdate}
+                                            onDuplicate={onDuplicate}
+                                            onDelete={onDelete}
+                                        />
+                                    </div>
                                 )}
                             />
                         ) : (
