@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Toast as ToastType } from '../hooks/useToast';
 
@@ -8,14 +8,64 @@ interface ToastProps {
 }
 
 const Toast: React.FC<ToastProps> = ({ toast, onRemove }) => {
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const remainingRef = useRef<number>(toast.duration && toast.duration > 0 ? toast.duration : 0);
+  const startTimeRef = useRef<number | null>(null);
+  const actionTriggeredRef = useRef(false);
+
+  const isPaused = isHovered || isFocused;
+
   useEffect(() => {
-    if (toast.duration && toast.duration > 0) {
-      const timer = setTimeout(() => {
-        onRemove(toast.id);
-      }, toast.duration);
-      return () => clearTimeout(timer);
+    remainingRef.current = toast.duration && toast.duration > 0 ? toast.duration : 0;
+    startTimeRef.current = null;
+    actionTriggeredRef.current = false;
+  }, [toast.duration, toast.id]);
+
+  useEffect(() => {
+    if (!toast.duration || toast.duration <= 0) {
+      return;
     }
-  }, [toast.duration, toast.id, onRemove]);
+
+    if (isPaused) {
+      if (startTimeRef.current !== null) {
+        const elapsed = Date.now() - startTimeRef.current;
+        remainingRef.current = Math.max(0, remainingRef.current - elapsed);
+        startTimeRef.current = null;
+      }
+      return;
+    }
+
+    if (remainingRef.current <= 0) {
+      onRemove(toast.id);
+      return;
+    }
+
+    startTimeRef.current = Date.now();
+    const timer = setTimeout(() => {
+      remainingRef.current = 0;
+      startTimeRef.current = null;
+      onRemove(toast.id);
+    }, remainingRef.current);
+
+    return () => {
+      clearTimeout(timer);
+      if (startTimeRef.current !== null) {
+        const elapsed = Date.now() - startTimeRef.current;
+        remainingRef.current = Math.max(0, remainingRef.current - elapsed);
+        startTimeRef.current = null;
+      }
+    };
+  }, [isPaused, toast.duration, toast.id, onRemove]);
+
+  const handleActionClick = () => {
+    if (!toast.action || actionTriggeredRef.current) {
+      return;
+    }
+    actionTriggeredRef.current = true;
+    toast.action.onClick();
+    onRemove(toast.id);
+  };
 
   const getIcon = () => {
     switch (toast.type) {
@@ -50,6 +100,14 @@ const Toast: React.FC<ToastProps> = ({ toast, onRemove }) => {
       initial={{ opacity: 0, y: -20, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setIsFocused(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          setIsFocused(false);
+        }
+      }}
       className={`flex items-start gap-3 p-4 rounded-lg border shadow-lg max-w-md liquid-glass ${style.container}`}
       role="alert"
       aria-live="polite"
@@ -63,7 +121,17 @@ const Toast: React.FC<ToastProps> = ({ toast, onRemove }) => {
         )}
         <p className="text-sm">{toast.message}</p>
       </div>
+      {toast.action && (
+        <button
+          type="button"
+          onClick={handleActionClick}
+          className="flex-shrink-0 self-center px-2.5 py-1 rounded-md text-xs font-semibold bg-white/15 hover:bg-white/25 text-white transition-colors focus:outline-none focus:ring-2 focus:ring-white/40"
+        >
+          {toast.action.label}
+        </button>
+      )}
       <button
+        type="button"
         onClick={() => onRemove(toast.id)}
         className="flex-shrink-0 p-1 rounded hover:bg-white/10 transition-colors"
         aria-label={`Dismiss ${toast.type} notification: ${toast.message}`}
