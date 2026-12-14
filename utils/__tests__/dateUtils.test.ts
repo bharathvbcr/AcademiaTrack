@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatLocalDate, getDaysUntil, parseLocalDate, startOfToday } from '../dateUtils';
+import {
+  formatLocalDate,
+  getDaysUntil,
+  parseLocalDate,
+  shiftLocalDate,
+  startOfToday,
+  todayLocalDateString,
+  toLocalDateString,
+} from '../dateUtils';
 
 describe('dateUtils', () => {
   afterEach(() => {
@@ -86,6 +94,48 @@ describe('dateUtils', () => {
     it('returns a dash for empty input', () => {
       expect(formatLocalDate(null)).toBe('-');
       expect(formatLocalDate('')).toBe('-');
+    });
+  });
+
+  describe('toLocalDateString', () => {
+    it('formats local calendar parts with zero padding regardless of time of day', () => {
+      // Late evening local time — toISOString() would roll over to the next day in negative UTC offsets.
+      const lateEvening = new Date(2026, 0, 5, 23, 59, 59);
+      expect(toLocalDateString(lateEvening)).toBe('2026-01-05');
+
+      const earlyMorning = new Date(2026, 11, 31, 0, 1, 0);
+      expect(toLocalDateString(earlyMorning)).toBe('2026-12-31');
+    });
+  });
+
+  describe('todayLocalDateString', () => {
+    it('returns the current local calendar date even late at night', () => {
+      vi.setSystemTime(new Date(2026, 5, 30, 23, 45, 0));
+      expect(todayLocalDateString()).toBe('2026-06-30');
+    });
+  });
+
+  describe('shiftLocalDate', () => {
+    it('shifts a YYYY-MM-DD date forward and backward in local calendar time', () => {
+      expect(shiftLocalDate('2026-07-01', 5)).toBe('2026-07-06');
+      expect(shiftLocalDate('2026-07-01', -1)).toBe('2026-06-30');
+    });
+
+    it('handles month, year, and leap-year boundaries', () => {
+      expect(shiftLocalDate('2026-12-31', 1)).toBe('2027-01-01');
+      expect(shiftLocalDate('2028-02-28', 1)).toBe('2028-02-29');
+      expect(shiftLocalDate('2028-03-01', -1)).toBe('2028-02-29');
+    });
+
+    it('normalizes legacy ISO timestamps to YYYY-MM-DD', () => {
+      expect(shiftLocalDate('2026-07-01T00:00:00.000Z', 3)).toBe('2026-07-04');
+    });
+
+    it('returns null for empty or invalid input', () => {
+      expect(shiftLocalDate(null, 3)).toBeNull();
+      expect(shiftLocalDate(undefined, 3)).toBeNull();
+      expect(shiftLocalDate('', 3)).toBeNull();
+      expect(shiftLocalDate('invalid-date', 3)).toBeNull();
     });
   });
 });

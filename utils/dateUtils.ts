@@ -45,6 +45,30 @@ export function startOfToday(): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
+/** Format a Date's local calendar parts as YYYY-MM-DD. */
+export function toLocalDateString(date: Date): string {
+  const year = String(date.getFullYear()).padStart(4, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/** Return today's local calendar date formatted as YYYY-MM-DD. */
+export function todayLocalDateString(): string {
+  return toLocalDateString(new Date());
+}
+
+/**
+ * Parse a calendar date string in local time, shift it by `days`, and return
+ * the resulting local YYYY-MM-DD string (or null if empty/invalid).
+ */
+export function shiftLocalDate(value: string | null | undefined, days: number): string | null {
+  const parsed = parseLocalDate(value);
+  if (!parsed) return null;
+  parsed.setDate(parsed.getDate() + days);
+  return toLocalDateString(parsed);
+}
+
 /**
  * Whole calendar days from `from` (defaults to today) until the given date.
  * Negative when the date is in the past, 0 when it is today, null when the

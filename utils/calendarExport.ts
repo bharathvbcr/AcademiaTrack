@@ -1,13 +1,16 @@
 import { Application, ApplicationStatus } from '../types';
+import { parseLocalDate, todayLocalDateString, toLocalDateString } from './dateUtils';
 
 /**
  * Generate an iCalendar (.ics) file from application deadlines
  */
 export function generateICS(applications: Application[], includeContactDetails: boolean = false): string {
     const now = new Date();
-    const formatDate = (dateStr: string): string => {
-        // Convert YYYY-MM-DD to YYYYMMDD format
-        return dateStr.replace(/-/g, '');
+    const formatDate = (dateStr: string | null | undefined): string | null => {
+        // Normalize calendar dates (including legacy ISO timestamps) to YYYYMMDD
+        const parsed = parseLocalDate(dateStr);
+        if (!parsed) return null;
+        return toLocalDateString(parsed).replace(/-/g, '');
     };
 
     const formatDateTime = (date: Date): string => {
@@ -53,12 +56,13 @@ export function generateICS(applications: Application[], includeContactDetails: 
 
     applications.forEach(app => {
         // Application deadline
-        if (app.deadline) {
+        const formattedDeadline = formatDate(app.deadline);
+        if (formattedDeadline) {
             lines.push(
                 'BEGIN:VEVENT',
                 `UID:deadline-${app.id}@academiatrack`,
                 `DTSTAMP:${formatDateTime(now)}`,
-                `DTSTART;VALUE=DATE:${formatDate(app.deadline)}`,
+                `DTSTART;VALUE=DATE:${formattedDeadline}`,
                 `SUMMARY:📅 Deadline: ${escapeText(app.universityName)}`,
                 `DESCRIPTION:${escapeText(`${app.programName} - ${app.status}\nPortal: ${app.portalLink || 'N/A'}`)}`,
                 'CATEGORIES:DEADLINE',
@@ -67,12 +71,15 @@ export function generateICS(applications: Application[], includeContactDetails: 
         }
 
         // Decision deadline (for accepted offers)
-        if (app.decisionDeadline && app.status === ApplicationStatus.Accepted) {
+        const formattedDecisionDeadline = app.status === ApplicationStatus.Accepted
+            ? formatDate(app.decisionDeadline)
+            : null;
+        if (formattedDecisionDeadline) {
             lines.push(
                 'BEGIN:VEVENT',
                 `UID:decision-${app.id}@academiatrack`,
                 `DTSTAMP:${formatDateTime(now)}`,
-                `DTSTART;VALUE=DATE:${formatDate(app.decisionDeadline)}`,
+                `DTSTART;VALUE=DATE:${formattedDecisionDeadline}`,
                 `SUMMARY:⏰ Decision Due: ${escapeText(app.universityName)}`,
                 `DESCRIPTION:${escapeText(`Respond to ${app.programName} offer by this date`)}`,
                 'CATEGORIES:DECISION',
@@ -82,12 +89,13 @@ export function generateICS(applications: Application[], includeContactDetails: 
 
         // Interview dates from faculty contacts
         app.facultyContacts?.forEach(contact => {
-            if (contact.interviewDate) {
+            const formattedInterviewDate = formatDate(contact.interviewDate);
+            if (formattedInterviewDate) {
                 lines.push(
                     'BEGIN:VEVENT',
                     `UID:interview-${app.id}-${contact.id}@academiatrack`,
                     `DTSTAMP:${formatDateTime(now)}`,
-                    `DTSTART;VALUE=DATE:${formatDate(contact.interviewDate)}`,
+                    `DTSTART;VALUE=DATE:${formattedInterviewDate}`,
                     `SUMMARY:🎤 Interview: ${escapeText(contact.name)} (${escapeText(app.universityName)})`,
                     `DESCRIPTION:${escapeText(includeContactDetails ? `Interview with ${contact.name}\nEmail: ${contact.email}\n${contact.interviewNotes || ''}` : `Interview with ${contact.name}\nSee AcademiaTrack for full contact details.`)}`,
                     'CATEGORIES:INTERVIEW',
@@ -113,7 +121,7 @@ export function downloadICS(applications: Application[], includeContactDetails: 
 
     const link = document.createElement('a');
     link.href = url;
-    link.download = `academiatrack-deadlines-${new Date().toISOString().split('T')[0]}.ics`;
+    link.download = `academiatrack-deadlines-${todayLocalDateString()}.ics`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

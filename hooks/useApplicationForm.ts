@@ -4,6 +4,7 @@ import {
     DocumentStatus, FacultyContactStatus, ProgramType, TestStatus,
     RecommenderStatus, ScholarshipStatus, StipendFrequency, HealthInsuranceCoverage, AssistantshipType
 } from '../types';
+import { todayLocalDateString } from '../utils/dateUtils';
 
 export const emptyApplication: Application = {
     id: '',
@@ -75,7 +76,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
 
                 const normalizedDocs: Application['documents'] = { ...emptyApplication.documents };
                 if (applicationToEdit.documents) {
-                    const today = new Date().toISOString().split('T')[0];
+                    const today = todayLocalDateString();
                     for (const key in normalizedDocs) {
                         const docKey = key as keyof typeof normalizedDocs;
                         const oldDocValue = (applicationToEdit.documents as any)[docKey];
@@ -163,7 +164,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
             } else if (field === 'status') {
                 doc.status = value;
                 if (value === DocumentStatus.Submitted && !doc.submitted) {
-                    doc.submitted = new Date().toISOString().split('T')[0];
+                    doc.submitted = todayLocalDateString();
                 } else if (value !== DocumentStatus.Submitted) {
                     doc.submitted = null;
                 }
@@ -255,7 +256,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
                 const newStatus = value as FacultyContactStatus;
                 facultyToUpdate.contactStatus = newStatus;
                 if (newStatus === FacultyContactStatus.NotContacted) facultyToUpdate.contactDate = null;
-                else if (!facultyToUpdate.contactDate) facultyToUpdate.contactDate = new Date().toISOString().split('T')[0];
+                else if (!facultyToUpdate.contactDate) facultyToUpdate.contactDate = todayLocalDateString();
             } else (facultyToUpdate as any)[name] = value;
             updatedFaculty[index] = facultyToUpdate;
             return { ...prev, facultyContacts: updatedFaculty };
@@ -538,7 +539,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
         if (!text || !text.trim()) return;
         setAppData(prev => ({
             ...prev,
-            reminders: [...(prev.reminders || []), { id: crypto.randomUUID(), text: text.trim(), date: new Date().toISOString().split('T')[0], completed: false }]
+            reminders: [...(prev.reminders || []), { id: crypto.randomUUID(), text: text.trim(), date: todayLocalDateString(), completed: false }]
         }));
     }, []);
 
