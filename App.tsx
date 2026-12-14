@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useMemo, useEffect, useRef, useCallback } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { useApplications } from './hooks/useApplications';
+import { clearApplicationDraft } from './hooks/useApplicationForm';
 import { useAppModals } from './hooks/useAppModals';
 import { useSortAndFilter } from './hooks/useSortAndFilter';
 import { useLocalStorage } from './hooks/useLocalStorage';
@@ -350,6 +351,7 @@ const App: React.FC = () => {
     if (removed === 0) {
       return;
     }
+    ids.forEach(id => clearApplicationDraft(id));
     const removedIds = new Set(ids);
     if ([...selectedIds].some(id => removedIds.has(id))) {
       clearSelection();
@@ -831,6 +833,7 @@ const App: React.FC = () => {
           onClose={closeModal}
           onSave={handleSave}
           onDelete={requestDelete}
+          onDuplicate={duplicateApplication}
           applicationToEdit={editingApplication || undefined}
           applications={applications}
         />
