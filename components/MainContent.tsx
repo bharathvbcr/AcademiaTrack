@@ -49,6 +49,8 @@ interface MainContentProps {
     ai: UseAIReturn;
     /** Opens Settings on the AI tab so the user can configure a local model. */
     onConfigureAI: () => void;
+    /** Opens the multi-format Import Wizard modal. */
+    onOpenImport?: () => void;
 }
 
 const LoadingFallback: React.FC<{ text?: string }> = ({ text }) => (
@@ -83,6 +85,7 @@ const MainContent: React.FC<MainContentProps> = ({
     onBulkCompare,
     ai,
     onConfigureAI,
+    onOpenImport,
 }) => {
     const { isSelectionMode, selectedIds, onToggleSelection, onEnterSelectionMode } = useBulkSelectionContext();
     const { openModal, requestDelete, requestDeleteUniversity, requestRenameUniversity, requestSetUniversityStatus, updateApplication, duplicateApplication } = useApplicationActionsContext();
@@ -133,6 +136,7 @@ const MainContent: React.FC<MainContentProps> = ({
                             onToggleSelection={onToggleSelection}
                             onEnterSelectionMode={onEnterSelectionMode}
                             visibleColumns={visibleColumns}
+                            onOpenImport={onOpenImport}
                         />
                     </>
                 );
@@ -250,7 +254,7 @@ const MainContent: React.FC<MainContentProps> = ({
 
             <Suspense fallback={<LoadingFallback />}>
                 {viewMode === 'list' && (
-                    <DashboardSummary applications={applications} viewMode={viewMode} />
+                    <DashboardSummary applications={applications} viewMode={viewMode} onOpenImport={onOpenImport} />
                 )}
             </Suspense>
 

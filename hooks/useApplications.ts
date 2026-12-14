@@ -7,6 +7,13 @@ import { useUndoRedo } from './useUndoRedo';
 import { getStorageItem, readJsonFromStorage, writeJsonToStorageOrThrow } from '../utils/browserStorage';
 import { getDaysUntil } from '../utils/dateUtils';
 import { ToastType } from './useToast';
+import type { ImportCommitPlan } from '../utils/importIngestion';
+
+export interface ImportCommitResult {
+  imported: number;
+  updated: number;
+  skipped: number;
+}
 
 export const useApplications = (showToast?: (type: ToastType, message: string, title?: string) => void) => {
   const { state: applications, setState: setApplications, undo, redo, canUndo, canRedo, reset } = useUndoRedo<Application[]>([]);
@@ -347,59 +354,118 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     }
   };
 
-  const importApplications = (newApps: Application[]) => {
+  const importApplications = (newApps: Application[], preSkipped = 0): ImportCommitResult => {
     try {
-      setCanPersist(true);
-      // Validate imported data
       if (!Array.isArray(newApps)) {
         throw new Error('Imported data must be an array of applications');
       }
-      // Basic validation - ensure each app has required fields
-      const validApps = newApps.filter((app, index) => {
-        if (!app || typeof app !== 'object') return false;
-        if (!app.id || !app.universityName || !app.programName) {
-          const missing = [!app.id && 'id', !app.universityName && 'universityName', !app.programName && 'programName'].filter(Boolean).join(', ');
-          console.warn(`Skipping invalid application at index ${index} - missing required fields: ${missing}`);
-          return false;
+      let skipped = preSkipped;
+      const validApps: Application[] = [];
+
+      newApps.forEach((app, index) => {
+        if (!app || typeof app !== 'object' || !app.universityName?.trim()) {
+          console.warn(`Skipping invalid application at index ${index} - missing required universityName`);
+          skipped++;
+          return;
         }
-        return true;
+        validApps.push(
+          ensureApplicationDefaults({
+            ...app,
+            id: app.id || crypto.randomUUID(),
+          })
+        );
       });
+
       if (validApps.length === 0 && newApps.length > 0) {
         throw new Error('No valid applications found in imported data');
       }
-      reset(validApps.map(ensureApplicationDefaults));
+
+      setCanPersist(true);
+      // Commit via setApplications (not reset) so Undo reverses the entire replace in one step.
+      setApplications(() => validApps);
+      return {
+        imported: validApps.length,
+        updated: 0,
+        skipped,
+      };
     } catch (error) {
       console.error('Failed to import applications:', error);
       throw error instanceof Error ? error : new Error('Failed to import applications. Please check the data format.');
     }
   };
 
-  const mergeApplications = (newApps: Application[]) => {
+  const mergeApplications = (
+    newApps: Application[],
+    options?: { toUpdate?: Application[]; preSkipped?: number }
+  ): ImportCommitResult => {
     try {
-      setCanPersist(true);
       if (!Array.isArray(newApps)) {
         throw new Error('Merged data must be an array of applications');
       }
-      // Validate and normalize without mutating the caller's input array/objects.
-      const validApps = newApps
-        .filter((app, index) => {
-          if (!app || typeof app !== 'object') return false;
-          // For merge, we can be more lenient - just need university name
-          if (!app.universityName) {
-            console.warn('Skipping application without university name at index', index);
-            return false;
-          }
-          return true;
-        })
-        .map(app => ensureApplicationDefaults({
-          ...app,
-          id: app.id || crypto.randomUUID(),
-        }));
-      setApplications(apps => [...apps, ...validApps]);
+
+      let skipped = options?.preSkipped ?? 0;
+      const validInserts: Application[] = [];
+      newApps.forEach((app, index) => {
+        if (!app || typeof app !== 'object' || !app.universityName?.trim()) {
+          console.warn('Skipping application without university name at index', index);
+          skipped++;
+          return;
+        }
+        validInserts.push(
+          ensureApplicationDefaults({
+            ...app,
+            id: app.id || crypto.randomUUID(),
+          })
+        );
+      });
+
+      const updatesById = new Map<string, Application>();
+      (options?.toUpdate ?? []).forEach(app => {
+        if (app && typeof app === 'object' && app.id && app.universityName?.trim()) {
+          updatesById.set(app.id, ensureApplicationDefaults(app));
+        } else {
+          skipped++;
+        }
+      });
+
+      const existingIds = new Set(applications.map(app => app.id));
+      let updatedCount = 0;
+      updatesById.forEach((_, id) => {
+        if (existingIds.has(id)) {
+          updatedCount++;
+        }
+      });
+
+      if (validInserts.length > 0 || updatedCount > 0) {
+        setCanPersist(true);
+        // Single history entry so Undo reverses all inserts and overwrites together.
+        setApplications(apps => {
+          const next = updatesById.size > 0
+            ? apps.map(app => updatesById.get(app.id) ?? app)
+            : apps;
+          return validInserts.length > 0 ? [...next, ...validInserts] : next;
+        });
+      }
+
+      return {
+        imported: validInserts.length,
+        updated: updatedCount,
+        skipped,
+      };
     } catch (error) {
       console.error('Failed to merge applications:', error);
       throw error instanceof Error ? error : new Error('Failed to merge applications. Please check the data format.');
     }
+  };
+
+  const commitImport = (plan: ImportCommitPlan): ImportCommitResult => {
+    if (plan.mode === 'replace') {
+      return importApplications(plan.toInsert, plan.skippedCount);
+    }
+    return mergeApplications(plan.toInsert, {
+      toUpdate: plan.toUpdate,
+      preSkipped: plan.skippedCount,
+    });
   };
 
   return {
@@ -413,6 +479,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     addFacultyContact,
     importApplications,
     mergeApplications,
+    commitImport,
     undo,
     redo,
     canUndo,

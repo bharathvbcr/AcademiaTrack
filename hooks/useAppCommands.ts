@@ -15,6 +15,7 @@ interface AppCommandsProps {
   handleExport: (format: 'csv' | 'json' | 'ics' | 'md' | 'pdf', selectedFields?: string[]) => void;
   setIsBulkOperationsOpen: (open: boolean) => void;
   setIsQuickCaptureOpen: (open: boolean) => void;
+  openImportWizard?: () => void;
   setIsHelpOpen: (open: boolean) => void;
   setIsAdvancedFilterOpen: (open: boolean) => void;
   setIsAutomationRulesOpen: (open: boolean) => void;
@@ -47,6 +48,7 @@ export const useAppCommands = ({
   handleExport,
   setIsBulkOperationsOpen,
   setIsQuickCaptureOpen,
+  openImportWizard,
   setIsHelpOpen,
   setIsAdvancedFilterOpen,
   setIsAutomationRulesOpen,
@@ -114,15 +116,19 @@ export const useAppCommands = ({
       },
       {
         id: 'import',
-        title: 'Import Data',
+        title: 'Import Data (Excel, CSV, JSON, Portal URLs)',
         group: 'Actions',
         type: 'action',
-        icon: 'upload',
+        icon: 'upload_file',
         shortcut: 'Ctrl+O',
         section: 'actions',
-        keywords: ['import', 'upload', 'load'],
+        keywords: ['import', 'upload', 'load', 'excel', 'xlsx', 'xls', 'csv', 'tsv', 'json', 'url', 'portal', 'wizard'],
         execute: () => {
-          document.getElementById('file-import')?.click();
+          if (openImportWizard) {
+            openImportWizard();
+          } else {
+            document.getElementById('file-import')?.click();
+          }
         },
       },
       {
@@ -418,6 +424,7 @@ export const useAppCommands = ({
     handleExport,
     setIsBulkOperationsOpen,
     setIsQuickCaptureOpen,
+    openImportWizard,
     setIsHelpOpen,
     setIsAdvancedFilterOpen,
     setIsAutomationRulesOpen,

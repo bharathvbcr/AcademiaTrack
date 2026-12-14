@@ -10,9 +10,10 @@ import EmptyState from './EmptyState';
 interface DashboardSummaryProps {
   applications: Application[];
   viewMode?: ViewMode;
+  onOpenImport?: () => void;
 }
 
-const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewMode = 'list' }) => {
+const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewMode = 'list', onOpenImport }) => {
   const [isDarkMode, setIsDarkMode] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
   );
@@ -122,10 +123,12 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
         icon="school"
         title="Welcome to AcademiaTrack"
         message="Track applications, deadlines, faculty outreach, and more — all in one place."
+        secondaryActionLabel={onOpenImport ? "Import Data" : undefined}
+        onSecondaryAction={onOpenImport}
         tips={[
           'Click Add New or hover it to use Quick Capture',
           'Press ⌘K (Ctrl+K) to open the command palette',
-          'Import existing data from CSV or JSON in the More menu',
+          'Import Excel (.xlsx, .xls), CSV/TSV, JSON backups, or portal URLs',
         ]}
       />
     );

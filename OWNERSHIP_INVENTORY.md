@@ -147,6 +147,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/LoadingSpinner.tsx` — Renderer-UI
 - `components/MainContent.tsx` — Renderer-UI
 - `components/MarkdownEditor.tsx` — Renderer-UI
+- `components/ImportWizardModal.tsx` — Renderer-UI
 - `components/ProgramDetailsSection.tsx` — Renderer-UI
 - `components/QuickCaptureModal.tsx` — Renderer-UI
 - `components/RankingsStatusSection.tsx` — Renderer-UI
@@ -173,6 +174,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/DashboardAIBriefing.test.tsx` — Testing
 - `components/__tests__/FacultyContactModal.test.tsx` — Testing
 - `components/__tests__/Header.view-switching.test.tsx` — Testing
+- `components/__tests__/ImportWizardModal.test.tsx` — Testing
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing
@@ -319,7 +321,9 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/__tests__/dataMigration.test.ts` — Testing
 - `utils/__tests__/dateUtils.test.ts` — Testing
 - `utils/__tests__/getDeadlineInfo.test.ts` — Testing
+- `utils/__tests__/importIngestion.test.ts` — Testing
 - `utils/__tests__/parseCSV.test.ts` — Testing
+- `utils/__tests__/portalUrlImporter.test.ts` — Testing
 - `utils/__tests__/universityBatch.test.ts` — Testing
 - `utils/browserStorage.ts` — Persistence
 - `utils/calendarExport.ts` — Data/Model
@@ -329,12 +333,15 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/exportFields.ts` — Data/Model
 - `utils/exportFormats.ts` — Data/Model
 - `utils/formatters.ts` — Data/Model
+- `utils/importIngestion.ts` — Data/Model + Persistence
 - `utils/locationService.ts` — Data/Model
+- `utils/portalUrlImporter.ts` — Data/Model
 - `utils/searchIndex.ts` — Search/Index
 - `utils/searchIndex.worker.ts` — Search/Index
 - `utils/searchIndexWorker.ts` — Search/Index
 - `utils/searchIndexWrapper.ts` — Search/Index
 - `utils/universityBatch.ts` — Data/Model
+- `utils/xlsParser.ts` — Data/Model
 
 ## Test Suites
 
