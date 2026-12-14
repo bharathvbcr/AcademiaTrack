@@ -1,11 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { Application, ProgramType, ApplicationStatus } from '../types';
 import { emptyApplication } from '../hooks/useApplicationForm';
 import { searchLocation } from '../utils/locationService';
+import ModalShell from './ModalShell';
 import { MaterialIcon } from './ApplicationFormUI';
 
 interface QuickCaptureModalProps {
@@ -16,8 +13,6 @@ interface QuickCaptureModalProps {
 }
 
 const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ isOpen, onClose, onSave, initialText }) => {
-    useLockBodyScroll(isOpen);
-    useEscapeKey(isOpen, onClose);
     const [input, setInput] = useState('');
     const [isProcessing, setIsProcessing] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -177,26 +172,12 @@ const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ isOpen, onClose, 
     };
 
     return (
-        <AnimatePresence>
-            {isOpen && (
-                <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-                    <motion.div
-                        onClick={onClose}
-                        className="fixed inset-0 liquid-glass-modal"
-                        variants={backdropVariants}
-                        initial="hidden"
-                        animate="visible"
-                        exit="exit"
-                    />
-
-                    <motion.div
-                        className="relative w-full max-w-2xl"
-                        variants={modalVariants}
-                        initial="hidden"
-                        animate="visible"
-                        exit="exit"
-                    >
-                        <div className="liquid-glass-modal-content rounded-2xl overflow-hidden">
+        <ModalShell
+            isOpen={isOpen}
+            onClose={onClose}
+            zIndex="z-[60]"
+            panelClassName="rounded-2xl w-full max-w-2xl overflow-hidden"
+        >
                             <div className="p-1 bg-gradient-to-r from-[#dc2626] via-[#b91c1c] to-[#991b1b]"></div>
                             <div className="p-6">
                                 <h3 className="text-lg font-semibold text-[#f4f4f5] mb-4 flex items-center gap-2">
@@ -230,11 +211,7 @@ const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ isOpen, onClose, 
                                     )}
                                 </div>
                             </div>
-                        </div>
-                    </motion.div>
-                </div>
-            )}
-        </AnimatePresence>
+        </ModalShell>
     );
 };
 

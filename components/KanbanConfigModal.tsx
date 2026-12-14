@@ -1,13 +1,10 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useKanbanConfig, KanbanStatusConfig } from '../hooks/useKanbanConfig';
 import { ApplicationStatus } from '../types';
 import { STATUS_COLORS, STATUS_LABELS } from '../constants';
 import { useConfirmation } from '../hooks/useConfirmation';
 import ConfirmationModal from './ConfirmationModal';
+import ModalShell, { ModalHeader } from './ModalShell';
 import { MaterialIcon, formPrimaryBtnClass, formSecondaryBtnClass, formInputSmClass, formIconBtnClass, formDashedAddClass, formMutedTextClass, formCardClass } from './ApplicationFormUI';
 
 interface KanbanConfigModalProps {
@@ -27,8 +24,6 @@ const COLOR_PRESETS = [
 ];
 
 const KanbanConfigModal: React.FC<KanbanConfigModalProps> = ({ isOpen, onClose }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
   const { statusConfig, addCustomStatus, updateStatus, deleteStatus, reorderStatuses } = useKanbanConfig();
   const { confirmation, showConfirmation, closeConfirmation } = useConfirmation();
   const [isAddingStatus, setIsAddingStatus] = useState(false);
@@ -75,55 +70,23 @@ const KanbanConfigModal: React.FC<KanbanConfigModalProps> = ({ isOpen, onClose }
     reorderStatuses(newOrder.map(s => s.id));
   };
 
-  if (!isOpen) return null;
-
   const sortedStatuses = [...statusConfig].sort((a, b) => a.order - b.order);
 
   return (
     <>
-    <ConfirmationModal
-      isOpen={confirmation.isOpen}
-      onClose={closeConfirmation}
-      onConfirm={confirmation.onConfirm}
-      title={confirmation.title}
-      message={confirmation.message}
-      isDanger={confirmation.isDanger}
-    />
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-        <motion.div
-          onClick={onClose}
-          className="fixed inset-0 liquid-glass-modal"
-          variants={backdropVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-        />
-
-        <motion.div
-          className="relative liquid-glass-modal-content rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col"
-          variants={modalVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="p-6 border-b border-[#27272a]">
-            <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Kanban Status Configuration</h2>
-              <button
-                onClick={onClose}
-                className={formIconBtnClass}
-                aria-label="Close Kanban configuration modal"
-                title="Close"
-              >
-                <MaterialIcon name="close" className="text-xl" />
-              </button>
-            </div>
-            <p className={`text-sm ${formMutedTextClass} mt-2`}>
-              Customize your Kanban board columns and their order
-            </p>
-          </div>
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      zIndex="z-[60]"
+      panelClassName="rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+    >
+          <ModalHeader
+            title="Kanban Status Configuration"
+            subtitle="Customize your Kanban board columns and their order"
+            onClose={onClose}
+            closeLabel="Close Kanban configuration modal"
+            closeTitle="Close"
+          />
 
           <div className="flex-1 overflow-y-auto p-6 space-y-4">
             {/* Add New Status */}
@@ -303,9 +266,15 @@ const KanbanConfigModal: React.FC<KanbanConfigModalProps> = ({ isOpen, onClose }
               Done
             </button>
           </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+    </ModalShell>
+    <ConfirmationModal
+      isOpen={confirmation.isOpen}
+      onClose={closeConfirmation}
+      onConfirm={confirmation.onConfirm}
+      title={confirmation.title}
+      message={confirmation.message}
+      isDanger={confirmation.isDanger}
+    />
     </>
   );
 };

@@ -1,8 +1,4 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useAutomation } from '../hooks/useAutomation';
 import { AutomationRule, TriggerType, ActionType } from '../types/automation';
 import { ApplicationStatus } from '../types';
@@ -10,6 +6,7 @@ import { STATUS_OPTIONS } from '../constants';
 import AutomationRuleBuilder from './AutomationRuleBuilder';
 import { useConfirmation } from '../hooks/useConfirmation';
 import ConfirmationModal from './ConfirmationModal';
+import ModalShell, { ModalHeader } from './ModalShell';
 import { ToggleSwitch, MaterialIcon, formSecondaryBtnClass, formIconBtnClass, formDashedAddClass, formMutedTextClass, formCardClass } from './ApplicationFormUI';
 
 interface AutomationRulesModalProps {
@@ -18,68 +15,36 @@ interface AutomationRulesModalProps {
 }
 
 const AutomationRulesModal: React.FC<AutomationRulesModalProps> = ({ isOpen, onClose }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
   const { rules, toggleRule, deleteRule, executionLogs, clearLogs } = useAutomation();
   const { confirmation, showConfirmation, closeConfirmation } = useConfirmation();
   const [isCreating, setIsCreating] = useState(false);
   const [editingRule, setEditingRule] = useState<AutomationRule | null>(null);
   const [showLogs, setShowLogs] = useState(false);
 
-  if (!isOpen) return null;
-
   return (
     <>
-    <ConfirmationModal
-      isOpen={confirmation.isOpen}
-      onClose={closeConfirmation}
-      onConfirm={confirmation.onConfirm}
-      title={confirmation.title}
-      message={confirmation.message}
-      isDanger={confirmation.isDanger}
-    />
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-        <motion.div
-          onClick={onClose}
-          className="fixed inset-0 liquid-glass-modal"
-          variants={backdropVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-        />
-
-        <motion.div
-          className="relative liquid-glass-modal-content rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
-          variants={modalVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="p-6 border-b border-[#27272a]">
-            <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Automation Rules</h2>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setShowLogs(!showLogs)}
-                  className={formSecondaryBtnClass}
-                  aria-label={showLogs ? 'Hide execution logs' : 'Show execution logs'}
-                >
-                  <MaterialIcon name="history" className="inline mr-1" />
-                  Logs ({executionLogs.length})
-                </button>
-                <button
-                  onClick={onClose}
-                  className={formIconBtnClass}
-                  aria-label="Close automation rules modal"
-                  title="Close automation rules modal"
-                >
-                  <MaterialIcon name="close" className="text-xl" />
-                </button>
-              </div>
-            </div>
-          </div>
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      zIndex="z-[60]"
+      panelClassName="rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+    >
+          <ModalHeader
+            title="Automation Rules"
+            onClose={onClose}
+            closeLabel="Close automation rules modal"
+            closeTitle="Close automation rules modal"
+            actions={
+              <button
+                onClick={() => setShowLogs(!showLogs)}
+                className={formSecondaryBtnClass}
+                aria-label={showLogs ? 'Hide execution logs' : 'Show execution logs'}
+              >
+                <MaterialIcon name="history" className="inline mr-1" />
+                Logs ({executionLogs.length})
+              </button>
+            }
+          />
 
           <div className="flex-1 overflow-y-auto p-6 space-y-4">
             {showLogs ? (
@@ -199,9 +164,15 @@ const AutomationRulesModal: React.FC<AutomationRulesModalProps> = ({ isOpen, onC
               </>
             )}
           </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+    </ModalShell>
+    <ConfirmationModal
+      isOpen={confirmation.isOpen}
+      onClose={closeConfirmation}
+      onConfirm={confirmation.onConfirm}
+      title={confirmation.title}
+      message={confirmation.message}
+      isDanger={confirmation.isDanger}
+    />
     </>
   );
 };
