@@ -5,7 +5,6 @@ import { STATUS_OPTIONS, CHART_COLORS, FACULTY_CHART_COLORS, FACULTY_CONTACT_STA
 import { format, parseISO, isValid } from 'date-fns';
 import { getDaysUntil } from '../utils/dateUtils';
 import { ViewMode } from '../hooks/useViewState';
-import EmptyState from './EmptyState';
 
 interface DashboardSummaryProps {
   applications: Application[];
@@ -117,18 +116,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
   }, [applications]);
 
   if (applications.length === 0) {
-    return (
-      <EmptyState
-        icon="school"
-        title="Welcome to AcademiaTrack"
-        message="Track applications, deadlines, faculty outreach, and more — all in one place."
-        tips={[
-          'Click Add New or hover it to use Quick Capture',
-          'Press ⌘K (Ctrl+K) to open the command palette',
-          'Import existing data from CSV or JSON in the More menu',
-        ]}
-      />
-    );
+    return null;
   }
 
   return (

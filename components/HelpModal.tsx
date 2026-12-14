@@ -7,11 +7,12 @@ import { MaterialIcon, formCardClass } from './ApplicationFormUI';
 interface HelpModalProps {
     isOpen: boolean;
     onClose: () => void;
+    onRestartOnboarding?: () => void;
 }
 
 type TabId = 'getting-started' | 'features' | 'shortcuts' | 'faq';
 
-const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
+const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose, onRestartOnboarding }) => {
     useLockBodyScroll(isOpen);
     useEscapeKey(isOpen, onClose);
     const [activeTab, setActiveTab] = useState<TabId>('getting-started');
@@ -79,7 +80,15 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                 {/* Content */}
                 <div className="flex-1 overflow-y-auto p-6">
                     <AnimatePresence mode="wait">
-                        {activeTab === 'getting-started' && <GettingStartedTab key="getting-started" />}
+                        {activeTab === 'getting-started' && (
+                            <GettingStartedTab
+                                key="getting-started"
+                                onRestartOnboarding={onRestartOnboarding ? () => {
+                                    onClose();
+                                    onRestartOnboarding();
+                                } : undefined}
+                            />
+                        )}
                         {activeTab === 'features' && <FeaturesTab key="features" />}
                         {activeTab === 'shortcuts' && <ShortcutsTab key="shortcuts" />}
                         {activeTab === 'faq' && <FAQTab key="faq" />}
@@ -111,12 +120,24 @@ const Section: React.FC<{ title: string; icon: string; children: React.ReactNode
     </div>
 );
 
-const GettingStartedTab = () => (
+const GettingStartedTab: React.FC<{ onRestartOnboarding?: () => void }> = ({ onRestartOnboarding }) => (
     <TabContent>
         <div className="text-[#a1a1aa]">
-            <div className="flex items-center gap-3 mb-4">
-                <img src="./AcademiaTrack.png" alt="AcademiaTrack" className="w-12 h-12 object-contain" />
-                <p className="text-lg">Welcome to <strong className="text-[#f4f4f5]">AcademiaTrack</strong>! This application helps you manage your graduate school applications in one place.</p>
+            <div className="flex items-center justify-between gap-4 mb-4">
+                <div className="flex items-center gap-3">
+                    <img src="./AcademiaTrack.png" alt="AcademiaTrack" className="w-12 h-12 object-contain" />
+                    <p className="text-lg">Welcome to <strong className="text-[#f4f4f5]">AcademiaTrack</strong>! This application helps you manage your graduate school applications in one place.</p>
+                </div>
+                {onRestartOnboarding && (
+                    <button
+                        type="button"
+                        onClick={onRestartOnboarding}
+                        className="shrink-0 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-xl bg-[#dc2626] text-white hover:bg-[#b91c1c] transition-colors"
+                    >
+                        <MaterialIcon name="rocket_launch" className="text-base" />
+                        Restart Onboarding
+                    </button>
+                )}
             </div>
         </div>
 

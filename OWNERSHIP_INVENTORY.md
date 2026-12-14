@@ -147,6 +147,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/LoadingSpinner.tsx` — Renderer-UI
 - `components/MainContent.tsx` — Renderer-UI
 - `components/MarkdownEditor.tsx` — Renderer-UI
+- `components/OnboardingWizard.tsx` — Renderer-UI
 - `components/ProgramDetailsSection.tsx` — Renderer-UI
 - `components/QuickCaptureModal.tsx` — Renderer-UI
 - `components/RankingsStatusSection.tsx` — Renderer-UI
@@ -173,6 +174,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/DashboardAIBriefing.test.tsx` — Testing
 - `components/__tests__/FacultyContactModal.test.tsx` — Testing
 - `components/__tests__/Header.view-switching.test.tsx` — Testing
+- `components/__tests__/OnboardingWizard.test.tsx` — Testing
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing
@@ -330,6 +332,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/exportFormats.ts` — Data/Model
 - `utils/formatters.ts` — Data/Model
 - `utils/locationService.ts` — Data/Model
+- `utils/sampleApplications.ts` — Data/Model
 - `utils/searchIndex.ts` — Search/Index
 - `utils/searchIndex.worker.ts` — Search/Index
 - `utils/searchIndexWorker.ts` — Search/Index

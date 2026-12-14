@@ -30,6 +30,8 @@ interface ApplicationListProps {
   onToggleSelection?: (id: string) => void;
   onEnterSelectionMode?: () => void;
   visibleColumns?: string[];
+  onQuickCapture?: () => void;
+  onImportClick?: () => void;
 }
 
 const headerActionClass = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-full text-[#f4f4f5] border border-[#27272a] hover:bg-[#27272a] focus:outline-none focus:ring-2 focus:ring-[#dc2626]';
@@ -135,6 +137,8 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
   onToggleSelection,
   onEnterSelectionMode,
   visibleColumns,
+  onQuickCapture,
+  onImportClick,
 }) => {
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -240,24 +244,33 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
   const [useVirtualScrolling, setUseVirtualScrolling] = useState(applications.length > 50);
 
   if (applications.length === 0) {
+    if (hasActiveFilter) {
+      return (
+        <EmptyState
+          icon="filter_list_off"
+          title="No matching applications found"
+          message="Try adjusting your search or filters to find what you're looking for."
+          tips={[
+            "Clear your search query to see all applications",
+            "Try different filter combinations",
+            "Check if your filters are too restrictive"
+          ]}
+        />
+      );
+    }
+
     return (
       <EmptyState
-        icon={hasActiveFilter ? "filter_list_off" : "post_add"}
-        title={hasActiveFilter ? "No matching applications found" : "No applications yet"}
-        message={hasActiveFilter
-          ? "Try adjusting your search or filters to find what you're looking for."
-          : "Start tracking your academic journey by adding your first application."}
-        actionLabel={!hasActiveFilter ? "Add Your First Application" : undefined}
-        onAction={!hasActiveFilter ? onEdit.bind(null, null as any) : undefined}
-        tips={!hasActiveFilter ? [
-          "Use Quick Capture (Ctrl+Shift+C) to quickly add applications",
-          "Import existing data from CSV or JSON files",
-          "Create templates for common application types"
-        ] : [
-          "Clear your search query to see all applications",
-          "Try different filter combinations",
-          "Check if your filters are too restrictive"
-        ]}
+        compact
+        icon="post_add"
+        title="No applications yet"
+        message="Start tracking your graduate applications by adding a program, using Quick Capture, or importing an existing list."
+        actionLabel="Add New"
+        onAction={onEdit.bind(null, null as any)}
+        secondaryActionLabel={onQuickCapture ? "Quick Capture" : undefined}
+        onSecondaryAction={onQuickCapture}
+        tertiaryActionLabel={onImportClick ? "Import" : undefined}
+        onTertiaryAction={onImportClick}
       />
     );
   }
