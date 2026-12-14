@@ -176,4 +176,79 @@ describe('useApplications', () => {
 
     expect(result.current.applications.map(app => app.universityName)).toEqual(['Stanford', 'Stanford', 'MIT']);
   });
+
+  it('preserves undo history on Replace all (importApplications) and accepts rows without programName', () => {
+    localStorage.clear();
+    const { result } = renderHook(() => useApplications());
+
+    act(() => {
+      result.current.addApplication({ ...createApplication(), universityName: 'MIT', programName: 'CS PhD' });
+    });
+
+    expect(result.current.applications).toHaveLength(1);
+
+    act(() => {
+      result.current.importApplications([
+        { ...createApplication(), id: '', universityName: 'Oxford', programName: '' } as any,
+      ]);
+    });
+
+    expect(result.current.applications).toHaveLength(1);
+    expect(result.current.applications[0].universityName).toBe('Oxford');
+    expect(result.current.applications[0].programName).toBe('General');
+    expect(result.current.canUndo).toBe(true);
+
+    act(() => {
+      result.current.undo();
+    });
+
+    expect(result.current.applications).toHaveLength(1);
+    expect(result.current.applications[0].universityName).toBe('MIT');
+  });
+
+  it('supports skip, update, and keep duplicate strategies in mergeApplications with single-step undo', () => {
+    localStorage.clear();
+    const { result } = renderHook(() => useApplications());
+
+    act(() => {
+      result.current.addApplication({ ...createApplication(), universityName: 'MIT', programName: 'CS PhD', status: ApplicationStatus.NotStarted });
+    });
+
+    const incoming = [
+      { ...createApplication(), id: 'new-1', universityName: 'MIT', programName: 'CS PhD', status: ApplicationStatus.Submitted },
+      { ...createApplication(), id: 'new-2', universityName: 'CMU', programName: 'ML PhD', status: ApplicationStatus.InProgress },
+    ];
+
+    let summary = { added: 0, updated: 0, skipped: 0 };
+    act(() => {
+      summary = result.current.mergeApplications(incoming, { strategy: 'skip' });
+    });
+    expect(summary).toEqual({ added: 1, updated: 0, skipped: 1 });
+    expect(result.current.applications).toHaveLength(2);
+    expect(result.current.applications[0].status).toBe(ApplicationStatus.NotStarted);
+
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.applications).toHaveLength(1);
+
+    act(() => {
+      summary = result.current.mergeApplications(incoming, { strategy: 'update' });
+    });
+    expect(summary).toEqual({ added: 1, updated: 1, skipped: 0 });
+    expect(result.current.applications).toHaveLength(2);
+    expect(result.current.applications[0].status).toBe(ApplicationStatus.Submitted);
+
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.applications).toHaveLength(1);
+    expect(result.current.applications[0].status).toBe(ApplicationStatus.NotStarted);
+
+    act(() => {
+      summary = result.current.mergeApplications(incoming, { strategy: 'keep' });
+    });
+    expect(summary).toEqual({ added: 2, updated: 0, skipped: 0 });
+    expect(result.current.applications).toHaveLength(3);
+  });
 });

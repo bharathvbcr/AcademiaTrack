@@ -20,7 +20,8 @@ import { useEnhancedDragDrop } from './hooks/useEnhancedDragDrop';
 import { useThemeCustomization } from './hooks/useThemeCustomization';
 import { ProgramType, Application, FacultyContact, ApplicationStatus } from './types';
 import { DropResult } from '@hello-pangea/dnd';
-import { exportToCSV, parseCSV } from './utils';
+import { exportToCSV } from './utils';
+import type { ImportConfirmPayload } from './components/ImportModal';
 import { ApplicationSearchIndexWrapper } from './utils/searchIndexWrapper';
 import { DESKTOP_BRIDGE_READY_EVENT, isDesktopRuntime } from './lib/desktopBridge';
 import { planUniversityRename, planUniversityStatus, universityKey } from './utils/universityBatch';
@@ -47,6 +48,7 @@ const HelpModal = lazy(() => import('./components/HelpModal'));
 const ComparisonModal = lazy(() => import('./components/ComparisonModal'));
 const QuickCaptureModal = lazy(() => import('./components/QuickCaptureModal'));
 const ExportConfigModal = lazy(() => import('./components/ExportConfigModal'));
+const ImportModal = lazy(() => import('./components/ImportModal'));
 const KanbanConfigModal = lazy(() => import('./components/KanbanConfigModal'));
 const ColumnConfigModal = lazy(() => import('./components/ColumnConfigModal'));
 const ViewPresetModal = lazy(() => import('./components/ViewPresetModal'));
@@ -112,6 +114,7 @@ const App: React.FC = () => {
     results: Application[];
   }>({ active: false, results: [] });
   const [isExportConfigOpen, setIsExportConfigOpen] = React.useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = React.useState(false);
   const [isKanbanConfigOpen, setIsKanbanConfigOpen] = React.useState(false);
   const [isColumnConfigOpen, setIsColumnConfigOpen] = React.useState(false);
   const [isViewPresetOpen, setIsViewPresetOpen] = React.useState(false);
@@ -314,12 +317,21 @@ const App: React.FC = () => {
     setSettingsOpen(true);
   }, []);
 
+  const handleOpenImport = React.useCallback(() => {
+    setIsImportModalOpen(true);
+  }, []);
+
+  const handleCloseImport = React.useCallback(() => {
+    setIsImportModalOpen(false);
+  }, []);
+
   // Initialize App Commands
   useAppCommands({
     openCommandPalette: commandPalette.open,
     openModal,
     setViewMode,
     handleExport,
+    openImportModal: handleOpenImport,
     openSettings,
     setSettingsTab,
     setIsBulkOperationsOpen,
@@ -548,122 +560,37 @@ const App: React.FC = () => {
     setIsBulkOperationsOpen(false);
   }, [applications, updateApplication, clearSelection, executeRules]);
 
-  const handleImport = React.useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    // Validate file size (max 10MB)
-    const maxSize = 10 * 1024 * 1024; // 10MB
-    if (file.size > maxSize) {
-      showToast('error', `File is too large. Maximum size is 10MB. Your file is ${(file.size / 1024 / 1024).toFixed(2)}MB.`, 'Import Error');
-      e.target.value = '';
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const result = event.target?.result as string;
-        if (!result || result.trim().length === 0) {
-          throw new Error('File is empty');
-        }
-
-        let json: unknown;
-
-        if (file.name.toLowerCase().endsWith('.csv')) {
-          json = parseCSV(result);
-        } else {
-          json = JSON.parse(result);
-        }
-
-        // Enhanced validation
-        if (!Array.isArray(json)) {
-          throw new Error('File must contain an array of applications');
-        }
-
-        if (json.length === 0) {
-          throw new Error('File contains no applications');
-        }
-
-        // Detect presentation (flat/label-key) exports that cannot be imported
-        if (!file.name.toLowerCase().endsWith('.csv')) {
-          const firstItem = (json as unknown[])[0];
-          if (firstItem && typeof firstItem === 'object' && 'University Name' in firstItem) {
-            throw new Error('This file was exported as a presentation report and cannot be imported — please use a backup JSON file instead.');
-          }
-        }
-
-        // Validate each application
-        const validationErrors: string[] = [];
-        const validApplications = (json as unknown[]).filter((item: unknown, index: number) => {
-          if (!item || typeof item !== 'object') {
-            validationErrors.push(`Item ${index + 1}: Not a valid object`);
-            return false;
-          }
-          if (!('universityName' in item || 'university' in item)) {
-            validationErrors.push(`Item ${index + 1}: Missing university name`);
-            return false;
-          }
-          if (!('programName' in item || 'program' in item)) {
-            validationErrors.push(`Item ${index + 1}: Missing program name`);
-            return false;
-          }
-          return true;
+  const handleConfirmImport = React.useCallback((payload: ImportConfirmPayload) => {
+    try {
+      if (payload.mode === 'replace') {
+        importApplications(payload.applications);
+        const count = payload.applications.length;
+        showToast(
+          'success',
+          `Replaced data with ${count} application${count === 1 ? '' : 's'}. Undo with Ctrl+Z.`,
+          'Import Success'
+        );
+      } else {
+        const summary = mergeApplications(payload.applications, {
+          strategy: payload.duplicateStrategy,
+          matchById: payload.sourceFormat === 'json',
+          mappedFields: payload.mappedFields,
         });
-
-        if (validApplications.length === 0) {
-          throw new Error(`No valid applications found. Errors: ${validationErrors.slice(0, 3).join('; ')}`);
-        }
-
-        if (validationErrors.length > 0 && validApplications.length < json.length) {
-          showToast('warning', `${validationErrors.length} invalid application(s) were skipped. ${validApplications.length} valid application(s) will be imported.`, 'Import Warning', 8000);
-        }
-
-        if (file.name.toLowerCase().endsWith('.csv')) {
-          showConfirmation(
-            'Import CSV Data',
-            `Found ${validApplications.length} valid application(s). This will ADD them to your current list. Proceed?`,
-            () => {
-              try {
-                mergeApplications(validApplications as Application[]);
-                showToast('success', `Successfully imported ${validApplications.length} application(s)`, 'Import Success');
-              } catch (error) {
-                showToast('error', error instanceof Error ? error.message : 'Failed to import applications', 'Import Error');
-              }
-            },
-            false // Not dangerous
-          );
-        } else {
-          showConfirmation(
-            'Import JSON Data',
-            `Found ${validApplications.length} valid application(s). This will OVERWRITE your current data. Are you sure you want to proceed?`,
-            () => {
-              try {
-                importApplications(validApplications as Application[]);
-                showToast('success', `Successfully imported ${validApplications.length} application(s)`, 'Import Success');
-              } catch (error) {
-                showToast('error', error instanceof Error ? error.message : 'Failed to import applications', 'Import Error');
-              }
-            },
-            true // Dangerous
-          );
-        }
-      } catch (error) {
-        console.error('Error parsing file:', error);
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-        showToast('error', `Error importing file: ${errorMessage}`, 'Import Error');
+        const parts: string[] = [];
+        if (summary.added > 0) parts.push(`${summary.added} added`);
+        if (summary.updated > 0) parts.push(`${summary.updated} updated`);
+        if (summary.skipped > 0) parts.push(`${summary.skipped} skipped`);
+        const detail = parts.length > 0 ? parts.join(', ') : 'No changes';
+        showToast('success', `Import complete (${detail}). Undo with Ctrl+Z.`, 'Import Success');
       }
-      // Reset input value to allow selecting the same file again
-      e.target.value = '';
-    };
-
-    reader.onerror = () => {
-      showToast('error', 'Failed to read file. Please try again.', 'Import Error');
-      e.target.value = '';
-    };
-
-    reader.readAsText(file);
-  }, [showToast, showConfirmation, mergeApplications, importApplications]);
+    } catch (error) {
+      showToast(
+        'error',
+        error instanceof Error ? error.message : 'Failed to import applications',
+        'Import Error'
+      );
+    }
+  }, [importApplications, mergeApplications, showToast]);
 
   const updateApplicationWithAutomation = React.useCallback((updatedApp: Application) => {
     const app = applications.find(a => a.id === updatedApp.id);
@@ -757,7 +684,7 @@ const App: React.FC = () => {
           defaultProgramType={defaultProgramType}
           onSetDefaultProgramType={setDefaultProgramType}
           onExport={handleExportWithConfig}
-          onImport={handleImport}
+          onImport={handleOpenImport}
           viewMode={viewMode}
           onViewChange={setViewMode}
           onShowHelp={handleShowHelp}
@@ -782,6 +709,7 @@ const App: React.FC = () => {
             requestSetUniversityStatus,
             updateApplication,
             duplicateApplication,
+            openImportModal: handleOpenImport,
           }}>
             <MainContent
               viewMode={viewMode}
@@ -924,6 +852,18 @@ const App: React.FC = () => {
           }}
         />
       )}
+
+      {/* Import Wizard Modal */}
+      <Suspense fallback={null}>
+        {isImportModalOpen && (
+          <ImportModal
+            isOpen={true}
+            onClose={handleCloseImport}
+            existingApplications={applications}
+            onConfirmImport={handleConfirmImport}
+          />
+        )}
+      </Suspense>
 
       {/* Kanban Config Modal */}
       {isKanbanConfigOpen && (
