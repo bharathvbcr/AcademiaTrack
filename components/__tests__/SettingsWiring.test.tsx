@@ -61,4 +61,28 @@ describe('SettingsModal wiring', () => {
       expect(desktop.checkForUpdates).toHaveBeenCalled();
     });
   });
+
+  it('notifies parent when auto-save is toggled and explains manual Save (Ctrl+S)', () => {
+    localStorage.clear();
+    const onAutoSaveChange = vi.fn();
+
+    render(
+      <CommandProvider>
+        <SettingsModal
+          isOpen
+          onClose={vi.fn()}
+          initialTab="general"
+          onAutoSaveChange={onAutoSaveChange}
+        />
+      </CommandProvider>
+    );
+
+    expect(screen.getByText(/Ctrl\+S/i)).toBeInTheDocument();
+    const checkbox = screen.getByLabelText(/Auto-save changes/i);
+    expect(checkbox).toBeChecked();
+
+    fireEvent.click(checkbox);
+    expect(onAutoSaveChange).toHaveBeenCalledWith(false);
+    expect(checkbox).not.toBeChecked();
+  });
 });

@@ -1,146 +1,328 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Application, FacultyContact, ApplicationStatus, ApplicationFeeWaiverStatus, TestStatus, ProgramType, DocumentStatus } from '../types';
 import { useDebounce } from './useDebounce';
 import { migrateData, wrapInSchema } from '../utils/dataMigration';
 import { ensureApplicationDefaults } from '../utils/applicationDefaults';
 import { useUndoRedo } from './useUndoRedo';
-import { getStorageItem, readJsonFromStorage, writeJsonToStorageOrThrow } from '../utils/browserStorage';
+import {
+  clearCorruptStorageBackup,
+  getCorruptBackupKey,
+  getStorageItem,
+  readJsonFromStorage,
+  removeStorageItem,
+  writeJsonToStorageOrThrow,
+} from '../utils/browserStorage';
 import { getDaysUntil } from '../utils/dateUtils';
 import { ToastType } from './useToast';
+
+export type SaveStatus = 'idle' | 'saving' | 'saved' | 'unsaved' | 'error';
+
+const APPLICATIONS_STORAGE_KEY = 'phd-applications';
+
+const isQuotaExceededError = (error: unknown): boolean =>
+  error instanceof DOMException && error.name === 'QuotaExceededError';
+
+const getErrorMessage = (error: unknown, fallback: string): string => {
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+  return fallback;
+};
 
 export const useApplications = (showToast?: (type: ToastType, message: string, title?: string) => void) => {
   const { state: applications, setState: setApplications, undo, redo, canUndo, canRedo, reset } = useUndoRedo<Application[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [canPersist, setCanPersist] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  const [lastSaveError, setLastSaveError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [corruptBackupKey, setCorruptBackupKey] = useState<string | null>(null);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [autoSaveEnabled, setAutoSaveEnabledState] = useState<boolean>(() => getStorageItem('auto-save-enabled') !== 'false');
+
   const debouncedApplications = useDebounce(applications, 1000);
+  const applicationsRef = useRef(applications);
+  const lastPersistedRef = useRef<Application[]>(applications);
+  const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (retryTimeoutRef.current !== undefined) {
+        clearTimeout(retryTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    applicationsRef.current = applications;
+  }, [applications]);
+
+  const loadFromStorageOnce = useCallback(async (): Promise<void> => {
+    if (window.desktop) {
+      const rawData = await window.desktop.loadData();
+      if (!isMountedRef.current) return;
+      if (rawData) {
+        // Migrate data from any version to current version, then normalize
+        // so legacy/partial records can't crash the UI on first render.
+        const migratedData = migrateData(rawData);
+        const normalized = migratedData.applications.map(ensureApplicationDefaults);
+        lastPersistedRef.current = normalized;
+        reset(normalized);
+      } else {
+        lastPersistedRef.current = applicationsRef.current;
+      }
+      setCorruptBackupKey(null);
+    } else {
+      // Fallback for web-only dev
+      let detectedBackupKey: string | null = null;
+      const saved = readJsonFromStorage<unknown>(APPLICATIONS_STORAGE_KEY, {
+        onCorruptBackup: (backupKey) => {
+          detectedBackupKey = backupKey;
+        },
+      });
+      if (!isMountedRef.current) return;
+      if (saved !== null) {
+        // Migrate data from any version to current version, then normalize.
+        const migratedData = migrateData(saved);
+        const normalized = migratedData.applications.map(ensureApplicationDefaults);
+        lastPersistedRef.current = normalized;
+        reset(normalized);
+      } else {
+        lastPersistedRef.current = applicationsRef.current;
+      }
+      setCorruptBackupKey(detectedBackupKey);
+    }
+
+    if (isMountedRef.current) {
+      setLoadError(null);
+      setLastSaveError(null);
+      setHasUnsavedChanges(false);
+      setSaveStatus('idle');
+      setCanPersist(true);
+      setIsLoaded(true);
+    }
+  }, [reset]);
 
   // Load data on mount
   useEffect(() => {
-    let isMounted = true;
+    let cancelled = false;
     const loadApplications = async () => {
       let retries = 3;
+      let lastError: unknown = null;
       while (retries > 0) {
         try {
-          if (window.desktop) {
-            const rawData = await window.desktop.loadData();
-            if (rawData && isMounted) {
-              // Migrate data from any version to current version, then normalize
-              // so legacy/partial records can't crash the UI on first render.
-              const migratedData = migrateData(rawData);
-              reset(migratedData.applications.map(ensureApplicationDefaults));
-            }
-          } else {
-            // Fallback for web-only dev
-            const saved = readJsonFromStorage<unknown>('phd-applications');
-            if (saved !== null && isMounted) {
-              // Migrate data from any version to current version, then normalize.
-              const migratedData = migrateData(saved);
-              reset(migratedData.applications.map(ensureApplicationDefaults));
-            }
-          }
-          if (isMounted) {
-            setCanPersist(true);
-            setIsLoaded(true);
-          }
+          await loadFromStorageOnce();
           return; // Success, exit retry loop
         } catch (e) {
+          lastError = e;
           console.error(`Failed to load applications (${4 - retries}/3):`, e);
           retries--;
           if (retries === 0) {
             console.error('Failed to load applications after retries, starting with empty state');
-            if (isMounted) setIsLoaded(true);
+            if (!cancelled && isMountedRef.current) {
+              setCanPersist(false);
+              setLoadError(
+                getErrorMessage(
+                  lastError,
+                  'Could not load your saved applications. Saving is paused to protect existing data.'
+                )
+              );
+              setIsLoaded(true);
+            }
             return;
           }
           // Wait before retry (exponential backoff)
           await new Promise(resolve => setTimeout(resolve, 1000 * (4 - retries)));
+          if (cancelled || !isMountedRef.current) return;
         }
       }
     };
     loadApplications();
-    return () => { isMounted = false; };
+    return () => { cancelled = true; };
+  }, [loadFromStorageOnce]);
+
+  const retryLoad = useCallback(async (): Promise<boolean> => {
+    try {
+      await loadFromStorageOnce();
+      return true;
+    } catch (error) {
+      console.error('Retry load applications failed:', error);
+      if (isMountedRef.current) {
+        setCanPersist(false);
+        setLoadError(
+          getErrorMessage(
+            error,
+            'Could not load your saved applications. Saving is paused to protect existing data.'
+          )
+        );
+      }
+      return false;
+    }
+  }, [loadFromStorageOnce]);
+
+  const confirmStartFresh = useCallback(() => {
+    setLoadError(null);
+    setCanPersist(true);
   }, []);
+
+  const persistApplications = useCallback(async (appsToSave: Application[]): Promise<{ ok: boolean; quotaExceeded: boolean }> => {
+    if (isMountedRef.current) {
+      setSaveStatus('saving');
+    }
+
+    const dataToSave = wrapInSchema(appsToSave);
+
+    try {
+      if (window.desktop) {
+        await window.desktop.saveData(dataToSave);
+        await window.desktop.autoBackup().catch(e => {
+          console.error('Automatic backup failed:', e);
+        });
+      } else {
+        writeJsonToStorageOrThrow(APPLICATIONS_STORAGE_KEY, dataToSave);
+      }
+
+      if (isMountedRef.current) {
+        lastPersistedRef.current = appsToSave;
+        setLastSaveError(null);
+        setHasUnsavedChanges(false);
+        setSaveStatus('saved');
+      }
+      return { ok: true, quotaExceeded: false };
+    } catch (error) {
+      console.error('Failed to save applications:', error);
+      const quotaExceeded = !window.desktop && isQuotaExceededError(error);
+      const message = quotaExceeded
+        ? 'Storage is full. Your changes could not be saved. Consider exporting your data.'
+        : getErrorMessage(error, 'Your changes could not be saved. Retry or export a JSON backup.');
+
+      if (quotaExceeded) {
+        showToast?.('error', message, 'Storage Full');
+      }
+
+      if (isMountedRef.current) {
+        setLastSaveError(message);
+        setHasUnsavedChanges(true);
+        setSaveStatus('error');
+      }
+      return { ok: false, quotaExceeded };
+    }
+  }, [showToast]);
+
+  const saveNow = useCallback(async (): Promise<boolean> => {
+    if (!canPersist) {
+      return false;
+    }
+    if (retryTimeoutRef.current !== undefined) {
+      clearTimeout(retryTimeoutRef.current);
+      retryTimeoutRef.current = undefined;
+    }
+    const result = await persistApplications(applicationsRef.current);
+    return result.ok;
+  }, [canPersist, persistApplications]);
+
+  const notifyAutoSaveChange = useCallback((enabled: boolean) => {
+    setAutoSaveEnabledState(enabled);
+  }, []);
+
+  const downloadCorruptBackup = useCallback((): boolean => {
+    const key = corruptBackupKey ?? getCorruptBackupKey(APPLICATIONS_STORAGE_KEY);
+    const raw = getStorageItem(key);
+    if (raw === null) {
+      setCorruptBackupKey(null);
+      return false;
+    }
+
+    const filename = `phd-applications-corrupt-backup-${new Date().toISOString().split('T')[0]}.json`;
+    const link = document.createElement('a');
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      const blob = new Blob([raw], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      link.href = url;
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } else {
+      link.setAttribute('href', 'data:application/json;charset=utf-8,' + encodeURIComponent(raw));
+      link.setAttribute('download', filename);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+    return true;
+  }, [corruptBackupKey]);
+
+  const dismissCorruptBackup = useCallback(() => {
+    if (corruptBackupKey) {
+      removeStorageItem(corruptBackupKey);
+    } else {
+      clearCorruptStorageBackup(APPLICATIONS_STORAGE_KEY);
+    }
+    setCorruptBackupKey(null);
+  }, [corruptBackupKey]);
+
+  // Track unsaved changes immediately when in-memory applications diverge from last persisted snapshot
+  useEffect(() => {
+    if (!isLoaded) return;
+
+    if (applications !== lastPersistedRef.current) {
+      setHasUnsavedChanges(true);
+      setSaveStatus(prev => (prev === 'error' || prev === 'saving' ? prev : 'unsaved'));
+    } else {
+      setHasUnsavedChanges(false);
+      setSaveStatus(prev => (prev === 'unsaved' ? 'saved' : prev));
+    }
+  }, [applications, isLoaded]);
 
   // Save data whenever debounced applications change
   useEffect(() => {
     if (!isLoaded) return;
     if (!canPersist) return;
     if (debouncedApplications !== applications) return;
+    if (debouncedApplications === lastPersistedRef.current) return;
 
-    let retryTimeoutId: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
 
     const saveData = async () => {
-      try {
-        if (getStorageItem('auto-save-enabled') === 'false') {
-          return;
+      if (!autoSaveEnabled || getStorageItem('auto-save-enabled') === 'false') {
+        if (isMountedRef.current) {
+          setHasUnsavedChanges(true);
+          setSaveStatus(prev => (prev === 'error' ? prev : 'unsaved'));
         }
-
-        // Wrap applications in versioned schema before saving
-        const dataToSave = wrapInSchema(debouncedApplications);
-
-        if (window.desktop) {
-          await window.desktop.saveData(dataToSave);
-          await window.desktop.autoBackup().catch(e => {
-            console.error('Automatic backup failed:', e);
-          });
-        } else {
-          try {
-            writeJsonToStorageOrThrow('phd-applications', dataToSave);
-          } catch (e) {
-            if (e instanceof DOMException && e.name === 'QuotaExceededError') {
-              showToast?.('error', 'Storage is full. Your changes could not be saved. Consider exporting your data.', 'Storage Full');
-              return;
-            }
-            throw e;
-          }
-        }
-      } catch (error) {
-        console.error('Failed to save applications:', error);
-        // Retry once after a short delay
-        retryTimeoutId = setTimeout(() => {
-          try {
-            const dataToSave = wrapInSchema(debouncedApplications);
-            if (window.desktop) {
-              window.desktop.saveData(dataToSave)
-                .then(() => window.desktop?.autoBackup().catch(e => {
-                  console.error('Retry automatic backup failed:', e);
-                }))
-                .catch(e => {
-                  console.error('Retry save also failed:', e);
-                });
-            } else {
-              try {
-                writeJsonToStorageOrThrow('phd-applications', dataToSave);
-              } catch (e) {
-                if (e instanceof DOMException && e.name === 'QuotaExceededError') {
-                  showToast?.('error', 'Storage is full. Your changes could not be saved. Consider exporting your data.', 'Storage Full');
-                  return;
-                }
-                throw e;
-              }
-            }
-          } catch (retryError) {
-            console.error('Retry save failed:', retryError);
-          }
-        }, 1000);
+        return;
       }
+
+      const result = await persistApplications(debouncedApplications);
+      if (cancelled || result.ok || result.quotaExceeded) {
+        return;
+      }
+
+      // Retry once after a short delay for transient non-quota errors
+      retryTimeoutRef.current = setTimeout(() => {
+        retryTimeoutRef.current = undefined;
+        if (cancelled || !isMountedRef.current) return;
+        if (!autoSaveEnabled || getStorageItem('auto-save-enabled') === 'false') return;
+        void persistApplications(debouncedApplications);
+      }, 1000);
     };
 
-    saveData();
+    void saveData();
 
     // Clear a pending retry if deps change or the component unmounts, so the
     // retry can't fire against stale data after this effect is torn down.
     return () => {
-      if (retryTimeoutId !== undefined) clearTimeout(retryTimeoutId);
+      cancelled = true;
+      if (retryTimeoutRef.current !== undefined) {
+        clearTimeout(retryTimeoutRef.current);
+        retryTimeoutRef.current = undefined;
+      }
     };
-  }, [applications, canPersist, debouncedApplications, isLoaded, showToast]);
-
-  // Periodic deadline check
-  // Keep a ref to applications for the interval to access the latest state without resetting
-  const applicationsRef = React.useRef(applications);
-
-  useEffect(() => {
-    applicationsRef.current = applications;
-  }, [applications]);
+  }, [applications, autoSaveEnabled, canPersist, debouncedApplications, isLoaded, persistApplications]);
 
   // Periodic deadline check
   useEffect(() => {
@@ -188,7 +370,6 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
   const addApplication = (app: Omit<Application, 'id'>) => {
     try {
-      setCanPersist(true);
       const newApplication = { ...app, id: crypto.randomUUID() };
       setApplications(apps => [...apps, newApplication]);
     } catch (error) {
@@ -199,7 +380,6 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
   const updateApplication = (updatedApp: Application) => {
     try {
-      setCanPersist(true);
       setApplications(apps => {
         const index = apps.findIndex(app => app.id === updatedApp.id);
         if (index === -1) {
@@ -224,7 +404,6 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
         }
         return 0;
       }
-      setCanPersist(true);
       // One history entry so undo restores the whole set, including a university.
       setApplications(apps => {
         const next = apps.filter(app => !idSet.has(app.id));
@@ -248,7 +427,6 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
       return next !== undefined && next !== app;
     }).length;
     if (changed === 0) return 0;
-    setCanPersist(true);
     // One history entry so undo restores every program in the batch.
     setApplications(apps => {
       let didChange = false;
@@ -270,7 +448,6 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     // Deep copy to avoid reference issues. Defaults first so a sparse row has documents.
     const newApp = ensureApplicationDefaults(JSON.parse(JSON.stringify(appToDuplicate)));
 
-    setCanPersist(true);
     newApp.id = crypto.randomUUID();
     newApp.universityName = `${newApp.universityName} (Copy)`;
     newApp.status = ApplicationStatus.NotStarted;
@@ -289,7 +466,6 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
   };
 
   const addFacultyContact = (contact: FacultyContact, universityName: string, isNewUniversity: boolean, defaultProgramType: ProgramType) => {
-    setCanPersist(true);
     if (isNewUniversity) {
       const newApplication: Application = {
         id: crypto.randomUUID(),
@@ -349,7 +525,6 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
   const importApplications = (newApps: Application[]) => {
     try {
-      setCanPersist(true);
       // Validate imported data
       if (!Array.isArray(newApps)) {
         throw new Error('Imported data must be an array of applications');
@@ -376,7 +551,6 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
   const mergeApplications = (newApps: Application[]) => {
     try {
-      setCanPersist(true);
       if (!Array.isArray(newApps)) {
         throw new Error('Merged data must be an array of applications');
       }
@@ -417,5 +591,17 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     redo,
     canUndo,
     canRedo,
+    saveStatus,
+    lastSaveError,
+    loadError,
+    corruptBackupKey,
+    hasUnsavedChanges,
+    autoSaveEnabled,
+    saveNow,
+    retryLoad,
+    confirmStartFresh,
+    downloadCorruptBackup,
+    dismissCorruptBackup,
+    notifyAutoSaveChange,
   };
 };
