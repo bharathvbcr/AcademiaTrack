@@ -404,6 +404,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
   return {
     applications,
+    isLoaded,
     addApplication,
     updateApplication,
     deleteApplication,

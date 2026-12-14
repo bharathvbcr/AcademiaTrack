@@ -25,6 +25,7 @@ interface HeaderProps {
   onOpenAI?: () => void;
   applications: Application[];
   onSearch: (results: Application[], query: string) => void;
+  isOnboardingActive?: boolean;
 }
 
 interface ViewIconButtonProps {
@@ -75,7 +76,9 @@ const Header: React.FC<HeaderProps> = ({
   onOpenAI,
   applications,
   onSearch,
+  isOnboardingActive = false,
 }) => {
+  const isMinimalHeader = isOnboardingActive || applications.length === 0;
   const [quickInput, setQuickInput] = useState('');
   const quickInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -211,12 +214,13 @@ const Header: React.FC<HeaderProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-4">
-
-          {/* Expanding Toolbar */}
-          <nav
-            className="flex liquid-glass-nav p-1.5 rounded-xl items-center gap-1 transition-all duration-300 relative overflow-hidden"
-            aria-label="View tabs"
-          >
+          {!isMinimalHeader && (
+            <>
+              {/* Expanding Toolbar */}
+              <nav
+                className="flex liquid-glass-nav p-1.5 rounded-xl items-center gap-1 transition-all duration-300 relative overflow-hidden"
+                aria-label="View tabs"
+              >
             {/* Applications Section */}
             <div
               className="flex items-center"
@@ -383,6 +387,8 @@ const Header: React.FC<HeaderProps> = ({
               </div>
             )}
           </div>
+            </>
+          )}
 
           <label htmlFor="file-import" className="sr-only">
             Import data file
@@ -397,8 +403,37 @@ const Header: React.FC<HeaderProps> = ({
             title="Import data file"
           />
 
-          {/* Primary Actions - Always visible on top */}
-          {onOpenAI && (
+          {isMinimalHeader && !isOnboardingActive && (
+            <>
+              {onShowHelp && (
+                <Tooltip content="Help & Documentation">
+                  <button
+                    type="button"
+                    onClick={onShowHelp}
+                    className="flex items-center justify-center w-10 h-10 border border-[#27272a] rounded-xl text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
+                    aria-label="Help and documentation"
+                  >
+                    <MaterialIcon name="help" className="text-lg" />
+                  </button>
+                </Tooltip>
+              )}
+              {onOpenSettings && (
+                <Tooltip content="Settings">
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className="flex items-center justify-center w-10 h-10 border border-[#27272a] rounded-xl text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
+                    aria-label="Open settings"
+                  >
+                    <MaterialIcon name="settings" className="text-lg" />
+                  </button>
+                </Tooltip>
+              )}
+            </>
+          )}
+
+          {/* Primary Actions */}
+          {!isMinimalHeader && onOpenAI && (
             <Tooltip content="AI Assistant">
               <button
                 onClick={onOpenAI}
@@ -409,18 +444,20 @@ const Header: React.FC<HeaderProps> = ({
               </button>
             </Tooltip>
           )}
-          <Tooltip content="Add New Faculty Contact">
-            <button
-              onClick={onAddFaculty}
-              className="flex items-center gap-2 px-3 py-2 border border-[#dc2626]/20 bg-[rgba(220,38,38,0.1)] rounded-xl text-sm font-medium text-[#f4f4f5] hover:bg-[rgba(220,38,38,0.2)] transition-colors"
-            >
-              <MaterialIcon name="person_add" className="text-lg text-[#a1a1aa]" />
-              <span className="hidden lg:inline">Faculty</span>
-            </button>
-          </Tooltip>
+          {!isMinimalHeader && (
+            <Tooltip content="Add New Faculty Contact">
+              <button
+                onClick={onAddFaculty}
+                className="flex items-center gap-2 px-3 py-2 border border-[#dc2626]/20 bg-[rgba(220,38,38,0.1)] rounded-xl text-sm font-medium text-[#f4f4f5] hover:bg-[rgba(220,38,38,0.2)] transition-colors"
+              >
+                <MaterialIcon name="person_add" className="text-lg text-[#a1a1aa]" />
+                <span className="hidden lg:inline">Faculty</span>
+              </button>
+            </Tooltip>
+          )}
 
           {/* Quick Capture — visible on touch / small screens; hover expand on desktop */}
-          {onQuickCapture && (
+          {!isMinimalHeader && onQuickCapture && (
             <Tooltip content="Quick Capture (Ctrl+Shift+C)">
               <button
                 type="button"
@@ -437,9 +474,10 @@ const Header: React.FC<HeaderProps> = ({
           )}
 
           {/* Expandable Add New Button with Quick Capture */}
-          <div
-            ref={buttonRef}
-            className="relative"
+          {!isOnboardingActive && (
+            <div
+              ref={buttonRef}
+              className="relative"
             onMouseEnter={() => {
               // Clear any pending timeout
               if (hoverTimeoutRef.current) {
@@ -550,18 +588,21 @@ const Header: React.FC<HeaderProps> = ({
                 </div>
               </div>
             )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Second Row: Compact Search Bar */}
-      <div className="max-w-2xl">
-        <AdvancedSearchBar
-          applications={applications}
-          onSearch={onSearch}
-          placeholder="Search applications..."
-        />
-      </div>
+      {!isMinimalHeader && (
+        <div className="max-w-2xl">
+          <AdvancedSearchBar
+            applications={applications}
+            onSearch={onSearch}
+            placeholder="Search applications..."
+          />
+        </div>
+      )}
     </header>
   );
 };

@@ -2,8 +2,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../../App';
 import { CommandProvider } from '../../contexts/CommandContext';
+import { ProgramType } from '../../types';
+import { createSampleApplications } from '../../utils/sampleApplications';
 
 beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem('onboarding-completed', JSON.stringify(true));
+  localStorage.setItem('phd-applications', JSON.stringify(createSampleApplications(ProgramType.PhD).slice(0, 1)));
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     value: vi.fn().mockImplementation(() => ({

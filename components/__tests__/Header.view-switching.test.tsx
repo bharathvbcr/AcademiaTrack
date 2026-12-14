@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import Header from '../Header';
 import { ProgramType } from '../../types';
 import { ViewMode } from '../../hooks/useViewState';
+import { createSampleApplications } from '../../utils/sampleApplications';
+
+const sampleApps = createSampleApplications(ProgramType.PhD).slice(0, 1);
 
 vi.mock('../AdvancedSearchBar', () => ({
   default: () => <div data-testid="advanced-search-bar" />,
@@ -26,7 +29,7 @@ const renderHeader = (viewMode: ViewMode) => {
       onImport={vi.fn()}
       viewMode={viewMode}
       onViewChange={onViewChange}
-      applications={[]}
+      applications={sampleApps}
       onSearch={vi.fn()}
     />
   );
@@ -49,7 +52,7 @@ const renderStatefulHeader = (initialViewMode: ViewMode) => {
           onImport={vi.fn()}
           viewMode={viewMode}
           onViewChange={setViewMode}
-          applications={[]}
+          applications={sampleApps}
           onSearch={vi.fn()}
         />
         <div data-testid="active-view">{viewMode}</div>
