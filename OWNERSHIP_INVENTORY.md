@@ -140,6 +140,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/GeneralNotesSection.tsx` — Renderer-UI
 - `components/Header.tsx` — Renderer-UI
 - `components/HelpModal.tsx` — Renderer-UI
+- `components/InteractiveCard.tsx` — Renderer-UI
 - `components/KanbanBoard.tsx` — Renderer-UI
 - `components/KanbanCard.tsx` — Renderer-UI
 - `components/KanbanColumn.tsx` — Renderer-UI
@@ -173,6 +174,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/DashboardAIBriefing.test.tsx` — Testing
 - `components/__tests__/FacultyContactModal.test.tsx` — Testing
 - `components/__tests__/Header.view-switching.test.tsx` — Testing
+- `components/__tests__/KanbanCard.test.tsx` — Testing
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing
