@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { backdropVariants, modalVariants } from '../hooks/useAnimations';
 import {
-  Application, FacultyContactStatus, ProgramType,
+  Application, ApplicationStatus, FacultyContactStatus, ProgramType,
   LocationDetails, UniversityResult
 } from '../types';
 import { useUniversityData } from '../hooks/useUniversityData';
@@ -31,12 +31,13 @@ interface ApplicationModalProps {
   isOpen: boolean;
   onClose: () => void;
   applicationToEdit?: Application;
+  initialStatus?: ApplicationStatus | string;
   onSave: (app: Application) => void;
   onDelete?: (id: string) => void;
   applications: Application[];
 }
 
-const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, applicationToEdit, onSave, onDelete, applications }) => {
+const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, applicationToEdit, initialStatus, onSave, onDelete, applications }) => {
   const {
     universitySuggestions,
     showSuggestions,
@@ -97,7 +98,7 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
     removeScholarship,
     handleScholarshipChange,
     handleCustomFieldChange
-  } = useApplicationForm(isOpen, applicationToEdit);
+  } = useApplicationForm(isOpen, applicationToEdit, initialStatus);
 
   const [locationSuggestions, setLocationSuggestions] = useState<LocationDetails[]>([]);
   const [showLocationSuggestions, setShowLocationSuggestions] = useState(false);

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Application, ApplicationStatus, TestStatus } from '../types';
-import { getDeadlineInfo, STATUS_LABELS, STATUS_OPTIONS, TAG_PRESETS } from '../constants';
+import { getDeadlineInfo, TAG_PRESETS } from '../constants';
+import { useStatusRegistryContext } from '../contexts/StatusRegistryContext';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { universityKey } from '../utils/universityBatch';
 import { cardContainerVariants, cardVariants } from '../hooks/useAnimations';
@@ -19,7 +20,7 @@ interface ApplicationListProps {
   onDelete: (id: string) => void;
   onDeleteUniversity?: (universityName: string) => void;
   onRenameUniversity?: (universityName: string) => void;
-  onSetUniversityStatus?: (universityName: string, status: ApplicationStatus) => void;
+  onSetUniversityStatus?: (universityName: string, status: ApplicationStatus | string) => void;
   onUpdate: (app: Application) => void;
   onDuplicate: (id: string) => void;
   hasActiveFilter: boolean;
@@ -136,6 +137,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
   onEnterSelectionMode,
   visibleColumns,
 }) => {
+  const { statuses, getStatusLabel } = useStatusRegistryContext();
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -184,8 +186,8 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
     });
   }, []);
 
-  const handleStatusChange = useCallback((app: Application, status: ApplicationStatus) => {
-    onUpdate({ ...app, status });
+  const handleStatusChange = useCallback((app: Application, status: ApplicationStatus | string) => {
+    onUpdate({ ...app, status: status as ApplicationStatus });
   }, [onUpdate]);
 
   const handleCardKeyDown = useCallback((event: React.KeyboardEvent, app: Application) => {
@@ -460,7 +462,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
       {sections.map((section) => {
       const displayName = section.name.trim() || 'Untitled university';
       const collapsed = groupByUniversity && collapsedKeys.includes(section.key);
-      const statusLabels = [...new Set(section.apps.map(app => STATUS_LABELS[app.status]))];
+      const statusLabels = [...new Set(section.apps.map(app => getStatusLabel(app.status)))];
       const statusSummary = statusLabels.length === 1 ? statusLabels[0] : 'Mixed status';
       return (
       <section key={section.key} className="space-y-4">
@@ -518,18 +520,18 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
                 </button>
                 {openStatusKey === section.key && (
                   <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-44 max-h-60 overflow-y-auto liquid-glass-modal-content rounded-lg shadow-xl py-1">
-                    {STATUS_OPTIONS.map(status => (
+                    {statuses.map(statusItem => (
                       <button
-                        key={status}
+                        key={statusItem.id}
                         type="button"
                         role="menuitem"
                         onClick={() => {
                           setOpenStatusKey(null);
-                          onSetUniversityStatus(section.name, status);
+                          onSetUniversityStatus(section.name, statusItem.status);
                         }}
                         className="w-full text-left px-3 py-2 text-sm text-[#f4f4f5] hover:bg-[#27272a]"
                       >
-                        {STATUS_LABELS[status]}
+                        {statusItem.name}
                       </button>
                     ))}
                   </div>

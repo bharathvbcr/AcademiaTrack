@@ -173,6 +173,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/DashboardAIBriefing.test.tsx` — Testing
 - `components/__tests__/FacultyContactModal.test.tsx` — Testing
 - `components/__tests__/Header.view-switching.test.tsx` — Testing
+- `components/__tests__/KanbanAndCustomStatus.test.tsx` — Testing
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing
@@ -182,6 +183,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `contexts/ApplicationActionsContext.tsx` — State/Hook
 - `contexts/BulkSelectionContext.tsx` — State/Hook
 - `contexts/CommandContext.tsx` — Renderer-Commands
+- `contexts/StatusRegistryContext.tsx` — State/Hook
 - `contexts/__tests__/CommandContext.test.tsx` — Testing
 
 ## Desktop Runtime

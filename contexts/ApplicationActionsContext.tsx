@@ -2,11 +2,11 @@ import React, { createContext, useContext } from 'react';
 import { Application, ApplicationStatus } from '../types';
 
 interface ApplicationActionsContextType {
-    openModal: (app: Application | null) => void;
+    openModal: (app: Application | null, options?: { initialStatus?: ApplicationStatus | string }) => void;
     requestDelete: (id: string) => void;
     requestDeleteUniversity: (universityName: string) => void;
     requestRenameUniversity: (universityName: string) => void;
-    requestSetUniversityStatus: (universityName: string, status: ApplicationStatus) => void;
+    requestSetUniversityStatus: (universityName: string, status: ApplicationStatus | string) => void;
     updateApplication: (app: Application) => void;
     duplicateApplication: (id: string) => void;
 }

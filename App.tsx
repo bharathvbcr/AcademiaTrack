@@ -24,7 +24,7 @@ import { exportToCSV, parseCSV } from './utils';
 import { ApplicationSearchIndexWrapper } from './utils/searchIndexWrapper';
 import { DESKTOP_BRIDGE_READY_EVENT, isDesktopRuntime } from './lib/desktopBridge';
 import { planUniversityRename, planUniversityStatus, universityKey } from './utils/universityBatch';
-import { STATUS_LABELS, TAG_REMOVE_PREFIX } from './constants';
+import { TAG_REMOVE_PREFIX } from './constants';
 
 import Header from './components/Header';
 import TitleBar from './components/TitleBar';
@@ -36,6 +36,7 @@ import LoadingSpinner from './components/LoadingSpinner';
 import { ToastContainer } from './components/Toast';
 import { BulkSelectionProvider } from './contexts/BulkSelectionContext';
 import { ApplicationActionsProvider } from './contexts/ApplicationActionsContext';
+import { StatusRegistryProvider, useStatusRegistryState } from './contexts/StatusRegistryContext';
 import { useAppCommands } from './hooks/useAppCommands';
 import { useAI } from './hooks/useAI';
 import { useAcceptanceConfetti } from './hooks/useAcceptanceConfetti';
@@ -80,11 +81,14 @@ const App: React.FC = () => {
     isModalOpen,
     isFacultyModalOpen,
     editingApplication,
+    initialStatus,
     openModal,
     closeModal,
     openFacultyModal,
     closeFacultyModal,
   } = useAppModals();
+
+  const statusRegistry = useStatusRegistryState();
 
   const {
     isSelectionMode,
@@ -444,9 +448,9 @@ const App: React.FC = () => {
     apply();
   }, [renameUniversityName, applications, showToast, showConfirmation, applyApplicationBatch]);
 
-  const requestSetUniversityStatus = React.useCallback((universityName: string, status: ApplicationStatus) => {
+  const requestSetUniversityStatus = React.useCallback((universityName: string, status: ApplicationStatus | string) => {
     const plan = planUniversityStatus(applications, universityName, status);
-    const label = STATUS_LABELS[status];
+    const label = statusRegistry.getStatusLabel(status);
     if (!plan.ok) {
       showToast(
         plan.reason === 'missing' ? 'warning' : 'info',
@@ -463,34 +467,34 @@ const App: React.FC = () => {
         : `Mark all ${plan.changed.length} programs at ${plan.school} as ${label}? You can undo with Ctrl+Z.`,
       () => {
         const replacements = plan.changed.map(app => {
-          const withStatus = { ...app, status };
-          const auto = executeRules(withStatus, 'status_changed', { newStatus: status, oldStatus: app.status });
+          const withStatus = { ...app, status: status as ApplicationStatus };
+          const auto = executeRules(withStatus, 'status_changed', { newStatus: status as ApplicationStatus, oldStatus: app.status });
           return auto ? { ...withStatus, ...auto } : withStatus;
         });
         const noun = replacements.length === 1 ? 'program' : 'programs';
         applyApplicationBatch(replacements, `Updated ${replacements.length} ${noun} at ${plan.school} to ${label}.`);
       },
     );
-  }, [applications, showConfirmation, showToast, executeRules, applyApplicationBatch]);
+  }, [applications, statusRegistry, showConfirmation, showToast, executeRules, applyApplicationBatch]);
 
-  const handleBulkStatusChange = React.useCallback((status: ApplicationStatus) => {
+  const handleBulkStatusChange = React.useCallback((status: ApplicationStatus | string) => {
     const selected = getSelectedApplications();
     if (!selected.length) {
       return;
     }
 
     selected.forEach(app => {
-      const updatedApp = { ...app, status };
+      const updatedApp = { ...app, status: status as ApplicationStatus };
       updateApplication(updatedApp);
-      const updates = executeRules(updatedApp, 'status_changed', { newStatus: status, oldStatus: app.status });
+      const updates = executeRules(updatedApp, 'status_changed', { newStatus: status as ApplicationStatus, oldStatus: app.status });
       if (updates) {
         updateApplication({ ...updatedApp, ...updates });
       }
     });
 
-    showToast('success', `Updated ${selected.length} application(s) to ${status}`);
+    showToast('success', `Updated ${selected.length} application(s) to ${statusRegistry.getStatusLabel(status)}`);
     clearSelection();
-  }, [clearSelection, executeRules, getSelectedApplications, showToast, updateApplication]);
+  }, [clearSelection, executeRules, getSelectedApplications, showToast, statusRegistry, updateApplication]);
 
   const handleBulkDelete = React.useCallback(() => {
     if (!selectedCount) {
@@ -747,6 +751,7 @@ const App: React.FC = () => {
   const handleCloseAutomationRules = useCallback(() => setIsAutomationRulesOpen(false), []);
 
   return (
+    <StatusRegistryProvider value={statusRegistry}>
     <MotionConfig reducedMotion="user">
       <TitleBar />
       <div className={`min-h-screen text-[#f4f4f5] font-sans p-4 sm:p-6 lg:p-8 ${desktopRuntime ? 'pt-14 sm:pt-16 lg:pt-16' : ''} relative z-10`}>
@@ -832,6 +837,7 @@ const App: React.FC = () => {
           onSave={handleSave}
           onDelete={requestDelete}
           applicationToEdit={editingApplication || undefined}
+          initialStatus={initialStatus}
           applications={applications}
         />
         <FacultyContactModal
@@ -1008,6 +1014,7 @@ const App: React.FC = () => {
       <ToastContainer toasts={toasts} onRemove={removeToast} />
       </div>
     </MotionConfig>
+    </StatusRegistryProvider>
   );
 };
 
