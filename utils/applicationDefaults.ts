@@ -27,13 +27,14 @@ function asArray<T>(value: T[] | undefined | null): T[] {
 }
 
 function fillDoc(existing: unknown, required: boolean): DocumentSlot {
-  if (existing && typeof existing === 'object') {
+  if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
     const slot = existing as Partial<DocumentSlot>;
+    const submitted = slot.submitted ?? null;
     return {
       ...slot,
       required: slot.required ?? required,
-      status: slot.status ?? DocumentStatus.NotStarted,
-      submitted: slot.submitted ?? null,
+      status: slot.status ?? (submitted ? DocumentStatus.Submitted : DocumentStatus.NotStarted),
+      submitted,
     };
   }
   if (existing === true || (typeof existing === 'string' && existing.length > 0)) {
@@ -114,4 +115,16 @@ export function ensureApplicationDefaults(app: Application): Application {
       notes: offer?.notes ?? '',
     },
   };
+}
+
+/**
+ * Creates a fresh default Application record with optional caller overrides.
+ */
+export function createDefaultApplication(overrides: Partial<Application> = {}): Application {
+  return ensureApplicationDefaults({
+    id: '',
+    universityName: '',
+    programName: '',
+    ...overrides,
+  } as Application);
 }
