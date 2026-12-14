@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useCommandRegistry } from '../contexts/CommandContext';
 import { CommandSearchResult } from '../types/commands';
 import { useEnhancedKeyboardShortcuts } from '../hooks/useEnhancedKeyboardShortcuts';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { MaterialIcon } from './ApplicationFormUI';
 
 interface CommandPaletteProps {
@@ -33,6 +34,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     const [query, setQuery] = useState('');
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [applicationLimit, setApplicationLimit] = useState(DEFAULT_APPLICATION_LIMIT);
+    useEscapeKey(isOpen, onClose);
     const { searchCommands, getCommandShortcuts } = useCommandRegistry();
     const { shortcuts } = useEnhancedKeyboardShortcuts({}, { listen: false });
     const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -153,12 +155,9 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     }, [selectedIndex]);
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
+        // Escape is handled globally by useEscapeKey.
         const itemCount = renderedGroups.flattened.length;
         if (!itemCount) {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                onClose();
-            }
             return;
         }
 
@@ -177,9 +176,6 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                     onClose();
                 }
             }
-        } else if (e.key === 'Escape') {
-            e.preventDefault();
-            onClose();
         } else if (e.key === 'Home') {
             e.preventDefault();
             setSelectedIndex(0);
@@ -243,8 +239,10 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                         <div
                             id="command-palette-listbox"
                             ref={scrollContainerRef}
-                            className="max-h-[50vh] overflow-y-auto liquid-scrollbar"
+                            className="max-h-[50vh] overflow-y-auto liquid-scrollbar focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#dc2626]"
                             role="listbox"
+                            aria-label="Command palette results"
+                            tabIndex={0}
                         >
                             {filteredResults.length === 0 ? (
                                 <div className="p-12 text-center text-[#a1a1aa]">

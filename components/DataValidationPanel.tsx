@@ -32,12 +32,11 @@ const DataValidationPanel: React.FC<DataValidationPanelProps> = ({ applications 
         type="button"
         aria-expanded={expanded}
         aria-controls="validation-panel-content"
-        aria-label={expanded ? 'Collapse data validation panel' : 'Expand data validation panel'}
         onClick={() => setExpanded(prev => !prev)}
         className="flex w-full items-center justify-between gap-4 text-left rounded-lg focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:ring-offset-2 focus:ring-offset-[#09090b]"
       >
         <div className="flex items-center gap-3">
-          <MaterialIcon name="rule" className="text-[#fca5a5]" />
+          <MaterialIcon name="rule" className="text-[#fca5a5]" aria-hidden="true" />
           <div>
             <h2 className="text-base font-semibold">Data Validation</h2>
             <p className="text-sm text-[#a1a1aa]">

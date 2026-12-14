@@ -77,7 +77,12 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                 </div>
 
                 {/* Content */}
-                <div className="flex-1 overflow-y-auto p-6">
+                <div
+                    className="flex-1 overflow-y-auto p-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#dc2626]"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Help documentation content"
+                >
                     <AnimatePresence mode="wait">
                         {activeTab === 'getting-started' && <GettingStartedTab key="getting-started" />}
                         {activeTab === 'features' && <FeaturesTab key="features" />}
