@@ -39,6 +39,8 @@ import { ApplicationActionsProvider } from './contexts/ApplicationActionsContext
 import { useAppCommands } from './hooks/useAppCommands';
 import { useAI } from './hooks/useAI';
 import { useAcceptanceConfetti } from './hooks/useAcceptanceConfetti';
+import type { ExportModalFormat } from './components/ExportConfigModal';
+import type { ICSExportOptions } from './utils/calendarExport';
 
 const ApplicationModal = lazy(() => import('./components/ApplicationModal'));
 const AIAssistantModal = lazy(() => import('./components/AIAssistantModal'));
@@ -80,6 +82,7 @@ const App: React.FC = () => {
     isModalOpen,
     isFacultyModalOpen,
     editingApplication,
+    initialDeadline,
     openModal,
     closeModal,
     openFacultyModal,
@@ -112,6 +115,7 @@ const App: React.FC = () => {
     results: Application[];
   }>({ active: false, results: [] });
   const [isExportConfigOpen, setIsExportConfigOpen] = React.useState(false);
+  const [exportInitialFormat, setExportInitialFormat] = React.useState<ExportModalFormat>('csv');
   const [isKanbanConfigOpen, setIsKanbanConfigOpen] = React.useState(false);
   const [isColumnConfigOpen, setIsColumnConfigOpen] = React.useState(false);
   const [isViewPresetOpen, setIsViewPresetOpen] = React.useState(false);
@@ -259,7 +263,9 @@ const App: React.FC = () => {
     [addFacultyContact, closeFacultyModal, defaultProgramType, showToast]
   );
 
-  const handleExportWithConfig = React.useCallback(() => {
+  const handleExportWithConfig = React.useCallback((format?: 'csv' | 'json' | 'ics' | 'md' | 'pdf') => {
+    const mapped: ExportModalFormat = format === 'md' ? 'markdown' : (format ?? 'csv');
+    setExportInitialFormat(mapped);
     setIsExportConfigOpen(true);
   }, []);
 
@@ -281,16 +287,20 @@ const App: React.FC = () => {
     });
   }, []);
 
-  const handleExport = React.useCallback(async (format: 'csv' | 'json' | 'ics' | 'md' | 'pdf', selectedFields?: string[]) => {
-    const appsToExport = isSelectionMode && selectedCount > 0
+  const handleExport = React.useCallback(async (
+    format: 'csv' | 'json' | 'ics' | 'md' | 'pdf',
+    selectedFields?: string[],
+    icsOptions?: ICSExportOptions
+  ) => {
+    const appsToExport = selectedCount > 0
       ? getSelectedApplications()
-      : applications;
+      : finalFilteredApplications;
 
     if (format === 'csv') {
       exportToCSV(appsToExport, selectedFields);
     } else if (format === 'ics') {
       const { downloadICS } = await import('./utils/calendarExport');
-      downloadICS(appsToExport);
+      downloadICS(appsToExport, icsOptions);
     } else if (format === 'md') {
       const { downloadMarkdown } = await import('./utils/exportFormats');
       downloadMarkdown(appsToExport, selectedFields);
@@ -308,7 +318,7 @@ const App: React.FC = () => {
       linkElement.setAttribute('download', exportFileDefaultName);
       linkElement.click();
     }
-  }, [applications, getSelectedApplications, isSelectionMode, selectedCount]);
+  }, [finalFilteredApplications, getSelectedApplications, selectedCount]);
 
   const openSettings = React.useCallback(() => {
     setSettingsOpen(true);
@@ -832,6 +842,7 @@ const App: React.FC = () => {
           onSave={handleSave}
           onDelete={requestDelete}
           applicationToEdit={editingApplication || undefined}
+          initialDeadline={initialDeadline}
           applications={applications}
         />
         <FacultyContactModal
@@ -917,9 +928,10 @@ const App: React.FC = () => {
           isOpen={true}
           onClose={handleCloseExportConfig}
           applications={selectedCount > 0 ? getSelectedApplications() : finalFilteredApplications}
-          onExport={(format, selectedFields) => {
+          initialFormat={exportInitialFormat}
+          onExport={(format, selectedFields, icsOptions) => {
             const mappedFormat = format === 'markdown' ? 'md' : format;
-            handleExport(mappedFormat, selectedFields);
+            handleExport(mappedFormat, selectedFields, icsOptions);
             setIsExportConfigOpen(false);
           }}
         />

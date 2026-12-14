@@ -193,6 +193,15 @@ const MainContent: React.FC<MainContentProps> = ({
                         <CalendarView
                             applications={filteredAndSortedApplications}
                             onEdit={openModal}
+                            onCreateApplication={(deadline) => openModal(null, { initialDeadline: deadline })}
+                            onAddReminder={(applicationId, reminder) => {
+                                const target = applications.find(app => app.id === applicationId);
+                                if (!target) return;
+                                updateApplication({
+                                    ...target,
+                                    reminders: [...(target.reminders ?? []), reminder],
+                                });
+                            }}
                         />
                     </Suspense>
                 );

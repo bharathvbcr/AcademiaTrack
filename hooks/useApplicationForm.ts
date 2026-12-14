@@ -57,7 +57,11 @@ export const emptyApplication: Application = {
     customFields: {}
 };
 
-export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Application) => {
+export const useApplicationForm = (
+    isOpen: boolean,
+    applicationToEdit?: Application,
+    initialDeadline?: string | null
+) => {
     const [appData, setAppData] = useState<Application>(emptyApplication);
     const [isFacultyOpen, setIsFacultyOpen] = useState<boolean[]>([]);
     const [isRecommenderOpen, setIsRecommenderOpen] = useState<boolean[]>([]);
@@ -126,13 +130,16 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
                 setIsRecommenderOpen(new Array(applicationToEdit.recommenders?.length || 0).fill(false));
                 setIsScholarshipOpen(new Array(applicationToEdit.scholarships?.length || 0).fill(false));
             } else {
-                setAppData(emptyApplication);
+                setAppData({
+                    ...emptyApplication,
+                    deadline: initialDeadline ?? null,
+                });
                 setIsFacultyOpen([]);
                 setIsRecommenderOpen([]);
                 setIsScholarshipOpen([]);
             }
         }
-    }, [isOpen, applicationToEdit]);
+    }, [isOpen, applicationToEdit, initialDeadline]);
 
     const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
