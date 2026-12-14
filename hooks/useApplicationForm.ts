@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
     Application, ApplicationStatus, ApplicationFeeWaiverStatus,
-    DocumentStatus, FacultyContactStatus, ProgramType, TestStatus,
+    DocumentStatus, FacultyContactStatus, GlobalRecommender, ProgramType, Recommender, TestStatus,
     RecommenderStatus, ScholarshipStatus, StipendFrequency, HealthInsuranceCoverage, AssistantshipType
 } from '../types';
+import { applyRecommenderStatusChange } from '../utils/recommenderUtils';
 
 export const emptyApplication: Application = {
     id: '',
@@ -502,24 +503,46 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
         const { name, value } = e.target;
         setAppData(prev => {
             const updatedRecommenders = [...(prev.recommenders || [])];
-            const recommenderToUpdate = { ...updatedRecommenders[index], [name]: value };
-            updatedRecommenders[index] = recommenderToUpdate;
+            const current = updatedRecommenders[index];
+            if (!current) return prev;
+            if (name === 'status') {
+                updatedRecommenders[index] = applyRecommenderStatusChange(current, value as RecommenderStatus);
+            } else {
+                const normalizedValue = (name === 'dateRequested' || name === 'dateSubmitted' || name === 'lastRemindedDate')
+                    ? (value || null)
+                    : value;
+                updatedRecommenders[index] = { ...current, [name]: normalizedValue };
+            }
             return { ...prev, recommenders: updatedRecommenders };
         });
     }, []);
 
-    const addRecommender = useCallback(() => {
+    const updateRecommenderFields = useCallback((index: number, patch: Partial<Recommender>) => {
+        setAppData(prev => {
+            const updatedRecommenders = [...(prev.recommenders || [])];
+            const current = updatedRecommenders[index];
+            if (!current) return prev;
+            updatedRecommenders[index] = { ...current, ...patch };
+            return { ...prev, recommenders: updatedRecommenders };
+        });
+    }, []);
+
+    const addRecommender = useCallback((globalRecommender?: GlobalRecommender) => {
         setAppData(prev => ({
             ...prev,
             recommenders: [...(prev.recommenders || []), {
                 id: crypto.randomUUID(),
-                name: '',
-                title: '',
-                email: '',
-                relationship: '',
+                ...(globalRecommender ? { globalRecommenderId: globalRecommender.id } : {}),
+                name: globalRecommender?.name ?? '',
+                title: globalRecommender?.title ?? '',
+                email: globalRecommender?.email ?? '',
+                relationship: globalRecommender?.relationship ?? '',
                 status: RecommenderStatus.NotStarted,
                 dateRequested: null,
                 dateSubmitted: null,
+                lastRemindedDate: null,
+                portalLink: '',
+                ferpaWaiver: 'Unknown',
                 notes: ''
             }]
         }));
@@ -685,6 +708,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
         handleOpenEssayDraftFile,
         handleRemoveEssayDraftFile,
         handleRecommenderChange,
+        updateRecommenderFields,
         addRecommender,
         removeRecommender,
         addReminder,

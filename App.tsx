@@ -61,11 +61,16 @@ const App: React.FC = () => {
   const { toasts, showToast, removeToast } = useToast();
   const {
     applications,
+    recommenders,
     addApplication,
     updateApplication,
     deleteApplications,
     replaceApplications,
     addFacultyContact,
+    addGlobalRecommender,
+    updateGlobalRecommender,
+    deleteGlobalRecommender,
+    assignGlobalRecommenderToApplications,
     duplicateApplication,
     importApplications,
     mergeApplications,
@@ -802,6 +807,11 @@ const App: React.FC = () => {
               onBulkCompare={handleBulkCompare}
               ai={ai}
               onConfigureAI={handleOpenAISettings}
+              globalRecommenders={recommenders}
+              addGlobalRecommender={addGlobalRecommender}
+              updateGlobalRecommender={updateGlobalRecommender}
+              deleteGlobalRecommender={deleteGlobalRecommender}
+              assignGlobalRecommenderToApplications={assignGlobalRecommenderToApplications}
             />
           </ApplicationActionsProvider>
         </BulkSelectionProvider>
@@ -833,6 +843,8 @@ const App: React.FC = () => {
           onDelete={requestDelete}
           applicationToEdit={editingApplication || undefined}
           applications={applications}
+          globalRecommenders={recommenders}
+          onAddGlobalRecommender={addGlobalRecommender}
         />
         <FacultyContactModal
           isOpen={isFacultyModalOpen}

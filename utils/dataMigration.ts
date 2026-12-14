@@ -1,11 +1,13 @@
-import { Application } from '../types';
+import { Application, GlobalRecommender, Recommender } from '../types';
+import { getRecommenderDedupKey } from './recommenderUtils';
 
 // Current schema version
-export const CURRENT_DATA_VERSION = 3;
+export const CURRENT_DATA_VERSION = 4;
 
 export interface DataSchema {
     version: number;
     applications: Application[];
+    recommenders: GlobalRecommender[];
     lastUpdated: string;
 }
 
@@ -14,10 +16,133 @@ export interface DataSchema {
  */
 type MigrationFn = (data: unknown) => unknown;
 
+function migrateV3ToV4(data: unknown): DataSchema {
+    const schema = (data && typeof data === 'object' ? data : {}) as Partial<DataSchema> & Record<string, unknown>;
+    const apps = Array.isArray(schema.applications) ? schema.applications : [];
+    const existingGlobals = Array.isArray(schema.recommenders) ? schema.recommenders : [];
+
+    const globalRecommenders: GlobalRecommender[] = [];
+    const byKey = new Map<string, GlobalRecommender>();
+    const byId = new Map<string, GlobalRecommender>();
+    const usedIds = new Set<string>();
+
+    for (const existing of existingGlobals) {
+        if (!existing || typeof existing !== 'object' || typeof existing.id !== 'string' || !existing.id) {
+            continue;
+        }
+        const clone: GlobalRecommender = {
+            ...existing,
+            name: typeof existing.name === 'string' ? existing.name : '',
+            title: typeof existing.title === 'string' ? existing.title : '',
+            institution: typeof existing.institution === 'string' ? existing.institution : '',
+            email: typeof existing.email === 'string' ? existing.email : '',
+            relationship: typeof existing.relationship === 'string' ? existing.relationship : '',
+            notes: typeof existing.notes === 'string' ? existing.notes : '',
+            applicationIds: Array.isArray(existing.applicationIds) ? [...existing.applicationIds] : [],
+        };
+        globalRecommenders.push(clone);
+        usedIds.add(clone.id);
+        byId.set(clone.id, clone);
+        const key = getRecommenderDedupKey(clone);
+        if (key && !byKey.has(key)) {
+            byKey.set(key, clone);
+        }
+    }
+
+    let nextIdCounter = 1;
+    const allocateId = (): string => {
+        while (usedIds.has(`global-rec-${nextIdCounter}`)) {
+            nextIdCounter++;
+        }
+        const id = `global-rec-${nextIdCounter}`;
+        usedIds.add(id);
+        nextIdCounter++;
+        return id;
+    };
+
+    const migratedApps: Application[] = apps.map(app => {
+        if (!app || typeof app !== 'object' || !Array.isArray(app.recommenders) || app.recommenders.length === 0) {
+            return app;
+        }
+
+        const appId = typeof app.id === 'string' ? app.id : '';
+        const migratedRecs: Recommender[] = app.recommenders.map(rec => {
+            if (!rec || typeof rec !== 'object') {
+                return rec;
+            }
+
+            let targetGlobal: GlobalRecommender | undefined;
+            if (typeof rec.globalRecommenderId === 'string' && rec.globalRecommenderId) {
+                targetGlobal = byId.get(rec.globalRecommenderId);
+            }
+
+            const key = getRecommenderDedupKey(rec);
+            if (!targetGlobal && key) {
+                targetGlobal = byKey.get(key);
+            }
+
+            if (!targetGlobal && key) {
+                const newId = allocateId();
+                targetGlobal = {
+                    id: newId,
+                    name: typeof rec.name === 'string' ? rec.name.trim() : '',
+                    title: typeof rec.title === 'string' ? rec.title.trim() : '',
+                    institution: '',
+                    email: typeof rec.email === 'string' ? rec.email.trim() : '',
+                    relationship: typeof rec.relationship === 'string' ? rec.relationship.trim() : '',
+                    notes: '',
+                    applicationIds: [],
+                };
+                globalRecommenders.push(targetGlobal);
+                byId.set(newId, targetGlobal);
+                byKey.set(key, targetGlobal);
+            }
+
+            if (!targetGlobal) {
+                return rec;
+            }
+
+            if (!targetGlobal.name && typeof rec.name === 'string' && rec.name.trim()) {
+                targetGlobal.name = rec.name.trim();
+            }
+            if (!targetGlobal.title && typeof rec.title === 'string' && rec.title.trim()) {
+                targetGlobal.title = rec.title.trim();
+            }
+            if (!targetGlobal.email && typeof rec.email === 'string' && rec.email.trim()) {
+                targetGlobal.email = rec.email.trim();
+            }
+            if (!targetGlobal.relationship && typeof rec.relationship === 'string' && rec.relationship.trim()) {
+                targetGlobal.relationship = rec.relationship.trim();
+            }
+            if (appId && !targetGlobal.applicationIds.includes(appId)) {
+                targetGlobal.applicationIds.push(appId);
+            }
+
+            return {
+                ...rec,
+                globalRecommenderId: targetGlobal.id,
+            };
+        });
+
+        return {
+            ...app,
+            recommenders: migratedRecs,
+        };
+    });
+
+    return {
+        ...schema,
+        version: 4,
+        applications: migratedApps,
+        recommenders: globalRecommenders,
+        lastUpdated: new Date().toISOString(),
+    };
+}
+
 const migrations: Record<number, MigrationFn> = {
     // Version 0 -> 1: Initial migration from raw array to versioned schema
     // This handles legacy data that was just an array of applications
-    0: (data: unknown): DataSchema => {
+    0: (data: unknown): Partial<DataSchema> => {
         if (Array.isArray(data)) {
             return {
                 version: 1,
@@ -26,14 +151,14 @@ const migrations: Record<number, MigrationFn> = {
             };
         }
         // An unversioned object that already holds the list is a document, not garbage.
-        // Spreading keeps extra root keys. Later steps spread again so they survive to v3.
+        // Spreading keeps extra root keys. Later steps spread again so they survive to v4.
         if (data && typeof data === 'object' && Array.isArray((data as { applications?: unknown }).applications)) {
-            const schema = data as DataSchema;
+            const schema = data as Partial<DataSchema>;
             const lastUpdated = typeof schema.lastUpdated === 'string' ? schema.lastUpdated : new Date().toISOString();
             return {
                 ...schema,
                 version: 1,
-                applications: schema.applications,
+                applications: schema.applications!,
                 lastUpdated,
             };
         }
@@ -44,8 +169,8 @@ const migrations: Record<number, MigrationFn> = {
         };
     },
     // Version 1 -> 2: Add isPinned, statusHistory, admissionChance fields
-    1: (data: unknown): DataSchema => {
-        const schema = data as DataSchema;
+    1: (data: unknown): Partial<DataSchema> => {
+        const schema = data as Partial<DataSchema>;
         const apps = Array.isArray(schema?.applications) ? schema.applications : [];
         const migratedApps = apps.map(app => ({
             ...app,
@@ -61,8 +186,8 @@ const migrations: Record<number, MigrationFn> = {
         };
     },
     // Version 2 -> 3: Add decisionDeadline field
-    2: (data: unknown): DataSchema => {
-        const schema = data as DataSchema;
+    2: (data: unknown): Partial<DataSchema> => {
+        const schema = data as Partial<DataSchema>;
         const apps = Array.isArray(schema?.applications) ? schema.applications : [];
         const migratedApps = apps.map(app => ({
             ...app,
@@ -75,6 +200,8 @@ const migrations: Record<number, MigrationFn> = {
             lastUpdated: new Date().toISOString(),
         };
     },
+    // Version 3 -> 4: Normalize inline recommenders into root recommenders directory
+    3: migrateV3ToV4,
 };
 
 /**
@@ -107,7 +234,10 @@ export function migrateData(data: unknown): DataSchema {
     // otherwise fall back to an empty schema rather than corrupting state.
     if (currentVersion >= CURRENT_DATA_VERSION) {
         if (validateDataSchema(currentData)) {
-            return currentData;
+            return {
+                ...currentData,
+                recommenders: Array.isArray(currentData.recommenders) ? currentData.recommenders : [],
+            };
         }
         if (process.env.NODE_ENV !== 'production') {
             console.warn(`Data reports version ${currentVersion} but failed schema validation; using empty schema`);
@@ -140,7 +270,12 @@ export function migrateData(data: unknown): DataSchema {
         currentVersion++;
     }
 
-    return validateDataSchema(currentData) ? currentData : createEmptyDataSchema();
+    return validateDataSchema(currentData)
+        ? {
+            ...currentData,
+            recommenders: Array.isArray(currentData.recommenders) ? currentData.recommenders : [],
+        }
+        : createEmptyDataSchema();
 }
 
 /**
@@ -150,17 +285,19 @@ export function createEmptyDataSchema(): DataSchema {
     return {
         version: CURRENT_DATA_VERSION,
         applications: [],
+        recommenders: [],
         lastUpdated: new Date().toISOString(),
     };
 }
 
 /**
- * Wraps applications in the current schema format for saving
+ * Wraps applications and global recommenders in the current schema format for saving
  */
-export function wrapInSchema(applications: Application[]): DataSchema {
+export function wrapInSchema(applications: Application[], recommenders: GlobalRecommender[] = []): DataSchema {
     return {
         version: CURRENT_DATA_VERSION,
         applications,
+        recommenders,
         lastUpdated: new Date().toISOString(),
     };
 }
@@ -175,6 +312,7 @@ export function validateDataSchema(data: unknown): data is DataSchema {
     return (
         typeof schema.version === 'number' &&
         Array.isArray(schema.applications) &&
+        (schema.recommenders === undefined || Array.isArray(schema.recommenders)) &&
         typeof schema.lastUpdated === 'string'
     );
 }
