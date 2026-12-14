@@ -258,7 +258,7 @@ const ExportConfigModal: React.FC<ExportConfigModalProps> = ({ isOpen, onClose, 
                     >
                       <button
                         onClick={() => handleLoadPreset(preset)}
-                        className="text-sm text-[#dc2626] hover:underline"
+                        className="text-sm text-accent-text hover:underline"
                       >
                         {preset.name}
                       </button>

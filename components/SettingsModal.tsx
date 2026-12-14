@@ -13,6 +13,7 @@ import AISettingsPanel from './AISettingsPanel';
 import { UseAIReturn } from '../hooks/useAI';
 import {
   MaterialIcon,
+  formActiveTabClass,
   formInputClass,
   formInputSmClass,
   formPrimaryBtnClass,
@@ -225,7 +226,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               key={tab}
               onClick={() => setActiveTab(tab)}
               className={`px-6 py-3 font-medium text-sm capitalize transition-colors ${activeTab === tab
-                ? 'text-[#dc2626] border-b-2 border-[#dc2626]'
+                ? formActiveTabClass
                 : 'text-[#a1a1aa] hover:text-[#f4f4f5]'
                 }`}
             >

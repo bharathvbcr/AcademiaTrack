@@ -237,7 +237,7 @@ const MainContent: React.FC<MainContentProps> = ({
             {viewMode !== 'list' && applications.length > 0 && (
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 liquid-glass-card rounded-xl text-sm">
                     <span className="font-medium text-[#f4f4f5] flex items-center gap-2">
-                        <span className="material-symbols-outlined text-base text-[#dc2626]">view_module</span>
+                        <span className="material-symbols-outlined text-base text-accent-text">view_module</span>
                         {viewLabels[viewMode]} view
                     </span>
                     <span className="text-[#a1a1aa]">

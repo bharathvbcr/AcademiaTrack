@@ -50,7 +50,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                     <div className="hidden sm:flex items-center gap-2">
                         <button
                             onClick={onSelectAll}
-                            className="text-sm text-[#dc2626] hover:text-[#fca5a5] font-medium transition-colors"
+                            className="text-sm text-accent-text hover:text-[#fca5a5] font-medium transition-colors"
                         >
                             Select All
                         </button>
@@ -76,7 +76,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                         className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
                             canCompare
                                 ? 'bg-[#18181b] border border-[#27272a] text-[#f4f4f5] hover:bg-[#27272a]'
-                                : 'bg-[#18181b] text-[#71717a] cursor-not-allowed'
+                                : 'bg-[#18181b] text-text-muted cursor-not-allowed'
                         }`}
                     >
                         <MaterialIcon name="compare" className="text-lg" />
@@ -90,7 +90,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
                                 selectedCount > 0
                                     ? 'bg-[#18181b] border border-[#27272a] text-[#f4f4f5] hover:bg-[#27272a]'
-                                    : 'bg-[#18181b] text-[#71717a] cursor-not-allowed'
+                                    : 'bg-[#18181b] text-text-muted cursor-not-allowed'
                             }`}
                         >
                             <MaterialIcon name="sync_alt" className="text-lg" />
@@ -118,7 +118,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                         className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
                             selectedCount > 0
                                 ? 'bg-[#dc2626] text-white hover:bg-[#b91c1c]'
-                                : 'bg-[#18181b] text-[#71717a] cursor-not-allowed'
+                                : 'bg-[#18181b] text-text-muted cursor-not-allowed'
                         }`}
                     >
                         <MaterialIcon name="delete" className="text-lg" />

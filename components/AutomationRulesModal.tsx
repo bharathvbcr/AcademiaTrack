@@ -180,7 +180,7 @@ const AutomationRulesModal: React.FC<AutomationRulesModalProps> = ({ isOpen, onC
                           onClick={() => {
                             showConfirmation(`Delete Rule`, `Delete rule "${rule.name}"?`, () => deleteRule(rule.id), true);
                           }}
-                          className="p-2 text-[#dc2626] hover:bg-[#27272a] rounded"
+                          className="p-2 text-accent-text hover:bg-[#27272a] rounded"
                           aria-label={`Delete rule "${rule.name}"`}
                           title={`Delete rule "${rule.name}"`}
                         >

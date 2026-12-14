@@ -50,7 +50,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           >
             <div className="p-6">
               <div className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full mb-4 ${isDanger ? 'bg-red-500/20' : 'bg-[#dc2626]/15'}`}>
-                <MaterialIcon name={isDanger ? 'warning' : 'info'} className={`text-2xl ${isDanger ? 'text-red-400' : 'text-[#dc2626]'}`} aria-hidden />
+                <MaterialIcon name={isDanger ? 'warning' : 'info'} className={`text-2xl ${isDanger ? 'text-red-400' : 'text-accent-text'}`} aria-hidden />
               </div>
 
               <h3 className="text-lg font-semibold text-center text-[#f4f4f5] mb-2">

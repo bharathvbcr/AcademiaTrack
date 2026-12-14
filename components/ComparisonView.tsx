@@ -174,14 +174,14 @@ const ComparisonView: React.FC<ComparisonViewProps> = ({ applications }) => {
                                         </div>
                                         <div className="flex justify-between">
                                             <span className="text-[#a1a1aa]">Health Insurance</span>
-                                            <span className={`font-medium ${app.hasInsurance ? 'text-green-400' : 'text-[#71717a]'}`}>
+                                            <span className={`font-medium ${app.hasInsurance ? 'text-green-400' : 'text-text-muted'}`}>
                                                 <span aria-hidden="true">{app.hasInsurance ? '✓ ' : '✗ '}</span>
                                                 {app.hasInsurance ? 'Included' : 'Not included'}
                                             </span>
                                         </div>
                                         <div className="flex justify-between">
                                             <span className="text-[#a1a1aa]">Assistantship</span>
-                                            <span className={`font-medium ${app.hasAssistantship ? 'text-green-400' : 'text-[#71717a]'}`}>
+                                            <span className={`font-medium ${app.hasAssistantship ? 'text-green-400' : 'text-text-muted'}`}>
                                                 <span aria-hidden="true">{app.hasAssistantship ? '✓ ' : '✗ '}</span>
                                                 {app.hasAssistantship ? 'Yes' : 'No'}
                                             </span>

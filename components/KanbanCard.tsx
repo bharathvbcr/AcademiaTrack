@@ -96,7 +96,7 @@ const KanbanCard: React.FC<KanbanCardProps> = React.memo(({ application, index, 
                   onClick={handlePinClick}
                   className={`p-1 rounded-full transition-colors ${application.isPinned
                     ? 'text-[#a1a1aa] opacity-100'
-                    : 'text-[#a1a1aa]/60 hover:text-[#a1a1aa] hover:bg-[#27272a]'
+                    : 'text-text-muted hover:text-[#a1a1aa] hover:bg-[#27272a]'
                     }`}
                   title={application.isPinned ? 'Unpin' : 'Pin to top'}
                   aria-label={application.isPinned ? 'Unpin' : 'Pin to top'}
@@ -122,7 +122,7 @@ const KanbanCard: React.FC<KanbanCardProps> = React.memo(({ application, index, 
             ) : (
               <span></span>
             )}
-            <span className="material-symbols-outlined text-[#a1a1aa]/60 text-sm ml-auto">drag_indicator</span>
+            <span className="material-symbols-outlined text-text-muted text-sm ml-auto">drag_indicator</span>
           </div>
         </div>
       )}

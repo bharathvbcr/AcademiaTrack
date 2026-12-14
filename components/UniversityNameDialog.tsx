@@ -83,7 +83,7 @@ const UniversityNameDialog: React.FC<UniversityNameDialogProps> = ({
             <form onSubmit={handleSubmit}>
               <div className="p-6">
                 <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full mb-4 bg-[#dc2626]/15">
-                  <MaterialIcon name="edit" className="text-2xl text-[#dc2626]" aria-hidden="true" />
+                  <MaterialIcon name="edit" className="text-2xl text-accent-text" aria-hidden="true" />
                 </div>
                 <h3 id={titleId} className="text-lg font-semibold text-center text-[#f4f4f5] mb-2">
                   Rename university

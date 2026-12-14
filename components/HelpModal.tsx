@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { useEscapeKey } from '../hooks/useEscapeKey';
-import { MaterialIcon, formCardClass } from './ApplicationFormUI';
+import { MaterialIcon, formActiveTabClass, formCardClass } from './ApplicationFormUI';
 
 interface HelpModalProps {
     isOpen: boolean;
@@ -47,7 +47,7 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                 {/* Header */}
                 <div className="flex items-center justify-between p-6 border-b border-[#27272a]">
                     <h2 id="help-modal-title" className="text-2xl font-bold text-[#f4f4f5] flex items-center gap-3">
-                        <MaterialIcon name="help" className="text-[#dc2626]" />
+                        <MaterialIcon name="help" className="text-accent-text" />
                         Help & Documentation
                     </h2>
                     <button
@@ -66,7 +66,7 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id)}
                             className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${activeTab === tab.id
-                                ? 'border-[#dc2626] text-[#dc2626]'
+                                ? formActiveTabClass
                                 : 'border-transparent text-[#a1a1aa] hover:text-[#f4f4f5]'
                                 }`}
                         >
@@ -104,7 +104,7 @@ const TabContent: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 const Section: React.FC<{ title: string; icon: string; children: React.ReactNode }> = ({ title, icon, children }) => (
     <div className={`${formCardClass} p-5`}>
         <h3 className="text-lg font-semibold text-[#f4f4f5] mb-3 flex items-center gap-2">
-            <MaterialIcon name={icon} className="text-[#dc2626]" />
+            <MaterialIcon name={icon} className="text-accent-text" />
             {title}
         </h3>
         {children}

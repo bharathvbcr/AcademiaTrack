@@ -128,12 +128,12 @@ const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, appl
                                                         <span className="font-semibold text-emerald-400">
                                                             {formatCurrency(app.financialOffer.stipendAmount)}
                                                         </span>
-                                                        <span className="text-xs text-[#71717a]">
+                                                        <span className="text-xs text-text-muted">
                                                             /{app.financialOffer.stipendFrequency}
                                                         </span>
                                                     </div>
                                                 ) : (
-                                                    <span className="text-[#71717a]">—</span>
+                                                    <span className="text-text-muted">—</span>
                                                 )}
                                             </td>
                                         ))}
@@ -146,7 +146,7 @@ const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, appl
                                                 {app.financialOffer ? (
                                                     <span>{app.financialOffer.tuitionWaiver}%</span>
                                                 ) : (
-                                                    <span className="text-[#71717a]">—</span>
+                                                    <span className="text-text-muted">—</span>
                                                 )}
                                             </td>
                                         ))}

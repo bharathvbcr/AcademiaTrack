@@ -207,7 +207,7 @@ const RecommendersView: React.FC<RecommendersViewProps> = ({ applications, updat
             {/* Recommenders Table */}
             {filteredRecommenders.length === 0 ? (
                 <div className="text-center py-12 liquid-glass-card rounded-2xl">
-                    <MaterialIcon name="group" className="text-6xl text-[#a1a1aa]/50" />
+                    <MaterialIcon name="group" className="text-6xl text-text-muted" />
                     <p className="mt-4 text-[#a1a1aa]">
                         {allRecommenders.length === 0
                             ? 'No recommenders added yet. Add recommenders to your applications to see them here.'

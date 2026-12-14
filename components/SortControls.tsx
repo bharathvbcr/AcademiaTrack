@@ -86,7 +86,7 @@ const ListControls: React.FC<ListControlsProps> = ({
             placeholder="Filter list…"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="block w-full sm:w-56 rounded-xl border border-[#27272a] bg-[#09090b] py-2 pl-9 pr-3 text-sm text-[#f4f4f5] placeholder:text-[#a1a1aa]/50 focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
+            className="block w-full sm:w-56 rounded-xl border border-[#27272a] bg-[#09090b] py-2 pl-9 pr-3 text-sm text-[#f4f4f5] placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
             aria-label="Filter applications in list"
           />
         </div>

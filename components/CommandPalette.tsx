@@ -249,14 +249,14 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                             {filteredResults.length === 0 ? (
                                 <div className="p-12 text-center text-[#a1a1aa]">
                                     <MaterialIcon name="search_off" className="text-5xl mb-3 opacity-30" aria-hidden="true" />
-                                    <p className="text-lg font-medium opacity-60">No results found for "{query}"</p>
-                                    <p className="text-sm opacity-40 mt-1">Try a different search or use tokens like {'>'} or @</p>
+                                    <p className="text-lg font-medium text-text-secondary">No results found for "{query}"</p>
+                                    <p className="text-sm text-text-muted mt-1">Try a different search or use tokens like {'>'} or @</p>
                                 </div>
                             ) : (
                                 <>
                                     {renderedGroups.groups.map(([category, results]) => (
                                         <div key={category} className="py-2">
-                                            <div className="px-5 py-2 text-[10px] font-bold text-[#a1a1aa]/60 uppercase tracking-[0.2em]">
+                                            <div className="px-5 py-2 text-[10px] font-bold text-text-muted uppercase tracking-[0.2em]">
                                                 {category}
                                             </div>
                                                 {results.map((result) => {
@@ -288,7 +288,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                                                             />
                                                         )}
                                                             <div className={`flex items-center justify-center w-10 h-10 rounded-xl transition-colors ${
-                                                                isSelected ? 'bg-[#dc2626]/20 text-[#f4f4f5]' : 'bg-[#18181b] text-[#a1a1aa]/50 group-hover:text-[#a1a1aa]'
+                                                                isSelected ? 'bg-[#dc2626]/20 text-[#f4f4f5]' : 'bg-[#18181b] text-text-muted group-hover:text-[#a1a1aa]'
                                                             }`}>
                                                             <MaterialIcon name={result.icon} className="text-2xl" aria-hidden="true" />
                                                         </div>
@@ -297,7 +297,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                                                                 {result.title}
                                                             </div>
                                                             {result.subtitle && (
-                                                                <div className={`text-xs truncate mt-0.5 ${isSelected ? 'text-[#a1a1aa]' : 'text-[#a1a1aa]/50'}`}>
+                                                                <div className={`text-xs truncate mt-0.5 ${isSelected ? 'text-[#a1a1aa]' : 'text-text-muted'}`}>
                                                                     {result.subtitle}
                                                                 </div>
                                                             )}
@@ -306,7 +306,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                                                             <kbd className={`ml-auto px-2 py-1 text-[10px] font-bold rounded border transition-colors ${
                                                                 isSelected 
                                                                     ? 'text-[#f4f4f5] bg-[#dc2626]/30 border-[#dc2626]/40' 
-                                                                    : 'text-[#a1a1aa]/50 bg-[#18181b] border-[#27272a]'
+                                                                    : 'text-text-muted bg-[#18181b] border-[#27272a]'
                                                             }`}>
                                                                 {result.shortcut}
                                                             </kbd>
@@ -320,7 +320,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                             )}
                         </div>
 
-                        <div className="px-5 py-3 border-t border-[#27272a] bg-[#09090b]/60 flex items-center justify-between text-[10px] text-[#a1a1aa]/50 font-medium">
+                        <div className="px-5 py-3 border-t border-[#27272a] bg-[#09090b]/60 flex items-center justify-between text-[10px] text-text-muted font-medium">
                             <div className="flex items-center gap-5">
                                 <span className="flex items-center gap-1.5">
                                     <kbd className={kbdClass}>↑↓</kbd>
