@@ -72,6 +72,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                     <button
                         onClick={onBulkCompare}
                         disabled={!canCompare}
+                        aria-label="Compare selected applications"
                         title={canCompare ? 'Compare selected applications' : 'Select at least 2 applications to compare'}
                         className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
                             canCompare
@@ -87,6 +88,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                         <button
                             onClick={() => setShowStatusMenu(!showStatusMenu)}
                             disabled={selectedCount === 0}
+                            aria-label="Change status of selected applications"
                             className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
                                 selectedCount > 0
                                     ? 'bg-[#18181b] border border-[#27272a] text-[#f4f4f5] hover:bg-[#27272a]'
@@ -115,6 +117,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                     <button
                         onClick={onBulkDelete}
                         disabled={selectedCount === 0}
+                        aria-label="Delete selected applications"
                         className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors ${
                             selectedCount > 0
                                 ? 'bg-[#dc2626] text-white hover:bg-[#b91c1c]'

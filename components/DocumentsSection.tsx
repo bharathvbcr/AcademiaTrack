@@ -73,6 +73,7 @@ const DocumentsSection: React.FC<DocumentsSectionProps> = ({
                                             onClick={() => handleOpenFile(doc.filePath!)}
                                             className="p-1.5 text-[#a1a1aa] hover:text-blue-400 hover:bg-blue-500/10 rounded-full transition-colors"
                                             title={`Open ${doc.filePath}`}
+                                            aria-label={`Open ${DOCUMENT_LABELS[docKey]} attachment`}
                                         >
                                             <MaterialIcon name="visibility" className="text-lg" />
                                         </button>
@@ -81,6 +82,7 @@ const DocumentsSection: React.FC<DocumentsSectionProps> = ({
                                             onClick={() => handleRemoveFile(docKey)}
                                             className="p-1.5 text-[#a1a1aa] hover:text-red-400 hover:bg-red-500/10 rounded-full transition-colors"
                                             title="Remove attachment"
+                                            aria-label={`Remove ${DOCUMENT_LABELS[docKey]} attachment`}
                                         >
                                             <MaterialIcon name="close" className="text-lg" />
                                         </button>
@@ -91,6 +93,7 @@ const DocumentsSection: React.FC<DocumentsSectionProps> = ({
                                         onClick={() => handleAttachFile(docKey)}
                                         className="p-1.5 text-[#a1a1aa] hover:text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] rounded-full transition-colors"
                                         title="Attach file"
+                                        aria-label={`Attach ${DOCUMENT_LABELS[docKey]} file`}
                                     >
                                         <MaterialIcon name="attach_file" className="text-lg" />
                                     </button>

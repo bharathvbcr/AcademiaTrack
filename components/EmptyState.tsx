@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { MaterialIcon } from './ApplicationFormUI';
 
 interface EmptyStateProps {
   icon?: string;
@@ -30,9 +31,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       className="text-center py-16 px-6 liquid-glass-card rounded-3xl"
     >
       <div className="liquid-glass h-20 w-20 rounded-full flex items-center justify-center mx-auto mb-6">
-        <span className={`material-symbols-outlined text-4xl text-[#a1a1aa]`}>
-          {icon}
-        </span>
+        <MaterialIcon name={icon} className="text-4xl text-[#a1a1aa]" />
       </div>
       <h3 className="text-xl font-semibold text-[#f4f4f5] mb-2">
         {title}
@@ -68,7 +67,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
           <ul className="text-sm text-[#a1a1aa] space-y-2 max-w-md mx-auto text-left">
             {tips.map((tip, index) => (
               <li key={index} className="flex items-start gap-2">
-                <span className="material-symbols-outlined text-[#dc2626] text-sm mt-0.5">lightbulb</span>
+                <MaterialIcon name="lightbulb" className="text-[#dc2626] text-sm mt-0.5" />
                 <span>{tip}</span>
               </li>
             ))}

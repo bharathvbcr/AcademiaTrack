@@ -34,6 +34,7 @@ import MainContent from './components/MainContent';
 import CommandPalette from './components/CommandPalette';
 import LoadingSpinner from './components/LoadingSpinner';
 import { ToastContainer } from './components/Toast';
+import { MaterialIcon } from './components/ApplicationFormUI';
 import { BulkSelectionProvider } from './contexts/BulkSelectionContext';
 import { ApplicationActionsProvider } from './contexts/ApplicationActionsContext';
 import { useAppCommands } from './hooks/useAppCommands';
@@ -973,7 +974,7 @@ const App: React.FC = () => {
                 className="p-2 hover:bg-[#27272a] rounded-lg text-[#a1a1aa] hover:text-[#f4f4f5]"
                 aria-label="Close advanced filter builder"
               >
-                <span className="material-symbols-outlined">close</span>
+                <MaterialIcon name="close" />
               </button>
             </div>
             <AdvancedFilterBuilder

@@ -50,6 +50,8 @@ const RecommenderSection: React.FC<RecommenderSectionProps> = ({
                                     type="button"
                                     onClick={(e) => { e.stopPropagation(); removeRecommender(index); }}
                                     className="p-1.5 text-[#a1a1aa] hover:text-red-400 hover:bg-red-500/10 rounded-full transition-colors"
+                                    title="Remove recommender"
+                                    aria-label={`Remove ${recommender.name || 'recommender'}`}
                                 >
                                     <MaterialIcon name="delete" className="text-lg" />
                                 </button>
