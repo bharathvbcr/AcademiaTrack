@@ -223,9 +223,11 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 
 - `hooks/__tests__/useAI.test.tsx` — Testing
 - `hooks/__tests__/useApplications.test.tsx` — Testing
+- `hooks/__tests__/useDataValidation.test.ts` — Testing
 - `hooks/__tests__/useEscapeKey.test.tsx` — Testing
 - `hooks/__tests__/useKeyboardShortcuts.test.tsx` — Testing
 - `hooks/__tests__/useLocalStorage.test.tsx` — Testing
+- `hooks/__tests__/useSortAndFilter.test.ts` — Testing
 - `hooks/useAdvancedAnalytics.ts` — State/Hook
 - `hooks/useAI.ts` — State/Hook + Persistence
 - `hooks/useAdvancedFilter.ts` — State/Hook + Persistence
@@ -316,6 +318,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 ## Utils
 
 - `utils/__tests__/browserStorage.test.ts` — Testing
+- `utils/__tests__/calendarExport.test.ts` — Testing
 - `utils/__tests__/dataMigration.test.ts` — Testing
 - `utils/__tests__/dateUtils.test.ts` — Testing
 - `utils/__tests__/getDeadlineInfo.test.ts` — Testing
