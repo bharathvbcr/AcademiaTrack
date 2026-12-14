@@ -42,7 +42,7 @@ interface MainContentProps {
     toggleSelectionMode: () => void;
     selectAll: () => void;
     clearSelection: () => void;
-    onBulkStatusChange: (status: ApplicationStatus) => void;
+    onBulkStatusChange: (status: ApplicationStatus | string) => void;
     onBulkDelete: () => void;
     onBulkCompare: () => void;
     /** Local-first AI subsystem, used by the dashboard briefing card. */
@@ -86,6 +86,10 @@ const MainContent: React.FC<MainContentProps> = ({
 }) => {
     const { isSelectionMode, selectedIds, onToggleSelection, onEnterSelectionMode } = useBulkSelectionContext();
     const { openModal, requestDelete, requestDeleteUniversity, requestRenameUniversity, requestSetUniversityStatus, updateApplication, duplicateApplication } = useApplicationActionsContext();
+    const handleAddApplicationWithStatus = React.useCallback(
+        (status: ApplicationStatus | string) => openModal(null, { initialStatus: status }),
+        [openModal]
+    );
     const [groupByUniversity, setGroupByUniversity] = useLocalStorage('list-group-by-university', false);
     // Read + parse the persisted view-state once and keep a stable reference so
     // memoized children (ApplicationList) aren't re-rendered by a new array on
@@ -146,6 +150,7 @@ const MainContent: React.FC<MainContentProps> = ({
                             onUpdate={updateApplication}
                             onDuplicate={duplicateApplication}
                             onDelete={requestDelete}
+                            onAddApplication={handleAddApplicationWithStatus}
                         />
                     </Suspense>
                 );

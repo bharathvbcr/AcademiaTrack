@@ -3,9 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { backdropVariants, modalVariants } from '../hooks/useAnimations';
 import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { useEscapeKey } from '../hooks/useEscapeKey';
-import { useKanbanConfig, KanbanStatusConfig } from '../hooks/useKanbanConfig';
-import { ApplicationStatus } from '../types';
-import { STATUS_COLORS, STATUS_LABELS } from '../constants';
+import { KanbanStatusConfig } from '../hooks/useKanbanConfig';
+import { useStatusRegistryContext } from '../contexts/StatusRegistryContext';
 import { useConfirmation } from '../hooks/useConfirmation';
 import ConfirmationModal from './ConfirmationModal';
 import { MaterialIcon, formPrimaryBtnClass, formSecondaryBtnClass, formInputSmClass, formIconBtnClass, formDashedAddClass, formMutedTextClass, formCardClass } from './ApplicationFormUI';
@@ -29,7 +28,7 @@ const COLOR_PRESETS = [
 const KanbanConfigModal: React.FC<KanbanConfigModalProps> = ({ isOpen, onClose }) => {
   useLockBodyScroll(isOpen);
   useEscapeKey(isOpen, onClose);
-  const { statusConfig, addCustomStatus, updateStatus, deleteStatus, reorderStatuses } = useKanbanConfig();
+  const { statusConfig, addCustomStatus, updateStatus, deleteStatus, reorderStatuses } = useStatusRegistryContext();
   const { confirmation, showConfirmation, closeConfirmation } = useConfirmation();
   const [isAddingStatus, setIsAddingStatus] = useState(false);
   const [newStatusName, setNewStatusName] = useState('');

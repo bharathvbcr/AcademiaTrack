@@ -1,13 +1,13 @@
 import React from 'react';
 import { ApplicationStatus } from '../types';
-import { STATUS_OPTIONS } from '../constants';
+import { useStatusRegistryContext } from '../contexts/StatusRegistryContext';
 import { MaterialIcon } from './ApplicationFormUI';
 
 interface BulkActionsBarProps {
     selectedCount: number;
     onSelectAll: () => void;
     onClearSelection: () => void;
-    onBulkStatusChange: (status: ApplicationStatus) => void;
+    onBulkStatusChange: (status: ApplicationStatus | string) => void;
     onBulkDelete: () => void;
     onBulkCompare: () => void;
     onExitSelectionMode: () => void;
@@ -25,8 +25,9 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
     totalCount,
 }) => {
     const [showStatusMenu, setShowStatusMenu] = React.useState(false);
+    const { statuses } = useStatusRegistryContext();
 
-    const handleStatusSelect = (status: ApplicationStatus) => {
+    const handleStatusSelect = (status: ApplicationStatus | string) => {
         onBulkStatusChange(status);
         setShowStatusMenu(false);
     };
@@ -99,13 +100,13 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                         </button>
                         {showStatusMenu && selectedCount > 0 && (
                             <div className="absolute right-0 mt-2 w-48 liquid-glass-modal-content rounded-xl py-1 z-40 custom-scrollbar max-h-64 overflow-y-auto">
-                                {STATUS_OPTIONS.map(status => (
+                                {statuses.map(statusItem => (
                                     <button
-                                        key={status}
-                                        onClick={() => handleStatusSelect(status)}
+                                        key={statusItem.id}
+                                        onClick={() => handleStatusSelect(statusItem.status)}
                                         className="w-full text-left px-4 py-2 text-sm text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
                                     >
-                                        {status}
+                                        {statusItem.name}
                                     </button>
                                 ))}
                             </div>
