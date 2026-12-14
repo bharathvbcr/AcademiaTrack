@@ -233,6 +233,8 @@ export interface BackupInfo {
     path: string;
     timestamp: string;
     size: number;
+    category?: 'manual' | 'auto' | 'pre-restore';
+    checksum?: string;
 }
 
 export interface BackupResult {
@@ -255,7 +257,8 @@ export interface DesktopAPI {
     selectFile: () => Promise<string | null>;
     openFile: (path: string) => Promise<void>;
     loadData: () => Promise<unknown>;
-    saveData: (data: unknown) => Promise<void>;
+    saveData: (data: unknown, expectedRevision?: number) => Promise<number | void>;
+    onDataRestored?: (callback: (data: unknown) => void) => () => void;
     showNotification: (title: string, body: string) => void;
     getVersionInfo: () => Promise<{
         version: string;

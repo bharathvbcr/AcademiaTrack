@@ -9,10 +9,11 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use std::fs::{self, OpenOptions};
-use std::io::{ErrorKind, Write};
+use std::collections::HashSet;
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -23,10 +24,15 @@ pub const BUNDLE_ID: &str = "com.bharathvbcr.academiatrack";
 
 const WRITE_LOCK: &str = "data.json.lock";
 const DESKTOP_LOCK: &str = "desktop.lock";
+const BACKUP_MANIFEST: &str = "manifest.json";
 const HISTORY_FILE: &str = ".cli-history.json";
 const LOCK_WAIT: Duration = Duration::from_secs(2);
-const LOCK_STALE: Duration = Duration::from_secs(60);
 const HISTORY_LIMIT: usize = 20;
+const AUTO_BACKUP_LIMIT: usize = 5;
+const TRASH_MAX_FILES: usize = 50;
+const TRASH_MAX_BYTES: u64 = 100 * 1024 * 1024;
+
+static ATOMIC_SEQ: AtomicU64 = AtomicU64::new(0);
 
 const TERMINAL_STATUSES: &[&str] = &[
   "Accepted",
@@ -101,11 +107,50 @@ pub struct Store {
   root: PathBuf,
 }
 
-#[derive(Clone, Debug)]
+/// Exclusive OS-kernel lock held by the desktop process for its lifetime.
+/// When dropped or when the process crashes/terminates, the OS kernel releases
+/// the lock immediately without requiring PID polling or manual cleanup.
+pub struct DesktopSessionLock {
+  file: File,
+}
+
+impl Drop for DesktopSessionLock {
+  fn drop(&mut self) {
+    let _ = self.file.unlock();
+  }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum BackupCategory {
+  Manual,
+  Auto,
+  PreRestore,
+}
+
+impl BackupCategory {
+  pub fn as_str(&self) -> &'static str {
+    match self {
+      BackupCategory::Manual => "manual",
+      BackupCategory::Auto => "auto",
+      BackupCategory::PreRestore => "pre-restore",
+    }
+  }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BackupEntry {
   pub filename: String,
+  pub category: BackupCategory,
   pub timestamp: String,
   pub size: u64,
+  pub checksum: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+struct BackupManifest {
+  version: u64,
+  entries: Vec<BackupEntry>,
 }
 
 #[derive(Clone, Debug)]
@@ -266,34 +311,60 @@ impl Store {
     }
   }
 
+  #[allow(dead_code)]
   pub fn save_raw(&self, data: &Value) -> Result<(), String> {
-    let bytes = serialize_document(data)?;
-    self.with_write_lock(LOCK_WAIT, || self.write_bytes_unlocked(&bytes))
+    self.save_raw_with_revision(data, None).map(|_| ())
   }
 
-  pub fn acquire_desktop_session(&self) -> Result<(), String> {
-    let path = self.root.join(DESKTOP_LOCK);
-    if path.exists() {
-      match read_lock_pid(&path) {
-        Ok(pid) if process_alive(pid) && pid != std::process::id() => return Ok(()),
-        _ => {
-          let _ = fs::remove_file(&path);
+  pub fn save_raw_with_revision(&self, data: &Value, expected_revision: Option<u64>) -> Result<u64, String> {
+    self.with_write_lock(LOCK_WAIT, || {
+      let current_rev = self.current_revision_unlocked()?;
+      if let Some(expected) = expected_revision {
+        if expected != current_rev {
+          return Err(format!(
+            "Stale revision: expected {expected}, current is {current_rev}"
+          ));
         }
       }
-    }
-    let mut file = OpenOptions::new()
-      .write(true)
-      .create_new(true)
-      .open(&path)
-      .map_err(|error| error.to_string())?;
-    writeln!(file, "{}", std::process::id()).map_err(|error| error.to_string())?;
-    Ok(())
+      let next_rev = current_rev.saturating_add(1);
+      let mut stamped = data.clone();
+      if let Some(object) = stamped.as_object_mut() {
+        object.insert("revision".to_string(), json!(next_rev));
+      }
+      let bytes = serialize_document(&stamped)?;
+      self.write_bytes_unlocked(&bytes)?;
+      if let Err(error) = self.reconcile_documents_unlocked(&stamped) {
+        eprintln!("warning: data.json committed, but document reconciliation failed: {error}");
+      }
+      Ok(next_rev)
+    })
   }
 
-  pub fn release_desktop_session(&self) {
+  #[allow(dead_code)]
+  pub fn current_revision(&self) -> Result<u64, String> {
+    self.current_revision_unlocked()
+  }
+
+  pub fn acquire_desktop_session(&self) -> Result<DesktopSessionLock, String> {
     let path = self.root.join(DESKTOP_LOCK);
-    if read_lock_pid(&path).ok() == Some(std::process::id()) {
-      let _ = fs::remove_file(path);
+    let mut file = OpenOptions::new()
+      .read(true)
+      .write(true)
+      .create(true)
+      .open(&path)
+      .map_err(|error| error.to_string())?;
+    match file.try_lock() {
+      Ok(()) => {
+        let _ = file.set_len(0);
+        let _ = file.seek(SeekFrom::Start(0));
+        let _ = writeln!(file, "{}", std::process::id());
+        let _ = file.flush();
+        Ok(DesktopSessionLock { file })
+      }
+      Err(TryLockError::WouldBlock) => {
+        Err("AcademiaTrack desktop lock is already held by another process".to_string())
+      }
+      Err(TryLockError::Error(error)) => Err(error.to_string()),
     }
   }
 
@@ -508,36 +579,74 @@ impl Store {
       if !data_path.exists() {
         return Err("No data to backup".to_string());
       }
-      let timestamp = Utc::now().to_rfc3339().replace([':', '.'], "-");
-      let backup_path = self.root.join(".backup").join(format!("backup-{timestamp}.json"));
-      fs::copy(&data_path, &backup_path).map_err(|error| error.to_string())?;
+      let bytes = fs::read(&data_path).map_err(|error| error.to_string())?;
+      let now = Utc::now();
+      let timestamp = now.to_rfc3339();
+      let filename = self.unique_backup_filename("backup", &now);
+      let backup_path = self.root.join(".backup").join(&filename);
+      write_file_atomic(&backup_path, &bytes)?;
+
+      let entry = BackupEntry {
+        filename,
+        category: BackupCategory::Manual,
+        timestamp: timestamp.clone(),
+        size: bytes.len() as u64,
+        checksum: fingerprint(Some(&bytes)),
+      };
+      let mut manifest = self.load_manifest_unlocked()?;
+      upsert_manifest_entry(&mut manifest, entry);
+      self.save_manifest_unlocked(&manifest)?;
       Ok((backup_path, timestamp))
     })
   }
 
   pub fn list_backups(&self) -> Result<Vec<BackupEntry>, String> {
+    let mut manifest = self.load_manifest_unlocked()?;
     let backup_dir = self.root.join(".backup");
-    let mut backups = Vec::new();
-    let entries = match fs::read_dir(&backup_dir) {
-      Ok(entries) => entries,
-      Err(_) => return Ok(backups),
-    };
-    for entry in entries.filter_map(Result::ok) {
-      let path = entry.path();
-      let filename = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-      if !filename.starts_with("backup-") || !filename.ends_with(".json") {
-        continue;
+
+    // Retain only manifest entries whose backing files still exist on disk.
+    manifest.entries.retain(|entry| backup_dir.join(&entry.filename).is_file());
+
+    // Discover any legacy or externally-created backup files not yet in the manifest.
+    if let Ok(entries) = fs::read_dir(&backup_dir) {
+      let indexed: HashSet<String> = manifest.entries.iter().map(|e| e.filename.clone()).collect();
+      for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        if !path.is_file() {
+          continue;
+        }
+        let filename = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        if indexed.contains(&filename) || filename == BACKUP_MANIFEST || !filename.ends_with(".json") {
+          continue;
+        }
+        let Some(category) = classify_backup_filename(&filename) else {
+          continue;
+        };
+        let Ok(bytes) = fs::read(&path) else {
+          continue;
+        };
+        let timestamp = entry
+          .metadata()
+          .and_then(|meta| meta.modified())
+          .map(|modified| DateTime::<Utc>::from(modified).to_rfc3339())
+          .unwrap_or_else(|_| Utc::now().to_rfc3339());
+        manifest.entries.push(BackupEntry {
+          filename,
+          category,
+          timestamp,
+          size: bytes.len() as u64,
+          checksum: fingerprint(Some(&bytes)),
+        });
       }
-      let metadata = entry.metadata().map_err(|error| error.to_string())?;
-      let modified = metadata.modified().map_err(|error| error.to_string())?;
-      backups.push(BackupEntry {
-        filename,
-        timestamp: DateTime::<Utc>::from(modified).to_rfc3339(),
-        size: metadata.len(),
-      });
     }
-    backups.sort_by(|left, right| right.timestamp.cmp(&left.timestamp));
-    Ok(backups)
+
+    manifest.entries.sort_by(|left, right| {
+      right
+        .timestamp
+        .cmp(&left.timestamp)
+        .then_with(|| right.filename.cmp(&left.filename))
+    });
+    Ok(manifest.entries)
   }
 
   pub fn restore_backup(&self, filename: &str) -> Result<Value, String> {
@@ -561,10 +670,16 @@ impl Store {
   pub fn delete_backup(&self, filename: &str) -> Result<(), String> {
     let filename = filename.to_string();
     self.with_write_lock(LOCK_WAIT, || {
+      if filename == BACKUP_MANIFEST {
+        return Err("Access denied: cannot delete backup manifest".to_string());
+      }
       let path = self.checked_backup_path(&filename)?;
       if path.exists() {
         fs::remove_file(&path).map_err(|error| error.to_string())?;
       }
+      let mut manifest = self.load_manifest_unlocked()?;
+      manifest.entries.retain(|entry| entry.filename != filename);
+      self.save_manifest_unlocked(&manifest)?;
       Ok(())
     })
   }
@@ -575,8 +690,25 @@ impl Store {
       if !data_path.exists() {
         return Err("No data to backup".to_string());
       }
-      let destination = self.root.join(".backup").join("auto-backup.json");
-      fs::copy(&data_path, destination).map(|_| ()).map_err(|error| error.to_string())
+      let bytes = fs::read(&data_path).map_err(|error| error.to_string())?;
+      let now = Utc::now();
+      let timestamp = now.to_rfc3339();
+      let filename = self.unique_backup_filename("auto-backup", &now);
+      let destination = self.root.join(".backup").join(&filename);
+      write_file_atomic(&destination, &bytes)?;
+
+      let entry = BackupEntry {
+        filename,
+        category: BackupCategory::Auto,
+        timestamp,
+        size: bytes.len() as u64,
+        checksum: fingerprint(Some(&bytes)),
+      };
+      let mut manifest = self.load_manifest_unlocked()?;
+      upsert_manifest_entry(&mut manifest, entry);
+      self.prune_auto_backups_unlocked(&mut manifest);
+      self.save_manifest_unlocked(&manifest)?;
+      Ok(())
     })
   }
 
@@ -627,10 +759,15 @@ impl Store {
         None => empty_document(),
         Some(bytes) => writable_document(bytes)?,
       };
+      let current_rev = before
+        .as_deref()
+        .and_then(|bytes| parse_json_bytes(bytes).ok())
+        .and_then(|val| val.get("revision").and_then(Value::as_u64))
+        .unwrap_or(0);
       ensure_all_applications(&mut doc)?;
       let result = mutate(&mut doc)?;
       ensure_all_applications(&mut doc)?;
-      touch_document(&mut doc);
+      touch_document(&mut doc, current_rev.saturating_add(1));
       let after = serialize_document(&doc)?;
       self.write_bytes_unlocked(&after)?;
       if let Err(error) = self.push_history_unlocked(before, &after) {
@@ -699,21 +836,54 @@ impl Store {
   }
 
   fn restore_backup_unlocked(&self, filename: &str) -> Result<Value, String> {
+    if filename == BACKUP_MANIFEST {
+      return Err("Access denied: cannot restore backup manifest".to_string());
+    }
     let source = self.checked_backup_path(filename)?;
-    let contents = fs::read_to_string(&source).map_err(|_| "Backup file not found".to_string())?;
-    let parsed: Value = serde_json::from_str(&contents).map_err(|_| "Backup file is not valid JSON".to_string())?;
+    let raw_bytes = fs::read(&source).map_err(|_| "Backup file not found".to_string())?;
+    let mut manifest = self.load_manifest_unlocked()?;
+    if let Some(entry) = manifest.entries.iter().find(|e| e.filename == filename) {
+      if !entry.checksum.is_empty() && fingerprint(Some(&raw_bytes)) != entry.checksum {
+        return Err("Backup file failed integrity check (checksum mismatch)".to_string());
+      }
+    }
+    let contents = std::str::from_utf8(&raw_bytes).map_err(|_| "Backup file is not valid UTF-8".to_string())?;
+    let mut parsed: Value = serde_json::from_str(contents).map_err(|_| "Backup file is not valid JSON".to_string())?;
     if !is_loadable_data_schema(&parsed) {
       return Err("Backup file has an unrecognized or corrupted structure".to_string());
     }
-    let data_path = self.data_path();
-    if data_path.exists() {
-      let safety = self.root.join(".backup").join(format!("pre-restore-{}.json", Utc::now().timestamp_millis()));
-      fs::copy(&data_path, safety).map_err(|error| error.to_string())?;
+    let current_rev = self.current_revision_unlocked()?;
+    let backup_rev = parsed.get("revision").and_then(Value::as_u64).unwrap_or(0);
+    let next_rev = current_rev.max(backup_rev).saturating_add(1);
+    if let Some(object) = parsed.as_object_mut() {
+      object.insert("revision".to_string(), json!(next_rev));
     }
-    if contents.len() > MAX_BYTES {
+    let restored_bytes = serialize_document(&parsed)?;
+    if restored_bytes.len() > MAX_BYTES {
       return Err("Data exceeds maximum allowed size (50 MB)".to_string());
     }
-    self.write_bytes_unlocked(contents.as_bytes())?;
+
+    let data_path = self.data_path();
+    if data_path.exists() {
+      let existing_bytes = fs::read(&data_path).map_err(|error| error.to_string())?;
+      let now = Utc::now();
+      let safety_name = self.unique_backup_filename("pre-restore", &now);
+      let safety_path = self.root.join(".backup").join(&safety_name);
+      write_file_atomic(&safety_path, &existing_bytes)?;
+      upsert_manifest_entry(
+        &mut manifest,
+        BackupEntry {
+          filename: safety_name,
+          category: BackupCategory::PreRestore,
+          timestamp: now.to_rfc3339(),
+          size: existing_bytes.len() as u64,
+          checksum: fingerprint(Some(&existing_bytes)),
+        },
+      );
+      self.save_manifest_unlocked(&manifest)?;
+    }
+
+    self.write_bytes_unlocked(&restored_bytes)?;
     Ok(parsed)
   }
 
@@ -743,17 +913,39 @@ impl Store {
     if !path.exists() {
       return None;
     }
-    match read_lock_pid(&path) {
-      Ok(pid) if pid == std::process::id() => None,
-      Ok(pid) if process_alive(pid) => Some(format!(
-        "AcademiaTrack desktop is running (pid {pid}) and keeps applications in memory. Close it before writing, or the next edit in the window will overwrite this change."
-      )),
-      Ok(_) => {
-        let _ = fs::remove_file(&path);
+    let mut file = match OpenOptions::new().read(true).write(true).open(&path) {
+      Ok(file) => file,
+      Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+      Err(_) => {
+        return Some(
+          "AcademiaTrack desktop is running and keeps applications in memory. Close it before writing, or the next edit in the window will overwrite this change."
+            .to_string(),
+        );
+      }
+    };
+    match file.try_lock() {
+      Ok(()) => {
+        let _ = file.unlock();
         None
       }
-      Err(_) => Some(format!(
-        "desktop.lock at {} is unreadable. Delete it if AcademiaTrack is not running.",
+      Err(TryLockError::WouldBlock) => {
+        let mut text = String::new();
+        let pid_hint = if file.read_to_string(&mut text).is_ok() {
+          text
+            .lines()
+            .next()
+            .and_then(|line| line.trim().parse::<u32>().ok())
+            .map(|pid| format!(" (pid {pid})"))
+            .unwrap_or_default()
+        } else {
+          String::new()
+        };
+        Some(format!(
+          "AcademiaTrack desktop is running{pid_hint} and keeps applications in memory. Close it before writing, or the next edit in the window will overwrite this change."
+        ))
+      }
+      Err(TryLockError::Error(error)) => Some(format!(
+        "desktop.lock at {} could not be probed: {error}",
         path.display()
       )),
     }
@@ -785,36 +977,32 @@ impl Store {
   fn store_history_unlocked(&self, history: &History) -> Result<(), String> {
     let bytes = serde_json::to_vec(history).map_err(|error| error.to_string())?;
     let path = self.root.join(HISTORY_FILE);
-    let temp = self.root.join(".cli-history.json.tmp");
-    fs::write(&temp, bytes).map_err(|error| error.to_string())?;
-    fs::rename(&temp, &path).map_err(|error| {
-      let _ = fs::remove_file(&temp);
-      error.to_string()
-    })
+    write_file_atomic(&path, &bytes)
   }
 
   fn with_write_lock<T>(&self, wait: Duration, body: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     let path = self.root.join(WRITE_LOCK);
+    let file = OpenOptions::new()
+      .read(true)
+      .write(true)
+      .create(true)
+      .open(&path)
+      .map_err(|error| error.to_string())?;
     let started = Instant::now();
     loop {
-      match OpenOptions::new().write(true).create_new(true).open(&path) {
-        Ok(mut file) => {
-          let _ = writeln!(file, "{}\n{}", std::process::id(), unix_now());
+      match file.try_lock() {
+        Ok(()) => {
           let result = body();
-          let _ = fs::remove_file(&path);
+          let _ = file.unlock();
           return result;
         }
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => {
-          if lock_is_stale(&path) {
-            let _ = fs::remove_file(&path);
-            continue;
-          }
+        Err(TryLockError::WouldBlock) => {
           if started.elapsed() >= wait {
             return Err("data.json is locked by another writer; retry".to_string());
           }
           thread::sleep(Duration::from_millis(50));
         }
-        Err(error) => return Err(error.to_string()),
+        Err(TryLockError::Error(error)) => return Err(error.to_string()),
       }
     }
   }
@@ -832,12 +1020,146 @@ impl Store {
       return Err("Data exceeds maximum allowed size (50 MB)".to_string());
     }
     let path = self.data_path();
-    let temp = path.with_extension("json.tmp");
-    fs::write(&temp, bytes).map_err(|error| error.to_string())?;
-    fs::rename(&temp, &path).map_err(|error| {
-      let _ = fs::remove_file(&temp);
-      error.to_string()
-    })
+    write_file_atomic(&path, bytes)
+  }
+
+  fn current_revision_unlocked(&self) -> Result<u64, String> {
+    let Some(bytes) = self.read_bytes()? else {
+      return Ok(0);
+    };
+    let parsed = parse_json_bytes(&bytes)?;
+    Ok(parsed.get("revision").and_then(Value::as_u64).unwrap_or(0))
+  }
+
+  fn manifest_path(&self) -> PathBuf {
+    self.root.join(".backup").join(BACKUP_MANIFEST)
+  }
+
+  fn load_manifest_unlocked(&self) -> Result<BackupManifest, String> {
+    let path = self.manifest_path();
+    if !path.exists() {
+      return Ok(BackupManifest { version: 1, entries: Vec::new() });
+    }
+    let text = fs::read_to_string(&path).map_err(|error| error.to_string())?;
+    match serde_json::from_str::<BackupManifest>(&text) {
+      Ok(manifest) => Ok(manifest),
+      Err(_) => Ok(BackupManifest { version: 1, entries: Vec::new() }),
+    }
+  }
+
+  fn save_manifest_unlocked(&self, manifest: &BackupManifest) -> Result<(), String> {
+    let mut normalized = manifest.clone();
+    if normalized.version == 0 {
+      normalized.version = 1;
+    }
+    let bytes = serde_json::to_vec_pretty(&normalized).map_err(|error| error.to_string())?;
+    write_file_atomic(&self.manifest_path(), &bytes)
+  }
+
+  fn unique_backup_filename(&self, prefix: &str, now: &DateTime<Utc>) -> String {
+    let stamp = now.to_rfc3339().replace([':', '.'], "-");
+    let backup_dir = self.root.join(".backup");
+    let base = format!("{prefix}-{stamp}.json");
+    if !backup_dir.join(&base).exists() {
+      return base;
+    }
+    let seq = ATOMIC_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("{prefix}-{stamp}-{seq}.json")
+  }
+
+  fn prune_auto_backups_unlocked(&self, manifest: &mut BackupManifest) {
+    let backup_dir = self.root.join(".backup");
+    let mut auto_indices: Vec<usize> = manifest
+      .entries
+      .iter()
+      .enumerate()
+      .filter(|(_, entry)| entry.category == BackupCategory::Auto)
+      .map(|(idx, _)| idx)
+      .collect();
+    if auto_indices.len() <= AUTO_BACKUP_LIMIT {
+      return;
+    }
+    auto_indices.sort_by(|&a, &b| {
+      manifest.entries[b]
+        .timestamp
+        .cmp(&manifest.entries[a].timestamp)
+        .then_with(|| manifest.entries[b].filename.cmp(&manifest.entries[a].filename))
+    });
+    let to_remove: HashSet<String> = auto_indices
+      .into_iter()
+      .skip(AUTO_BACKUP_LIMIT)
+      .map(|idx| manifest.entries[idx].filename.clone())
+      .collect();
+    for filename in &to_remove {
+      let _ = fs::remove_file(backup_dir.join(filename));
+    }
+    manifest.entries.retain(|entry| !to_remove.contains(&entry.filename));
+  }
+
+  fn reconcile_documents_unlocked(&self, data: &Value) -> Result<(), String> {
+    let Some(apps) = data.get("applications").and_then(Value::as_array) else {
+      return Ok(());
+    };
+    let documents_dir = self.root.join("documents");
+    if !documents_dir.is_dir() {
+      return Ok(());
+    }
+    let canonical_docs = fs::canonicalize(&documents_dir).map_err(|error| error.to_string())?;
+    let trash_dir = canonical_docs.join(".trash");
+
+    // Collect every canonical file path still referenced by any application or essay draft.
+    let mut referenced = HashSet::new();
+    for app in apps {
+      if let Some(docs_obj) = app.get("documents").and_then(Value::as_object) {
+        for slot in docs_obj.values() {
+          if let Some(path_str) = slot.get("filePath").and_then(Value::as_str) {
+            if let Ok(canonical) = fs::canonicalize(path_str) {
+              referenced.insert(canonical);
+            }
+          }
+        }
+      }
+      if let Some(essays) = app.get("essays").and_then(Value::as_array) {
+        for essay in essays {
+          if let Some(drafts) = essay.get("drafts").and_then(Value::as_array) {
+            for draft in drafts {
+              if let Some(path_str) = draft.get("filePath").and_then(Value::as_str) {
+                if let Ok(canonical) = fs::canonicalize(path_str) {
+                  referenced.insert(canonical);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Find all unreferenced regular files strictly inside documents/ (excluding .trash/).
+    let mut unreferenced = Vec::new();
+    collect_unreferenced_files(&canonical_docs, &canonical_docs, &trash_dir, &referenced, &mut unreferenced)?;
+
+    if !unreferenced.is_empty() {
+      fs::create_dir_all(&trash_dir).map_err(|error| error.to_string())?;
+      let now_ms = Utc::now().timestamp_millis();
+      for file_path in unreferenced {
+        let rel = file_path
+          .strip_prefix(&canonical_docs)
+          .ok()
+          .map(|p| p.to_string_lossy().replace(['/', '\\'], "__"))
+          .unwrap_or_else(|| {
+            file_path
+              .file_name()
+              .map(|n| n.to_string_lossy().into_owned())
+              .unwrap_or_else(|| "document".to_string())
+          });
+        let seq = ATOMIC_SEQ.fetch_add(1, Ordering::Relaxed);
+        let trash_dest = trash_dir.join(format!("{now_ms}-{seq}-{rel}"));
+        let _ = fs::rename(&file_path, &trash_dest);
+      }
+      prune_trash_dir(&trash_dir);
+    }
+
+    Ok(())
   }
 }
 
@@ -1380,9 +1702,10 @@ fn empty_document() -> Value {
   })
 }
 
-fn touch_document(doc: &mut Value) {
+fn touch_document(doc: &mut Value, revision: u64) {
   if let Some(object) = doc.as_object_mut() {
     object.insert("version".to_string(), json!(CURRENT_DATA_VERSION));
+    object.insert("revision".to_string(), json!(revision));
     object.insert("lastUpdated".to_string(), Value::String(Utc::now().to_rfc3339()));
   }
 }
@@ -1534,52 +1857,121 @@ fn trim_history(entries: &mut Vec<HistoryEntry>) {
   }
 }
 
-fn lock_is_stale(path: &Path) -> bool {
-  let pid_alive = read_lock_pid(path).map(process_alive).unwrap_or(false);
-  if !pid_alive {
-    return true;
-  }
-  let Ok(text) = fs::read_to_string(path) else {
-    return true;
-  };
-  let Some(stamp) = text.lines().nth(1).and_then(|line| line.parse::<u64>().ok()) else {
-    return false;
-  };
-  unix_now().saturating_sub(stamp) > LOCK_STALE.as_secs()
-}
-
-fn read_lock_pid(path: &Path) -> Result<u32, String> {
-  let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
-  text
-    .lines()
-    .next()
-    .unwrap_or("")
-    .trim()
-    .parse::<u32>()
-    .map_err(|_| format!("lock file {} does not start with a pid", path.display()))
-}
-
-fn process_alive(pid: u32) -> bool {
-  if pid == 0 {
-    return false;
-  }
-  #[cfg(unix)]
+fn write_file_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
+  let parent = target.parent().ok_or_else(|| "target path has no parent directory".to_string())?;
+  let file_name = target
+    .file_name()
+    .map(|name| name.to_string_lossy().into_owned())
+    .unwrap_or_else(|| "file".to_string());
+  let seq = ATOMIC_SEQ.fetch_add(1, Ordering::Relaxed);
+  let temp = parent.join(format!(".{file_name}.tmp.{}.{seq}", std::process::id()));
   {
-    Command::new("kill")
-      .args(["-0", &pid.to_string()])
-      .stdout(std::process::Stdio::null())
-      .stderr(std::process::Stdio::null())
-      .status()
-      .map(|status| status.success())
-      .unwrap_or(true)
+    let mut file = OpenOptions::new()
+      .write(true)
+      .create_new(true)
+      .open(&temp)
+      .map_err(|error| error.to_string())?;
+    if let Err(error) = file.write_all(bytes).and_then(|()| file.flush()).and_then(|()| file.sync_all()) {
+      let _ = fs::remove_file(&temp);
+      return Err(error.to_string());
+    }
   }
-  #[cfg(not(unix))]
-  {
-    let _ = pid;
-    true
+  fs::rename(&temp, target).map_err(|error| {
+    let _ = fs::remove_file(&temp);
+    error.to_string()
+  })
+}
+
+fn upsert_manifest_entry(manifest: &mut BackupManifest, entry: BackupEntry) {
+  manifest.entries.retain(|existing| existing.filename != entry.filename);
+  manifest.entries.push(entry);
+}
+
+fn classify_backup_filename(filename: &str) -> Option<BackupCategory> {
+  if filename.starts_with("backup-") {
+    Some(BackupCategory::Manual)
+  } else if filename == "auto-backup.json" || filename.starts_with("auto-backup-") {
+    Some(BackupCategory::Auto)
+  } else if filename.starts_with("pre-restore-") {
+    Some(BackupCategory::PreRestore)
+  } else {
+    None
   }
 }
 
+fn collect_unreferenced_files(
+  dir: &Path,
+  canonical_docs: &Path,
+  trash_dir: &Path,
+  referenced: &HashSet<PathBuf>,
+  out: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+  let entries = match fs::read_dir(dir) {
+    Ok(entries) => entries,
+    Err(_) => return Ok(()),
+  };
+  for entry in entries.filter_map(Result::ok) {
+    let path = entry.path();
+    let Ok(meta) = fs::symlink_metadata(&path) else {
+      continue;
+    };
+    if meta.file_type().is_symlink() {
+      continue;
+    }
+    if path == trash_dir {
+      continue;
+    }
+    if meta.is_dir() {
+      collect_unreferenced_files(&path, canonical_docs, trash_dir, referenced, out)?;
+    } else if meta.is_file() {
+      let Ok(canonical) = fs::canonicalize(&path) else {
+        continue;
+      };
+      if !canonical.starts_with(canonical_docs) || canonical.starts_with(trash_dir) {
+        continue;
+      }
+      if !referenced.contains(&canonical) {
+        out.push(canonical);
+      }
+    }
+  }
+  Ok(())
+}
+
+fn prune_trash_dir(trash_dir: &Path) {
+  let Ok(entries) = fs::read_dir(trash_dir) else {
+    return;
+  };
+  let mut files: Vec<(PathBuf, SystemTime, u64)> = entries
+    .filter_map(Result::ok)
+    .filter_map(|entry| {
+      let path = entry.path();
+      let meta = entry.metadata().ok()?;
+      if !meta.is_file() {
+        return None;
+      }
+      let modified = meta.modified().unwrap_or(UNIX_EPOCH);
+      Some((path, modified, meta.len()))
+    })
+    .collect();
+
+  // Sort oldest first so we evict the oldest trashed documents first.
+  files.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+
+  let mut total_bytes: u64 = files.iter().map(|(_, _, size)| *size).sum();
+  let mut remaining = files.len();
+  for (path, _, size) in files {
+    if remaining <= TRASH_MAX_FILES && total_bytes <= TRASH_MAX_BYTES {
+      break;
+    }
+    if fs::remove_file(&path).is_ok() {
+      remaining = remaining.saturating_sub(1);
+      total_bytes = total_bytes.saturating_sub(size);
+    }
+  }
+}
+
+#[cfg(test)]
 fn unix_now() -> u64 {
   SystemTime::now().duration_since(UNIX_EPOCH).map(|duration| duration.as_secs()).unwrap_or(0)
 }
@@ -1886,34 +2278,192 @@ mod tests {
     assert_eq!(fs::read(store.data_path()).unwrap(), before);
   }
 
-  #[cfg(unix)]
   #[test]
-  fn live_desktop_lock_blocks_writes_and_a_dead_lock_does_not() {
+  fn live_desktop_lock_blocks_writes_and_released_lock_does_not() {
     let dir = TempDir::new();
     let store = dir.store();
+    // A leftover desktop.lock file from a crashed process (no OS lock held) must not block writes.
     fs::write(store.root().join(DESKTOP_LOCK), "999999\n").unwrap();
     store.add_application(sample("U", "P")).unwrap();
 
-    let mut child = Command::new("sleep").arg("30").spawn().unwrap();
-    fs::write(store.root().join(DESKTOP_LOCK), format!("{}\n", child.id())).unwrap();
+    // While the desktop session holds the OS-kernel exclusive lock, CLI writes are blocked.
+    let session = store.acquire_desktop_session().unwrap();
     let error = store.add_application(sample("U2", "P2")).unwrap_err();
     assert!(error.contains("desktop is running"), "{error}");
-    let _ = child.kill();
-    let _ = child.wait();
+
+    // Dropping the session handle releases the OS lock immediately.
+    drop(session);
+    store.add_application(sample("U2", "P2")).unwrap();
   }
 
-  #[cfg(unix)]
   #[test]
   fn fresh_foreign_lock_is_reported() {
     let dir = TempDir::new();
     let store = dir.store();
-    let mut child = Command::new("sleep").arg("30").spawn().unwrap();
-    let stamp = unix_now();
-    fs::write(store.root().join(WRITE_LOCK), format!("{}\n{stamp}\n", child.id())).unwrap();
+    let lock_path = store.root().join(WRITE_LOCK);
+    let file = OpenOptions::new().read(true).write(true).create(true).open(&lock_path).unwrap();
+    file.try_lock().unwrap();
     let error = store.save_raw(&empty_document()).unwrap_err();
     assert!(error.contains("locked"), "{error}");
-    let _ = child.kill();
-    let _ = child.wait();
+    let _ = file.unlock();
+  }
+
+  #[test]
+  fn backup_manifest_indexes_manual_rotating_auto_and_pre_restore_backups() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    store.save_raw(&empty_document()).unwrap();
+
+    let (manual_path, _) = store.create_backup().unwrap();
+    let manual_name = manual_path.file_name().unwrap().to_str().unwrap().to_string();
+
+    // Create more auto backups than AUTO_BACKUP_LIMIT to verify rotation/pruning.
+    for _ in 0..(AUTO_BACKUP_LIMIT + 3) {
+      store.auto_backup().unwrap();
+    }
+
+    // Restoring the manual backup should create a pre-restore snapshot indexed in the manifest.
+    store.restore_backup(&manual_name).unwrap();
+
+    let listed = store.list_backups().unwrap();
+    let manual_count = listed.iter().filter(|e| e.category == BackupCategory::Manual).count();
+    let auto_count = listed.iter().filter(|e| e.category == BackupCategory::Auto).count();
+    let pre_restore_count = listed.iter().filter(|e| e.category == BackupCategory::PreRestore).count();
+
+    assert_eq!(manual_count, 1);
+    assert_eq!(auto_count, AUTO_BACKUP_LIMIT);
+    assert_eq!(pre_restore_count, 1);
+    for entry in &listed {
+      assert!(!entry.checksum.is_empty());
+      assert!(entry.size > 0);
+      assert!(!entry.timestamp.is_empty());
+    }
+
+    // Manifest exists on disk and no temp files remain in .backup.
+    assert!(store.root().join(".backup").join(BACKUP_MANIFEST).is_file());
+    for entry in fs::read_dir(store.root().join(".backup")).unwrap().filter_map(Result::ok) {
+      let name = entry.file_name().to_string_lossy().into_owned();
+      assert!(!name.contains(".tmp."), "unexpected temp file {name}");
+    }
+
+    // Corrupting a manifest-indexed backup triggers checksum mismatch on restore.
+    fs::write(&manual_path, b"{\"version\":3,\"applications\":[],\"lastUpdated\":\"tampered\"}").unwrap();
+    let err = store.restore_backup(&manual_name).unwrap_err();
+    assert!(err.contains("integrity check"), "{err}");
+  }
+
+  #[test]
+  fn revision_fencing_rejects_stale_save_after_restore_and_supports_legacy_files() {
+    let dir = TempDir::new();
+    let store = dir.store();
+
+    // Legacy data.json without a revision field starts at revision 0.
+    fs::write(
+      store.data_path(),
+      r#"{"version":3,"applications":[{"id":"a1","universityName":"MIT","programName":"CS"}],"lastUpdated":"2026-01-01T00:00:00Z"}"#,
+    )
+    .unwrap();
+    assert_eq!(store.current_revision().unwrap(), 0);
+
+    // Save with expected revision 0 advances to 1.
+    let doc_v1 = json!({
+      "version": 3,
+      "applications": [{ "id": "a1", "universityName": "MIT", "programName": "CS" }],
+      "lastUpdated": "2026-01-02T00:00:00Z"
+    });
+    let rev1 = store.save_raw_with_revision(&doc_v1, Some(0)).unwrap();
+    assert_eq!(rev1, 1);
+
+    let (backup_path, _) = store.create_backup().unwrap();
+    let backup_name = backup_path.file_name().unwrap().to_str().unwrap().to_string();
+
+    // Save another edit -> rev 2.
+    let doc_v2 = json!({
+      "version": 3,
+      "applications": [{ "id": "a2", "universityName": "Stanford", "programName": "EE" }],
+      "lastUpdated": "2026-01-03T00:00:00Z"
+    });
+    let rev2 = store.save_raw_with_revision(&doc_v2, Some(rev1)).unwrap();
+    assert_eq!(rev2, 2);
+
+    // Restore backup -> revision monotonically advances to 3.
+    let restored = store.restore_backup(&backup_name).unwrap();
+    assert_eq!(restored["revision"], 3);
+    assert_eq!(store.current_revision().unwrap(), 3);
+
+    // A stale delayed save carrying old revision 2 is rejected without overwriting restored data.
+    let stale = json!({
+      "version": 3,
+      "applications": [{ "id": "stale", "universityName": "StaleU", "programName": "StaleP" }],
+      "lastUpdated": "2026-01-04T00:00:00Z"
+    });
+    let err = store.save_raw_with_revision(&stale, Some(rev2)).unwrap_err();
+    assert!(err.contains("Stale revision"), "{err}");
+
+    let on_disk = store.load_raw().unwrap().unwrap();
+    assert_eq!(on_disk["revision"], 3);
+    assert_eq!(on_disk["applications"][0]["universityName"], "MIT");
+  }
+
+  #[test]
+  fn save_raw_reconciles_unreferenced_documents_into_bounded_trash_after_commit() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let app_docs = store.root().join("documents").join("app-1");
+    fs::create_dir_all(&app_docs).unwrap();
+
+    let kept_cv = app_docs.join("cv.pdf");
+    let kept_essay = app_docs.join("essay-1-draft-1.pdf");
+    let detached_sop = app_docs.join("sop.pdf");
+    let outside_file = store.root().join("keep-me.txt");
+    fs::write(&kept_cv, b"%PDF-cv").unwrap();
+    fs::write(&kept_essay, b"%PDF-essay").unwrap();
+    fs::write(&detached_sop, b"%PDF-sop").unwrap();
+    fs::write(&outside_file, b"outside").unwrap();
+
+    // First save fails size cap -> data.json not committed -> detached_sop must NOT be trashed.
+    let huge = json!({ "version": 3, "applications": [], "lastUpdated": "x".repeat(MAX_BYTES) });
+    assert!(store.save_raw(&huge).is_err());
+    assert!(detached_sop.exists());
+
+    // Commit save referencing kept_cv and kept_essay, omitting detached_sop.
+    let doc = json!({
+      "version": 3,
+      "applications": [{
+        "id": "app-1",
+        "universityName": "MIT",
+        "programName": "CS",
+        "documents": {
+          "cv": { "required": true, "status": "Submitted", "submitted": null, "filePath": kept_cv.to_string_lossy() }
+        },
+        "essays": [{
+          "id": "e1",
+          "type": "SOP",
+          "name": "SOP",
+          "status": "Drafting",
+          "drafts": [{
+            "id": "d1",
+            "version": 1,
+            "date": "2026-01-01",
+            "wordCount": 500,
+            "notes": "",
+            "filePath": kept_essay.to_string_lossy()
+          }]
+        }]
+      }],
+      "lastUpdated": "2026-01-02T00:00:00Z"
+    });
+    store.save_raw(&doc).unwrap();
+
+    assert!(kept_cv.exists());
+    assert!(kept_essay.exists());
+    assert!(outside_file.exists());
+    assert!(!detached_sop.exists());
+
+    let trash_dir = store.root().join("documents").join(".trash");
+    let trashed: Vec<_> = fs::read_dir(&trash_dir).unwrap().filter_map(Result::ok).collect();
+    assert_eq!(trashed.len(), 1);
+    assert_eq!(fs::read(trashed[0].path()).unwrap(), b"%PDF-sop");
   }
 
   #[test]

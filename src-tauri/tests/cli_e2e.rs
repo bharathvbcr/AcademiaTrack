@@ -163,26 +163,26 @@ fn unknown_root_and_application_keys_survive_update() {
   let _ = fs::remove_dir_all(dir);
 }
 
-#[cfg(unix)]
 #[test]
-fn live_desktop_lock_blocks_and_a_dead_lock_is_recovered() {
+fn live_desktop_lock_blocks_and_released_lock_is_recovered() {
   let dir = temp_dir();
-  let lock = dir.join("desktop.lock");
-  fs::write(&lock, "999999\n").unwrap();
+  let lock_path = dir.join("desktop.lock");
+  // A leftover desktop.lock file from a crashed process (not locked by the OS kernel) must not block CLI writes.
+  fs::write(&lock_path, "999999\n").unwrap();
   json_ok(&academiatrack(Some(&dir), &["--json", "application", "add", "--university", "MIT", "--program", "EECS PhD"]));
 
-  let child = Command::new("sleep").arg("30").stdin(Stdio::null()).spawn().expect("spawn sleep");
-  let pid = child.id();
-  let child = std::mem::DropGuard::new(child, |mut child| {
-    let _ = child.kill();
-    let _ = child.wait();
-  });
-  fs::write(&lock, format!("{pid}\n")).unwrap();
+  // Hold an OS-kernel exclusive lock on desktop.lock (the same protocol as the desktop app).
+  let lock_file = fs::OpenOptions::new().read(true).write(true).create(true).open(&lock_path).unwrap();
+  lock_file.try_lock().unwrap();
+
   let blocked = academiatrack(Some(&dir), &["--json", "application", "add", "--university", "Other", "--program", "CS"]);
   assert_eq!(blocked.code, 1, "{}", blocked.stdout);
   let body: Value = serde_json::from_str(blocked.stdout.trim()).unwrap();
-  assert!(body["error"].as_str().unwrap().contains(&pid.to_string()), "{}", body);
-  drop(child);
+  assert!(body["error"].as_str().unwrap().contains("desktop is running"), "{}", body);
+
+  // Releasing/dropping the OS lock handle immediately unblocks CLI writes.
+  let _ = lock_file.unlock();
+  drop(lock_file);
 
   json_ok(&academiatrack(Some(&dir), &["--json", "application", "add", "--university", "Other", "--program", "CS"]));
   let _ = fs::remove_dir_all(dir);

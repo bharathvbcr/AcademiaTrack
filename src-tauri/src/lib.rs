@@ -13,9 +13,14 @@ use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tauri::{AppHandle, Manager, RunEvent};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
+
+const DATA_RESTORED_EVENT: &str = "academiatrack:data-restored";
+
+struct DesktopLockState(Mutex<Option<store::DesktopSessionLock>>);
 
 #[derive(Serialize)]
 struct BackupInfo {
@@ -23,6 +28,8 @@ struct BackupInfo {
   path: String,
   timestamp: String,
   size: u64,
+  category: String,
+  checksum: String,
 }
 
 #[derive(Serialize)]
@@ -92,17 +99,18 @@ fn ensure_dirs(app: &AppHandle) -> Result<(PathBuf, PathBuf, PathBuf), String> {
   Ok((user_data_path.join("data.json"), documents_dir, backup_dir))
 }
 
-fn assert_within_app_data(app: &AppHandle, path: &Path) -> Result<(), String> {
-  let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
-  // Canonicalize BOTH sides: comparing a canonical target against a
-  // non-canonical base produces false results if the base contains symlinks.
-  let canonical_base = std::fs::canonicalize(&base).map_err(|e| e.to_string())?;
-  let canonical = std::fs::canonicalize(path)
-    .map_err(|_| "File not found".to_string())?;
-  if !canonical.starts_with(&canonical_base) {
-    return Err("Access denied: path outside app data".to_string());
+fn delete_document_in_dir(documents_dir: &Path, file_path: &str) -> Result<(), String> {
+  // Canonicalize BOTH sides so symlinks and `..` segments resolve consistently.
+  let canonical_base = fs::canonicalize(documents_dir).map_err(|e| e.to_string())?;
+  let canonical = fs::canonicalize(Path::new(file_path)).map_err(|_| "File not found".to_string())?;
+  if !canonical.starts_with(&canonical_base) || canonical == canonical_base {
+    return Err("Access denied: path outside documents directory".to_string());
   }
-  Ok(())
+  let metadata = fs::metadata(&canonical).map_err(|e| e.to_string())?;
+  if !metadata.is_file() {
+    return Err("Access denied: target must be a regular file".to_string());
+  }
+  fs::remove_file(&canonical).map_err(|error| error.to_string())
 }
 
 fn backup_result_error(error: impl ToString) -> BackupResult {
@@ -121,9 +129,8 @@ fn load_data(app: AppHandle) -> Result<Option<Value>, String> {
 }
 
 #[tauri::command]
-fn save_data(app: AppHandle, data: Value) -> Result<bool, String> {
-  open_store(&app)?.save_raw(&data)?;
-  Ok(true)
+fn save_data(app: AppHandle, data: Value, expected_revision: Option<u64>) -> Result<u64, String> {
+  open_store(&app)?.save_raw_with_revision(&data, expected_revision)
 }
 
 #[tauri::command]
@@ -280,22 +287,14 @@ fn copy_document_impl(
 
 #[tauri::command]
 fn delete_document(app: AppHandle, file_path: String) -> BackupResult {
-  let path = PathBuf::from(&file_path);
-  if let Err(e) = assert_within_app_data(&app, &path) {
-    return backup_result_error(e);
-  }
-  if let Err(error) = delete_document_impl(&file_path) {
+  let documents_dir = match app_data_dir(&app) {
+    Ok(dir) => dir.join("documents"),
+    Err(error) => return backup_result_error(error),
+  };
+  if let Err(error) = delete_document_in_dir(&documents_dir, &file_path) {
     return backup_result_error(error);
   }
   BackupResult { success: true, error: None, path: None, timestamp: None, data: None }
-}
-
-fn delete_document_impl(file_path: &str) -> Result<(), String> {
-  let path = PathBuf::from(file_path);
-  if path.exists() {
-    fs::remove_file(path).map_err(|error| error.to_string())?;
-  }
-  Ok(())
 }
 
 #[tauri::command]
@@ -333,9 +332,16 @@ fn list_backups(app: AppHandle) -> Vec<BackupInfo> {
       filename: entry.filename,
       timestamp: entry.timestamp,
       size: entry.size,
+      category: entry.category.as_str().to_string(),
+      checksum: entry.checksum,
     })
     .collect();
-  backups.sort_by(|left, right| right.timestamp.cmp(&left.timestamp));
+  backups.sort_by(|left, right| {
+    right
+      .timestamp
+      .cmp(&left.timestamp)
+      .then_with(|| right.filename.cmp(&left.filename))
+  });
   backups
 }
 
@@ -346,13 +352,18 @@ fn restore_backup(app: AppHandle, filename: String) -> BackupResult {
     Err(error) => return backup_result_error(error),
   };
   match store.restore_backup(&filename) {
-    Ok(data) => BackupResult {
-      success: true,
-      error: None,
-      path: None,
-      timestamp: None,
-      data: Some(data),
-    },
+    Ok(data) => {
+      if let Err(error) = app.emit(DATA_RESTORED_EVENT, &data) {
+        eprintln!("AcademiaTrack could not emit {DATA_RESTORED_EVENT}: {error}");
+      }
+      BackupResult {
+        success: true,
+        error: None,
+        path: None,
+        timestamp: None,
+        data: Some(data),
+      }
+    }
     Err(error) => backup_result_error(error),
   }
 }
@@ -427,17 +438,26 @@ pub fn run() {
       }
 
       init_semantic_sidecar(app.handle());
-      match app.path().app_data_dir() {
+      let session_lock = match app.path().app_data_dir() {
         Ok(dir) => match store::Store::open(dir) {
-          Ok(store) => {
-            if let Err(error) = store.acquire_desktop_session() {
-              eprintln!("AcademiaTrack could not write desktop.lock: {error}");
+          Ok(store) => match store.acquire_desktop_session() {
+            Ok(lock) => Some(lock),
+            Err(error) => {
+              eprintln!("AcademiaTrack could not acquire desktop.lock: {error}");
+              None
             }
+          },
+          Err(error) => {
+            eprintln!("AcademiaTrack could not open its data directory: {error}");
+            None
           }
-          Err(error) => eprintln!("AcademiaTrack could not open its data directory: {error}"),
         },
-        Err(error) => eprintln!("AcademiaTrack could not resolve its data directory: {error}"),
-      }
+        Err(error) => {
+          eprintln!("AcademiaTrack could not resolve its data directory: {error}");
+          None
+        }
+      };
+      app.manage(DesktopLockState(Mutex::new(session_lock)));
 
       // The window is created hidden (`"visible": false`) so we can finish
       // styling it before the first paint, avoiding a flash of the wrong frame.
@@ -483,11 +503,63 @@ pub fn run() {
         if let Some(state) = app_handle.try_state::<SemanticSidecarState>() {
           shutdown_semantic_sidecar(&state);
         }
-        if let Ok(dir) = app_handle.path().app_data_dir() {
-          if let Ok(store) = store::Store::open(dir) {
-            store.release_desktop_session();
+        if let Some(lock_state) = app_handle.try_state::<DesktopLockState>() {
+          if let Ok(mut guard) = lock_state.0.lock() {
+            let _ = guard.take();
           }
         }
       }
     });
+}
+
+#[cfg(test)]
+mod tests {
+  use super::delete_document_in_dir;
+  use std::fs;
+  use std::sync::atomic::{AtomicU64, Ordering};
+
+  static TEST_SEQ: AtomicU64 = AtomicU64::new(0);
+
+  #[test]
+  fn delete_document_rejects_paths_outside_documents_dir() {
+    let n = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
+    let root = std::env::temp_dir().join(format!("academiatrack-lib-test-{}-{n}", std::process::id()));
+    let docs_dir = root.join("documents");
+    let app_docs = docs_dir.join("app-1");
+    let backup_dir = root.join(".backup");
+    fs::create_dir_all(&app_docs).unwrap();
+    fs::create_dir_all(&backup_dir).unwrap();
+
+    let data_file = root.join("data.json");
+    let backup_file = backup_dir.join("backup-1.json");
+    let doc_file = app_docs.join("cv.pdf");
+    fs::write(&data_file, b"{}").unwrap();
+    fs::write(&backup_file, b"{}").unwrap();
+    fs::write(&doc_file, b"%PDF").unwrap();
+
+    // Deleting data.json or a backup file must fail with access denied.
+    let err = delete_document_in_dir(&docs_dir, data_file.to_str().unwrap()).unwrap_err();
+    assert!(err.contains("Access denied"), "{err}");
+    assert!(data_file.exists());
+
+    let err = delete_document_in_dir(&docs_dir, backup_file.to_str().unwrap()).unwrap_err();
+    assert!(err.contains("Access denied"), "{err}");
+    assert!(backup_file.exists());
+
+    // Deleting via path traversal must fail with access denied.
+    let traversal = docs_dir.join("..").join("data.json");
+    let err = delete_document_in_dir(&docs_dir, traversal.to_str().unwrap()).unwrap_err();
+    assert!(err.contains("Access denied"), "{err}");
+    assert!(data_file.exists());
+
+    // Deleting the documents directory itself must fail.
+    let err = delete_document_in_dir(&docs_dir, docs_dir.to_str().unwrap()).unwrap_err();
+    assert!(err.contains("Access denied"), "{err}");
+
+    // Deleting a valid file inside documents/ succeeds.
+    delete_document_in_dir(&docs_dir, doc_file.to_str().unwrap()).unwrap();
+    assert!(!doc_file.exists());
+
+    let _ = fs::remove_dir_all(&root);
+  }
 }

@@ -1,8 +1,10 @@
 import type { DesktopAPI } from "../types/interfaces";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 export const DESKTOP_BRIDGE_READY_EVENT = "academiatrack:desktop-bridge-ready";
+export const DATA_RESTORED_EVENT = "academiatrack:data-restored";
 
 declare global {
   interface Window {
@@ -47,8 +49,29 @@ const installTauriBridge = () => {
     selectFile: () => invoke<string | null>("select_file"),
     openFile: (filePath: string) => invoke("open_file", { filePath }),
     loadData: () => invoke("load_data"),
-    saveData: async (data: unknown) => {
-      await invoke("save_data", { data });
+    saveData: async (data: unknown, expectedRevision?: number) => {
+      const payload =
+        expectedRevision === undefined ? { data } : { data, expectedRevision };
+      return invoke<number>("save_data", payload);
+    },
+    onDataRestored: (callback: (data: unknown) => void) => {
+      let unlisten: (() => void) | undefined;
+      let active = true;
+      void listen<unknown>(DATA_RESTORED_EVENT, (event) => {
+        if (active) {
+          callback(event.payload);
+        }
+      }).then((fn) => {
+        if (active) {
+          unlisten = fn;
+        } else {
+          fn();
+        }
+      });
+      return () => {
+        active = false;
+        unlisten?.();
+      };
     },
     showNotification: (title: string, body: string) => {
       void invoke("show_notification", { title, body }).catch(error => {

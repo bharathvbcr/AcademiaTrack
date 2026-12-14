@@ -225,17 +225,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
         }
     }, []);
 
-    const handleRemoveFile = useCallback(async (docKey: keyof Application['documents']) => {
-        const filePath = appData.documents[docKey].filePath;
-
-        if (filePath && window.desktop) {
-            try {
-                await window.desktop.deleteDocument(filePath);
-            } catch (error) {
-                console.error('Error deleting file:', error);
-            }
-        }
-
+    const handleRemoveFile = useCallback((docKey: keyof Application['documents']) => {
         setAppData(prev => {
             const newDocuments = { ...prev.documents };
             newDocuments[docKey] = {
@@ -244,7 +234,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
             };
             return { ...prev, documents: newDocuments };
         });
-    }, [appData.documents]);
+    }, []);
 
     const handleFacultyChange = useCallback((index: number, e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
@@ -474,15 +464,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
         }
     }, []);
 
-    const handleRemoveEssayDraftFile = useCallback(async (essayId: string | number, draftId: string | number, filePath: string) => {
-        if (filePath && window.desktop) {
-            try {
-                await window.desktop.deleteDocument(filePath);
-            } catch (error) {
-                console.error('Error deleting essay draft file:', error);
-            }
-        }
-
+    const handleRemoveEssayDraftFile = useCallback((essayId: string | number, draftId: string | number, _filePath?: string) => {
         setAppData(prev => ({
             ...prev,
             essays: (prev.essays || []).map(e => {

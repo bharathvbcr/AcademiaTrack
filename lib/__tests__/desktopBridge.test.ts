@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.hoisted(() => vi.fn());
+const listen = vi.hoisted(() => vi.fn());
 const appWindow = vi.hoisted(() => ({
   minimize: vi.fn(),
   toggleMaximize: vi.fn(),
@@ -12,6 +13,10 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke,
 }));
 
+vi.mock('@tauri-apps/api/event', () => ({
+  listen,
+}));
+
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => appWindow,
 }));
@@ -20,6 +25,8 @@ describe('installDesktopBridge', () => {
   beforeEach(() => {
     vi.resetModules();
     invoke.mockReset();
+    listen.mockReset();
+    listen.mockResolvedValue(vi.fn());
     appWindow.minimize.mockReset();
     appWindow.toggleMaximize.mockReset();
     appWindow.close.mockReset();
@@ -93,5 +100,37 @@ describe('installDesktopBridge', () => {
     delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
 
     expect(isDesktopRuntime()).toBe(true);
+  });
+
+  it('forwards expectedRevision on saveData and wires onDataRestored listener', async () => {
+    (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    const unlisten = vi.fn();
+    let eventHandler: ((event: { payload: unknown }) => void) | undefined;
+    listen.mockImplementationOnce(async (_eventName: string, handler: (event: { payload: unknown }) => void) => {
+      eventHandler = handler;
+      return unlisten;
+    });
+    invoke.mockResolvedValueOnce(7);
+
+    const { DATA_RESTORED_EVENT, installDesktopBridge } = await import('../desktopBridge');
+    installDesktopBridge();
+
+    const nextRev = await window.desktop?.saveData({ applications: [] }, 6);
+    expect(nextRev).toBe(7);
+    expect(invoke).toHaveBeenCalledWith('save_data', {
+      data: { applications: [] },
+      expectedRevision: 6,
+    });
+
+    const received = vi.fn();
+    const stop = window.desktop?.onDataRestored?.(received);
+    await Promise.resolve();
+    expect(listen).toHaveBeenCalledWith(DATA_RESTORED_EVENT, expect.any(Function));
+
+    eventHandler?.({ payload: { version: 3, revision: 8, applications: [] } });
+    expect(received).toHaveBeenCalledWith({ version: 3, revision: 8, applications: [] });
+
+    stop?.();
+    expect(unlisten).toHaveBeenCalledTimes(1);
   });
 });

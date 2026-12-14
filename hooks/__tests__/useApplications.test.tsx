@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useApplications } from '../useApplications';
+import { useApplicationForm } from '../useApplicationForm';
 import {
   ApplicationFeeWaiverStatus,
   ApplicationStatus,
@@ -175,5 +176,127 @@ describe('useApplications', () => {
     });
 
     expect(result.current.applications.map(app => app.universityName)).toEqual(['Stanford', 'Stanford', 'MIT']);
+  });
+
+  it('tracks revision across saves, updates state on onDataRestored, and discards stale saves', async () => {
+    let restoreListener: ((data: unknown) => void) | undefined;
+    const loadData = vi.fn().mockResolvedValue({
+      version: 3,
+      revision: 4,
+      applications: [{ ...createApplication(), id: 'initial-1', universityName: 'MIT' }],
+      lastUpdated: '2026-12-14T00:00:00Z',
+    });
+    const saveData = vi.fn().mockResolvedValue(5);
+    const autoBackup = vi.fn().mockResolvedValue({ success: true });
+    const onDataRestored = vi.fn((cb: (data: unknown) => void) => {
+      restoreListener = cb;
+      return () => {
+        restoreListener = undefined;
+      };
+    });
+
+    window.desktop = {
+      loadData,
+      saveData,
+      autoBackup,
+      onDataRestored,
+      showNotification: vi.fn(),
+    } as any;
+
+    const { result } = renderHook(() => useApplications());
+
+    await act(async () => {
+      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(1100);
+    });
+
+    // Initial load should not trigger a redundant save.
+    expect(saveData).not.toHaveBeenCalled();
+    expect(result.current.applications).toHaveLength(1);
+
+    // Edit application -> debounced save sends expectedRevision = 4 and advances to 5.
+    act(() => {
+      result.current.addApplication({ ...createApplication(), universityName: 'Stanford' });
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+      await Promise.resolve();
+    });
+
+    expect(saveData).toHaveBeenCalledTimes(1);
+    expect(saveData).toHaveBeenLastCalledWith(expect.objectContaining({ version: 3 }), 4);
+
+    // Backend emits data-restored with revision 6 -> state replaced, no redundant save.
+    act(() => {
+      restoreListener?.({
+        version: 3,
+        revision: 6,
+        applications: [{ ...createApplication(), id: 'restored-1', universityName: 'Berkeley' }],
+        lastUpdated: '2026-12-14T01:00:00Z',
+      });
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100);
+      await Promise.resolve();
+    });
+
+    expect(result.current.applications.map(a => a.universityName)).toEqual(['Berkeley']);
+    expect(saveData).toHaveBeenCalledTimes(1);
+
+    // Next edit uses restored revision 6; if backend rejects as stale, it is not retried.
+    saveData.mockRejectedValueOnce(new Error('Stale revision: expected 6, current is 7'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    act(() => {
+      result.current.addApplication({ ...createApplication(), universityName: 'CMU' });
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500);
+      await Promise.resolve();
+    });
+
+    expect(saveData).toHaveBeenCalledTimes(2);
+    expect(saveData).toHaveBeenLastCalledWith(expect.objectContaining({ version: 3 }), 6);
+  });
+
+  it('detaching documents in useApplicationForm does not immediately delete files on disk', () => {
+    const deleteDocument = vi.fn().mockResolvedValue({ success: true });
+    window.desktop = {
+      deleteDocument,
+    } as any;
+
+    const appWithFiles = {
+      ...createApplication(),
+      id: 'app-1',
+      documents: {
+        ...createApplication().documents,
+        cv: { required: true, status: DocumentStatus.Submitted, submitted: '2026-01-01', filePath: '/data/documents/app-1/cv.pdf' },
+      },
+      essays: [
+        {
+          id: 'essay-1',
+          type: 'SOP' as const,
+          name: 'SOP',
+          status: 'Drafting' as const,
+          drafts: [
+            { id: 'draft-1', version: 1, date: '2026-01-01', wordCount: 500, notes: '', filePath: '/data/documents/app-1/essay.pdf' },
+          ],
+        },
+      ],
+    };
+
+    const { result } = renderHook(() => useApplicationForm(true, appWithFiles));
+
+    act(() => {
+      result.current.handleRemoveFile('cv');
+      result.current.handleRemoveEssayDraftFile('essay-1', 'draft-1', '/data/documents/app-1/essay.pdf');
+    });
+
+    expect(deleteDocument).not.toHaveBeenCalled();
+    expect(result.current.appData.documents.cv.filePath).toBeUndefined();
+    expect(result.current.appData.essays?.[0].drafts[0].filePath).toBeUndefined();
   });
 });
