@@ -173,19 +173,24 @@ const App: React.FC = () => {
       return;
     }
     let cancelled = false;
-    searchIndex.search(searchQuery)
-      .then(results => {
-        if (!cancelled) {
-          setSearchResults(results);
-        }
-      })
-      .catch(error => {
-        if (!cancelled) {
-          console.error('Search error:', error);
-          setSearchResults([]);
-        }
-      });
-    return () => { cancelled = true; };
+    const timer = setTimeout(() => {
+      searchIndex.search(searchQuery)
+        .then(results => {
+          if (!cancelled) {
+            setSearchResults(results);
+          }
+        })
+        .catch(error => {
+          if (!cancelled) {
+            console.error('Search error:', error);
+            setSearchResults([]);
+          }
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [searchIndex, searchQuery]);
 
   useEffect(() => {
