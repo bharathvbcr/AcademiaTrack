@@ -54,26 +54,53 @@ export const removeStorageItem = (key: string): boolean => {
   }
 };
 
-export const readJsonFromStorage = <T>(key: string): T | null => {
+export const getCorruptBackupKey = (key: string): string => `${key}__corrupt`;
+
+export const getCorruptStorageBackup = (key: string): string | null =>
+  getStorageItem(getCorruptBackupKey(key));
+
+export const clearCorruptStorageBackup = (key: string): boolean =>
+  removeStorageItem(getCorruptBackupKey(key));
+
+export interface ReadJsonOptions {
+  onCorruptBackup?: (backupKey: string) => void;
+}
+
+export const readJsonFromStorage = <T>(
+  key: string,
+  options?: ReadJsonOptions
+): T | null => {
+  const backupKey = getCorruptBackupKey(key);
   const item = getStorageItem(key);
   if (item === null) {
+    if (getStorageItem(backupKey) !== null) {
+      options?.onCorruptBackup?.(backupKey);
+    }
     return null;
   }
 
   try {
-    return JSON.parse(item) as T;
+    const parsed = JSON.parse(item) as T;
+    if (getStorageItem(backupKey) !== null) {
+      options?.onCorruptBackup?.(backupKey);
+    }
+    return parsed;
   } catch {
     // Corrupted JSON: preserve a recoverable copy before clearing the original so
     // the user's data is not silently and permanently lost, then warn.
+    let backupPreserved = false;
     try {
-      setStorageItem(`${key}__corrupt`, item);
+      backupPreserved = setStorageItem(backupKey, item);
     } catch {
       // Best-effort: if the copy cannot be written (e.g. quota), don't block load.
     }
     console.warn(
-      `Corrupted JSON at storage key "${key}"; preserved a recovery copy at "${key}__corrupt" and cleared the original.`
+      `Corrupted JSON at storage key "${key}"; preserved a recovery copy at "${backupKey}" and cleared the original.`
     );
     removeStorageItem(key);
+    if (backupPreserved || getStorageItem(backupKey) !== null) {
+      options?.onCorruptBackup?.(backupKey);
+    }
     return null;
   }
 };

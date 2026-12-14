@@ -27,6 +27,7 @@ import { planUniversityRename, planUniversityStatus, universityKey } from './uti
 import { STATUS_LABELS, TAG_REMOVE_PREFIX } from './constants';
 
 import Header from './components/Header';
+import PersistenceBanner from './components/PersistenceBanner';
 import TitleBar from './components/TitleBar';
 import ConfirmationModal from './components/ConfirmationModal';
 import UniversityNameDialog from './components/UniversityNameDialog';
@@ -73,6 +74,18 @@ const App: React.FC = () => {
     redo,
     canUndo,
     canRedo,
+    saveStatus,
+    lastSaveError,
+    loadError,
+    corruptBackupKey,
+    hasUnsavedChanges,
+    autoSaveEnabled,
+    saveNow,
+    retryLoad,
+    confirmStartFresh,
+    downloadCorruptBackup,
+    dismissCorruptBackup,
+    notifyAutoSaveChange,
   } = useApplications(showToast);
   useAcceptanceConfetti(applications);
 
@@ -211,8 +224,61 @@ const App: React.FC = () => {
   // Command Palette
   const commandPalette = useCommandPalette();
 
+  // Manual save and unload protection
+  const handleManualSave = useCallback(async () => {
+    if (loadError) {
+      showToast('warning', 'Saving is paused until you retry loading or start fresh.', 'Save Paused');
+      return;
+    }
+    const ok = await saveNow();
+    if (ok) {
+      showToast('success', 'All changes saved');
+    }
+  }, [loadError, saveNow, showToast]);
+
+  const handleEmergencyExportJSON = useCallback(async () => {
+    const { exportToJSON } = await import('./utils/exportFormats');
+    const dataStr = exportToJSON(applications);
+    const exportFileName = `applications-emergency-backup-${new Date().toISOString().split('T')[0]}.json`;
+    const linkElement = document.createElement('a');
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      const blob = new Blob([dataStr], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      linkElement.href = url;
+      linkElement.setAttribute('download', exportFileName);
+      document.body.appendChild(linkElement);
+      linkElement.click();
+      document.body.removeChild(linkElement);
+      URL.revokeObjectURL(url);
+    } else {
+      const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
+      linkElement.setAttribute('href', dataUri);
+      linkElement.setAttribute('download', exportFileName);
+      linkElement.click();
+    }
+  }, [applications]);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, [hasUnsavedChanges]);
+
   // Keyboard Shortcuts
-  useKeyboardShortcuts();
+  const extraShortcuts = useMemo(() => ({
+    'Ctrl+S': () => {
+      void handleManualSave();
+    },
+  }), [handleManualSave]);
+  useKeyboardShortcuts(extraShortcuts);
 
   // Automation
   const { executeRules } = useAutomation();
@@ -766,6 +832,29 @@ const App: React.FC = () => {
           onOpenAI={handleOpenAI}
           applications={applications}
           onSearch={handleAdvancedSearch}
+          saveStatus={saveStatus}
+          hasUnsavedChanges={hasUnsavedChanges}
+          autoSaveEnabled={autoSaveEnabled}
+          onSaveNow={handleManualSave}
+        />
+
+        <PersistenceBanner
+          saveStatus={saveStatus}
+          lastSaveError={lastSaveError}
+          loadError={loadError}
+          corruptBackupKey={corruptBackupKey}
+          hasUnsavedChanges={hasUnsavedChanges}
+          autoSaveEnabled={autoSaveEnabled}
+          onRetrySave={handleManualSave}
+          onEmergencyExportJSON={() => {
+            void handleEmergencyExportJSON();
+          }}
+          onRetryLoad={() => {
+            void retryLoad();
+          }}
+          onStartFresh={confirmStartFresh}
+          onDownloadCorruptBackup={downloadCorruptBackup}
+          onDismissCorruptBackup={dismissCorruptBackup}
         />
 
         <BulkSelectionProvider value={{
@@ -886,6 +975,7 @@ const App: React.FC = () => {
             onOpenViewPresets={handleOpenViewPresets}
             initialTab={settingsTab}
             ai={ai}
+            onAutoSaveChange={notifyAutoSaveChange}
           />
         )}
       </Suspense>

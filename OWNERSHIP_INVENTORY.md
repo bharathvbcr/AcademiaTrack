@@ -147,6 +147,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/LoadingSpinner.tsx` — Renderer-UI
 - `components/MainContent.tsx` — Renderer-UI
 - `components/MarkdownEditor.tsx` — Renderer-UI
+- `components/PersistenceBanner.tsx` — Renderer-UI + Persistence
 - `components/ProgramDetailsSection.tsx` — Renderer-UI
 - `components/QuickCaptureModal.tsx` — Renderer-UI
 - `components/RankingsStatusSection.tsx` — Renderer-UI

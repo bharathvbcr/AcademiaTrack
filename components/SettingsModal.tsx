@@ -29,6 +29,7 @@ interface SettingsModalProps {
   onOpenViewPresets?: () => void;
   initialTab?: 'shortcuts' | 'views' | 'general' | 'fields' | 'kanban' | 'automation' | 'ai';
   ai?: UseAIReturn;
+  onAutoSaveChange?: (enabled: boolean) => void;
 }
 
 const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -40,6 +41,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onOpenViewPresets,
   initialTab,
   ai,
+  onAutoSaveChange,
 }) => {
   useLockBodyScroll(isOpen);
   useEscapeKey(isOpen, onClose);
@@ -407,15 +409,24 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <div>
                 <h3 className="text-lg font-semibold mb-4">General Settings</h3>
                 <div className="space-y-4">
-                  <label className="flex items-center gap-3">
-                    <input
-                      type="checkbox"
-                      checked={autoSaveEnabled}
-                      onChange={(e) => setAutoSaveEnabled(e.target.checked)}
-                      className={formCheckboxClass}
-                    />
-                    <span>Auto-save changes</span>
-                  </label>
+                  <div className="space-y-1">
+                    <label className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={autoSaveEnabled}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          setAutoSaveEnabled(next);
+                          onAutoSaveChange?.(next);
+                        }}
+                        className={formCheckboxClass}
+                      />
+                      <span>Auto-save changes</span>
+                    </label>
+                    <p className="text-xs text-[#a1a1aa] ml-7">
+                      When disabled, use the Save button in the header or press Ctrl+S to save your changes.
+                    </p>
+                  </div>
                   <label className="flex items-center gap-3">
                     <input
                       type="checkbox"

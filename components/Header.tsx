@@ -6,6 +6,7 @@ import Tooltip from './Tooltip';
 import { useClickOutside } from '../hooks/useClickOutside';
 import AdvancedSearchBar from './AdvancedSearchBar';
 import { ViewMode } from '../hooks/useViewState';
+import { SaveStatus } from '../hooks/useApplications';
 import { MaterialIcon } from './ApplicationFormUI';
 
 type ViewSection = 'apps' | 'schedule' | 'resources';
@@ -25,6 +26,10 @@ interface HeaderProps {
   onOpenAI?: () => void;
   applications: Application[];
   onSearch: (results: Application[], query: string) => void;
+  saveStatus?: SaveStatus;
+  hasUnsavedChanges?: boolean;
+  autoSaveEnabled?: boolean;
+  onSaveNow?: () => void;
 }
 
 interface ViewIconButtonProps {
@@ -75,6 +80,10 @@ const Header: React.FC<HeaderProps> = ({
   onOpenAI,
   applications,
   onSearch,
+  saveStatus = 'idle',
+  hasUnsavedChanges = false,
+  autoSaveEnabled = true,
+  onSaveNow,
 }) => {
   const [quickInput, setQuickInput] = useState('');
   const quickInputRef = useRef<HTMLInputElement>(null);
@@ -210,7 +219,7 @@ const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+        <div className="flex flex-wrap items-center gap-2">
 
           {/* Expanding Toolbar */}
           <nav
@@ -292,7 +301,7 @@ const Header: React.FC<HeaderProps> = ({
             </div>
           </nav>
 
-          <div className="h-8 w-px bg-[#27272a] mx-2 hidden sm:block"></div>
+          <div className="h-8 w-px bg-[#27272a] mx-0.5 hidden sm:block"></div>
 
           {/* More Menu */}
           <div className="relative" ref={moreMenuRef}>
@@ -398,6 +407,76 @@ const Header: React.FC<HeaderProps> = ({
           />
 
           {/* Primary Actions - Always visible on top */}
+          {onSaveNow && (
+            <Tooltip
+              content={
+                saveStatus === 'error'
+                  ? 'Save failed — click to retry (Ctrl+S)'
+                  : saveStatus === 'saving'
+                    ? 'Saving changes…'
+                    : hasUnsavedChanges
+                      ? autoSaveEnabled
+                        ? 'Unsaved changes — click to save now (Ctrl+S)'
+                        : 'Unsaved changes (auto-save off) — click to save (Ctrl+S)'
+                      : saveStatus === 'saved'
+                        ? 'All changes saved (Ctrl+S)'
+                        : 'Save changes (Ctrl+S)'
+              }
+            >
+              <button
+                type="button"
+                onClick={onSaveNow}
+                disabled={saveStatus === 'saving'}
+                aria-label={
+                  saveStatus === 'saving'
+                    ? 'Saving changes'
+                    : saveStatus === 'error'
+                      ? 'Save failed, retry save'
+                      : hasUnsavedChanges
+                        ? 'Save unsaved changes'
+                        : saveStatus === 'saved'
+                          ? 'Saved'
+                          : 'Save'
+                }
+                className={`flex items-center gap-1.5 px-2.5 py-2 border rounded-xl text-sm font-medium transition-colors disabled:opacity-60 ${
+                  saveStatus === 'error'
+                    ? 'border-red-500/50 bg-red-500/15 text-red-200 hover:bg-red-500/25'
+                    : hasUnsavedChanges
+                      ? 'border-amber-500/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                      : saveStatus === 'saved'
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                        : 'border-[#27272a] text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]'
+                }`}
+              >
+                <MaterialIcon
+                  name={
+                    saveStatus === 'saving'
+                      ? 'sync'
+                      : saveStatus === 'error'
+                        ? 'error'
+                        : saveStatus === 'saved' && !hasUnsavedChanges
+                          ? 'cloud_done'
+                          : 'save'
+                  }
+                  className={`text-lg ${saveStatus === 'saving' ? 'animate-spin' : ''}`}
+                />
+                <span className="hidden lg:inline">
+                  {saveStatus === 'saving'
+                    ? 'Saving…'
+                    : saveStatus === 'error'
+                      ? 'Retry'
+                      : hasUnsavedChanges
+                        ? 'Save'
+                        : saveStatus === 'saved'
+                          ? 'Saved'
+                          : 'Save'}
+                </span>
+                {hasUnsavedChanges && saveStatus !== 'error' && saveStatus !== 'saving' && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" aria-hidden="true" />
+                )}
+              </button>
+            </Tooltip>
+          )}
           {onOpenAI && (
             <Tooltip content="AI Assistant">
               <button
