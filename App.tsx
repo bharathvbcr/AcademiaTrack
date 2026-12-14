@@ -38,6 +38,7 @@ import { BulkSelectionProvider } from './contexts/BulkSelectionContext';
 import { ApplicationActionsProvider } from './contexts/ApplicationActionsContext';
 import { useAppCommands } from './hooks/useAppCommands';
 import { useAI } from './hooks/useAI';
+import { useAlerts } from './hooks/useAlerts';
 import { useAcceptanceConfetti } from './hooks/useAcceptanceConfetti';
 
 const ApplicationModal = lazy(() => import('./components/ApplicationModal'));
@@ -107,6 +108,7 @@ const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [isAIOpen, setIsAIOpen] = React.useState(false);
   const ai = useAI();
+  const alertsState = useAlerts(applications);
   const [advancedSearchState, setAdvancedSearchState] = React.useState<{
     active: boolean;
     results: Application[];
@@ -766,6 +768,7 @@ const App: React.FC = () => {
           onOpenAI={handleOpenAI}
           applications={applications}
           onSearch={handleAdvancedSearch}
+          alertsState={alertsState}
         />
 
         <BulkSelectionProvider value={{
