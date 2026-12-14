@@ -215,6 +215,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `src-tauri/src/cli.rs` — Desktop Runtime
 - `src-tauri/src/lib.rs` — Desktop Runtime
 - `src-tauri/src/main.rs` — Desktop Runtime
+- `src-tauri/src/persistence_worker.rs` — Desktop Runtime
 - `src-tauri/src/semantic_sidecar.rs` — Desktop Runtime
 - `src-tauri/src/store.rs` — Desktop Runtime
 - `src-tauri/tauri.conf.json` — Desktop Runtime

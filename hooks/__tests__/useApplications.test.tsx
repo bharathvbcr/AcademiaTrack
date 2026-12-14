@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useApplications } from '../useApplications';
+import { wrapInSchema } from '../../utils/dataMigration';
 import {
   ApplicationFeeWaiverStatus,
   ApplicationStatus,
@@ -112,7 +113,46 @@ describe('useApplications', () => {
     });
 
     expect(saveData).toHaveBeenCalledTimes(1);
-    expect(autoBackup).toHaveBeenCalledTimes(1);
+    expect(autoBackup).not.toHaveBeenCalled();
+  });
+
+  it('skips startup saveData and autoBackup after an unmodified initial load', async () => {
+    const existingApp = { ...createApplication(), id: 'existing-1' };
+    const loadData = vi.fn().mockResolvedValue(wrapInSchema([existingApp]));
+    const saveData = vi.fn().mockResolvedValue(undefined);
+    const autoBackup = vi.fn().mockResolvedValue({ success: true });
+
+    window.desktop = {
+      loadData,
+      saveData,
+      autoBackup,
+      showNotification: vi.fn(),
+    } as any;
+
+    const { result } = renderHook(() => useApplications());
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+      await Promise.resolve();
+    });
+
+    expect(loadData).toHaveBeenCalledTimes(1);
+    expect(result.current.applications).toHaveLength(1);
+    expect(saveData).not.toHaveBeenCalled();
+    expect(autoBackup).not.toHaveBeenCalled();
+
+    // After an explicit user mutation, saveData fires without invoking autoBackup.
+    act(() => {
+      result.current.addApplication({ ...createApplication(), universityName: 'Stanford' });
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+      await Promise.resolve();
+    });
+
+    expect(saveData).toHaveBeenCalledTimes(1);
+    expect(autoBackup).not.toHaveBeenCalled();
   });
 
   it('removes every program at a university in one undo step', () => {

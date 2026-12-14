@@ -38,6 +38,11 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # Per-session auth token for the semantic sidecar. Already in Cargo.lock via
 # tauri; declared directly so the launcher can call it. std has no CSPRNG.
 getrandom = "0.3"
+# Async oneshot channels for the background persistence worker (already in Cargo.lock via tauri).
+tokio = { version = "1", features = ["sync"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 serde_json = "1.0"

@@ -12,7 +12,6 @@ use serde_json::{json, Map, Value};
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -1565,13 +1564,12 @@ fn process_alive(pid: u32) -> bool {
   }
   #[cfg(unix)]
   {
-    Command::new("kill")
-      .args(["-0", &pid.to_string()])
-      .stdout(std::process::Stdio::null())
-      .stderr(std::process::Stdio::null())
-      .status()
-      .map(|status| status.success())
-      .unwrap_or(true)
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+      return false;
+    };
+    // SAFETY: `kill(pid, 0)` performs a liveness/permission check without sending a signal.
+    let rc = unsafe { libc::kill(pid, 0) };
+    rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
   }
   #[cfg(not(unix))]
   {
@@ -1894,7 +1892,7 @@ mod tests {
     fs::write(store.root().join(DESKTOP_LOCK), "999999\n").unwrap();
     store.add_application(sample("U", "P")).unwrap();
 
-    let mut child = Command::new("sleep").arg("30").spawn().unwrap();
+    let mut child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
     fs::write(store.root().join(DESKTOP_LOCK), format!("{}\n", child.id())).unwrap();
     let error = store.add_application(sample("U2", "P2")).unwrap_err();
     assert!(error.contains("desktop is running"), "{error}");
@@ -1904,10 +1902,23 @@ mod tests {
 
   #[cfg(unix)]
   #[test]
+  fn process_alive_uses_libc_kill_without_subprocesses() {
+    assert!(!process_alive(0));
+    assert!(process_alive(std::process::id()));
+    assert!(!process_alive(u32::MAX));
+
+    let mut child = std::process::Command::new("true").spawn().unwrap();
+    let child_pid = child.id();
+    let _ = child.wait();
+    assert!(!process_alive(child_pid));
+  }
+
+  #[cfg(unix)]
+  #[test]
   fn fresh_foreign_lock_is_reported() {
     let dir = TempDir::new();
     let store = dir.store();
-    let mut child = Command::new("sleep").arg("30").spawn().unwrap();
+    let mut child = std::process::Command::new("sleep").arg("30").spawn().unwrap();
     let stamp = unix_now();
     fs::write(store.root().join(WRITE_LOCK), format!("{}\n{stamp}\n", child.id())).unwrap();
     let error = store.save_raw(&empty_document()).unwrap_err();
