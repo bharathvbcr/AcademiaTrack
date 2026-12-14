@@ -25,6 +25,10 @@ interface HeaderProps {
   onOpenAI?: () => void;
   applications: Application[];
   onSearch: (results: Application[], query: string) => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
 }
 
 interface ViewIconButtonProps {
@@ -75,6 +79,10 @@ const Header: React.FC<HeaderProps> = ({
   onOpenAI,
   applications,
   onSearch,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
 }) => {
   const [quickInput, setQuickInput] = useState('');
   const quickInputRef = useRef<HTMLInputElement>(null);
@@ -210,7 +218,7 @@ const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
 
           {/* Expanding Toolbar */}
           <nav
@@ -292,7 +300,48 @@ const Header: React.FC<HeaderProps> = ({
             </div>
           </nav>
 
-          <div className="h-8 w-px bg-[#27272a] mx-2 hidden sm:block"></div>
+          <div className="h-8 w-px bg-[#27272a] mx-1 hidden sm:block"></div>
+
+          {/* Undo / Redo */}
+          {(onUndo || onRedo) && (
+            <div className="flex items-center border border-[#27272a] rounded-xl" role="group" aria-label="History controls">
+              {onUndo && (
+                <Tooltip content="Undo (Ctrl+Z)">
+                  <button
+                    type="button"
+                    onClick={onUndo}
+                    disabled={!canUndo}
+                    className={`flex items-center justify-center w-9 h-10 rounded-l-xl transition-colors ${
+                      canUndo
+                        ? 'text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]'
+                        : 'text-[#52525b] opacity-50 cursor-not-allowed'
+                    }`}
+                    aria-label="Undo"
+                  >
+                    <MaterialIcon name="undo" className="text-lg" />
+                  </button>
+                </Tooltip>
+              )}
+              {onUndo && onRedo && <div className="h-5 w-px bg-[#27272a]" aria-hidden="true" />}
+              {onRedo && (
+                <Tooltip content="Redo (Ctrl+Y / Ctrl+Shift+Z)">
+                  <button
+                    type="button"
+                    onClick={onRedo}
+                    disabled={!canRedo}
+                    className={`flex items-center justify-center w-9 h-10 rounded-r-xl transition-colors ${
+                      canRedo
+                        ? 'text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]'
+                        : 'text-[#52525b] opacity-50 cursor-not-allowed'
+                    }`}
+                    aria-label="Redo"
+                  >
+                    <MaterialIcon name="redo" className="text-lg" />
+                  </button>
+                </Tooltip>
+              )}
+            </div>
+          )}
 
           {/* More Menu */}
           <div className="relative" ref={moreMenuRef}>
