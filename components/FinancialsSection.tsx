@@ -10,6 +10,7 @@ import {
 } from '../types';
 import { MaterialIcon, formInputClass, formLabelUpperClass, formCheckboxClass } from './ApplicationFormUI';
 import { SCHOLARSHIP_STATUS_COLORS } from '../constants';
+import { getCurrencySymbol } from '../utils/formatters';
 
 interface FinancialsSectionProps {
     appData: Application;
@@ -48,6 +49,7 @@ const FinancialsSection: React.FC<FinancialsSectionProps> = ({
         assistantshipHours: 0,
         notes: ''
     };
+    const currencySymbol = getCurrencySymbol(offer.currency || appData.currency);
 
     return (
         <div className="space-y-6">
@@ -77,13 +79,13 @@ const FinancialsSection: React.FC<FinancialsSectionProps> = ({
                         <div className="space-y-1">
                             <label className={formLabelUpperClass}>Stipend Amount</label>
                             <div className="relative">
-                                <span className="absolute left-3 top-2.5 text-[#a1a1aa]">$</span>
+                                <span className="absolute left-3 top-2.5 text-[#a1a1aa]">{currencySymbol}</span>
                                 <input
                                     type="number"
                                     name="stipendAmount"
                                     value={offer.stipendAmount}
                                     onChange={handleFinancialNumericChange}
-                                    className={`${formInputClass} pl-8`}
+                                    className={`${formInputClass} pl-10`}
                                     placeholder="0"
                                 />
                             </div>
@@ -260,13 +262,13 @@ const FinancialsSection: React.FC<FinancialsSectionProps> = ({
                                     <div className="space-y-1">
                                         <label className={formLabelUpperClass}>Amount</label>
                                         <div className="relative">
-                                            <span className="absolute left-3 top-2.5 text-[#a1a1aa]">$</span>
+                                            <span className="absolute left-3 top-2.5 text-[#a1a1aa]">{currencySymbol}</span>
                                             <input
                                                 type="number"
                                                 value={scholarship.amount}
                                                 onChange={(e) => handleScholarshipChange(index, e)}
                                                 name="amount"
-                                                className={`${formInputClass} pl-8`}
+                                                className={`${formInputClass} pl-10`}
                                                 placeholder="0"
                                             />
                                         </div>

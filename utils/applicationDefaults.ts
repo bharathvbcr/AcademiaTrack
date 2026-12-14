@@ -71,6 +71,8 @@ export function ensureApplicationDefaults(app: Application): Application {
     admissionYear: app.admissionYear ?? null,
     applicationFee: app.applicationFee ?? 0,
     feeWaiverStatus: app.feeWaiverStatus || ApplicationFeeWaiverStatus.NotRequested,
+    currency: app.currency || 'USD',
+    estimatedTuition: app.estimatedTuition ?? undefined,
     portalLink: app.portalLink ?? '',
     notes: app.notes ?? '',
     preferredFaculty: app.preferredFaculty ?? '',

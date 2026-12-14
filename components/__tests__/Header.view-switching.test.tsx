@@ -13,7 +13,7 @@ vi.mock('../Tooltip', () => ({
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
-const renderHeader = (viewMode: ViewMode) => {
+const renderHeader = (viewMode: ViewMode, onQuickCapture = vi.fn()) => {
   const onViewChange = vi.fn();
 
   render(
@@ -26,12 +26,13 @@ const renderHeader = (viewMode: ViewMode) => {
       onImport={vi.fn()}
       viewMode={viewMode}
       onViewChange={onViewChange}
+      onQuickCapture={onQuickCapture}
       applications={[]}
       onSearch={vi.fn()}
     />
   );
 
-  return { onViewChange };
+  return { onViewChange, onQuickCapture };
 };
 
 const renderStatefulHeader = (initialViewMode: ViewMode) => {
@@ -61,14 +62,19 @@ const renderStatefulHeader = (initialViewMode: ViewMode) => {
 };
 
 describe('Header view switching', () => {
-  it('calls exact view modes from hover-expanded groups', () => {
+  it('renders all view tabs always visible without requiring hover', () => {
     const { onViewChange } = renderHeader('faculty');
 
-    fireEvent.mouseEnter(screen.getByLabelText('Applications view group'));
+    expect(screen.getByRole('button', { name: 'List View' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kanban Board' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Timeline' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Calendar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Budget' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Faculty' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Recommenders' })).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: 'Kanban Board' }));
     fireEvent.click(screen.getByRole('button', { name: 'Budget' }));
-
-    fireEvent.mouseEnter(screen.getByLabelText('Resources view group'));
     fireEvent.click(screen.getByRole('button', { name: 'Faculty' }));
 
     expect(onViewChange).toHaveBeenNthCalledWith(1, 'kanban');
@@ -76,7 +82,7 @@ describe('Header view switching', () => {
     expect(onViewChange).toHaveBeenNthCalledWith(3, 'faculty');
   });
 
-  it('commits pointer tab presses before hover re-renders can detach the button', () => {
+  it('commits pointer tab presses cleanly without duplicate firing', () => {
     const { onViewChange } = renderHeader('list');
 
     const kanbanButton = screen.getByRole('button', { name: 'Kanban Board' });
@@ -88,28 +94,40 @@ describe('Header view switching', () => {
     expect(onViewChange).toHaveBeenCalledWith('kanban');
   });
 
-  it('restores collapsed hover animation while switching rendered active tabs', () => {
+  it('updates aria-pressed across always-visible tabs when switching views', () => {
     renderStatefulHeader('faculty');
 
     expect(screen.getByRole('button', { name: 'Faculty' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('button', { name: 'Kanban Board' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Kanban Board' })).toHaveAttribute('aria-pressed', 'false');
 
-    fireEvent.mouseEnter(screen.getByLabelText('Applications view group'));
     fireEvent.click(screen.getByRole('button', { name: 'Kanban Board' }));
-
     expect(screen.getByTestId('active-view')).toHaveTextContent('kanban');
     expect(screen.getByRole('button', { name: 'Kanban Board' })).toHaveAttribute('aria-pressed', 'true');
 
-    fireEvent.mouseEnter(screen.getByLabelText('Schedule view group'));
     fireEvent.click(screen.getByRole('button', { name: 'Calendar' }));
-
     expect(screen.getByTestId('active-view')).toHaveTextContent('calendar');
     expect(screen.getByRole('button', { name: 'Calendar' })).toHaveAttribute('aria-pressed', 'true');
 
-    fireEvent.mouseEnter(screen.getByLabelText('Resources view group'));
     fireEvent.click(screen.getByRole('button', { name: 'Recommenders' }));
-
     expect(screen.getByTestId('active-view')).toHaveTextContent('recommenders');
     expect(screen.getByRole('button', { name: 'Recommenders' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('opens Quick Capture in a non-overlapping click popover and submits text', () => {
+    const onQuickCapture = vi.fn();
+    renderHeader('list', onQuickCapture);
+
+    const trigger = screen.getByRole('button', { name: 'Quick capture application' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+
+    const input = screen.getByLabelText('Quick capture input');
+    fireEvent.change(input, { target: { value: 'ETH Zurich PhD CS' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onQuickCapture).toHaveBeenCalledWith('ETH Zurich PhD CS');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 });

@@ -2,9 +2,10 @@ import React, { useState, useMemo } from 'react';
 import { Application, Recommender, RecommenderStatus } from '../types';
 import { RECOMMENDER_STATUS_OPTIONS, RECOMMENDER_STATUS_COLORS } from '../constants';
 import { formatLocalDate } from '../utils/dateUtils';
-import { MaterialIcon, formInputClass, formActionBtnClass } from './ApplicationFormUI';
+import { formInputClass } from './ApplicationFormUI';
 import { useConfirmation } from '../hooks/useConfirmation';
 import ConfirmationModal from './ConfirmationModal';
+import EditableResourceTable, { ResourceColumn } from './EditableResourceTable';
 
 interface RecommendersViewProps {
     applications: Application[];
@@ -19,12 +20,27 @@ interface RecommenderWithContext extends Recommender {
     deadline: string | null;
 }
 
+interface RecommenderEditDraft {
+    name: string;
+    relationship: string;
+    email: string;
+    title: string;
+}
+
 const RecommendersView: React.FC<RecommendersViewProps> = ({ applications, updateApplication, openModal }) => {
     const { confirmation, showConfirmation, closeConfirmation } = useConfirmation();
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<RecommenderStatus | 'all'>('all');
     const [sortBy, setSortBy] = useState<'name' | 'university' | 'status' | 'deadline'>('deadline');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+
+    // Inline Add Recommender form state
+    const [isAddOpen, setIsAddOpen] = useState(false);
+    const [targetAppId, setTargetAppId] = useState('');
+    const [newName, setNewName] = useState('');
+    const [newEmail, setNewEmail] = useState('');
+    const [newTitle, setNewTitle] = useState('');
+    const [newRelationship, setNewRelationship] = useState('');
 
     // Extract all recommenders with their parent application context
     const allRecommenders = useMemo((): RecommenderWithContext[] => {
@@ -47,7 +63,6 @@ const RecommendersView: React.FC<RecommendersViewProps> = ({ applications, updat
     const filteredRecommenders = useMemo(() => {
         let result = [...allRecommenders];
 
-        // Search filter
         if (searchQuery) {
             const query = searchQuery.toLowerCase();
             result = result.filter(r =>
@@ -58,12 +73,10 @@ const RecommendersView: React.FC<RecommendersViewProps> = ({ applications, updat
             );
         }
 
-        // Status filter
         if (statusFilter !== 'all') {
             result = result.filter(r => r.status === statusFilter);
         }
 
-        // Sort
         result.sort((a, b) => {
             let comparison = 0;
             switch (sortBy) {
@@ -76,11 +89,12 @@ const RecommendersView: React.FC<RecommendersViewProps> = ({ applications, updat
                 case 'status':
                     comparison = a.status.localeCompare(b.status);
                     break;
-                case 'deadline':
+                case 'deadline': {
                     const dateA = a.deadline ? new Date(a.deadline).getTime() : Number.MAX_VALUE;
                     const dateB = b.deadline ? new Date(b.deadline).getTime() : Number.MAX_VALUE;
                     comparison = dateA - dateB;
                     break;
+                }
             }
             return sortOrder === 'asc' ? comparison : -comparison;
         });
@@ -100,13 +114,34 @@ const RecommendersView: React.FC<RecommendersViewProps> = ({ applications, updat
         return counts;
     }, [allRecommenders]);
 
-    // Handle status change
     const handleStatusChange = (recommender: RecommenderWithContext, newStatus: RecommenderStatus) => {
         const app = applications.find(a => a.id === recommender.applicationId);
         if (!app) return;
 
         const updatedRecommenders = (app.recommenders || []).map(r =>
             r.id === recommender.id ? { ...r, status: newStatus } : r
+        );
+
+        updateApplication({
+            ...app,
+            recommenders: updatedRecommenders,
+        });
+    };
+
+    const handleSaveEdit = (recommender: RecommenderWithContext, draft: RecommenderEditDraft) => {
+        const app = applications.find(a => a.id === recommender.applicationId);
+        if (!app) return;
+
+        const updatedRecommenders = (app.recommenders || []).map(r =>
+            r.id === recommender.id
+                ? {
+                    ...r,
+                    name: draft.name.trim() || r.name,
+                    relationship: draft.relationship.trim(),
+                    email: draft.email.trim(),
+                    title: draft.title.trim(),
+                }
+                : r
         );
 
         updateApplication({
@@ -131,7 +166,6 @@ const RecommendersView: React.FC<RecommendersViewProps> = ({ applications, updat
         );
     };
 
-    // Navigate to parent application
     const handleViewApplication = (recommender: RecommenderWithContext) => {
         const app = applications.find(a => a.id === recommender.applicationId);
         if (app) {
@@ -139,19 +173,242 @@ const RecommendersView: React.FC<RecommendersViewProps> = ({ applications, updat
         }
     };
 
-    const toggleSort = (field: typeof sortBy) => {
-        if (sortBy === field) {
+    const handleOpenAdd = () => {
+        setTargetAppId(applications[0]?.id || '');
+        setIsAddOpen(prev => !prev);
+    };
+
+    const handleAddSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        const appId = targetAppId || applications[0]?.id;
+        const app = applications.find(a => a.id === appId);
+        if (!app || !newName.trim()) return;
+
+        const newRecommender: Recommender = {
+            id: crypto.randomUUID(),
+            name: newName.trim(),
+            title: newTitle.trim(),
+            email: newEmail.trim(),
+            relationship: newRelationship.trim(),
+            status: RecommenderStatus.NotStarted,
+            dateRequested: null,
+            dateSubmitted: null,
+            notes: '',
+        };
+
+        updateApplication({
+            ...app,
+            recommenders: [...(app.recommenders || []), newRecommender],
+        });
+
+        setNewName('');
+        setNewEmail('');
+        setNewTitle('');
+        setNewRelationship('');
+        setIsAddOpen(false);
+    };
+
+    const toggleSort = (field: string) => {
+        const typedField = field as typeof sortBy;
+        if (sortBy === typedField) {
             setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
         } else {
-            setSortBy(field);
+            setSortBy(typedField);
             setSortOrder('asc');
         }
     };
 
-    const getSortIcon = (field: typeof sortBy) => {
-        if (sortBy !== field) return 'unfold_more';
-        return sortOrder === 'asc' ? 'arrow_upward' : 'arrow_downward';
-    };
+    const columns: ResourceColumn<RecommenderWithContext, RecommenderEditDraft>[] = [
+        {
+            id: 'university',
+            label: 'University / Program',
+            sortable: true,
+            renderCell: (rec) => (
+                <>
+                    <div className="font-medium text-[#f4f4f5] truncate max-w-[200px]">
+                        {rec.universityName}
+                    </div>
+                    <div className="text-xs text-[#a1a1aa] truncate max-w-[200px]">
+                        {rec.programName}
+                    </div>
+                </>
+            ),
+        },
+        {
+            id: 'name',
+            label: 'Recommender',
+            sortable: true,
+            renderCell: (rec) => (
+                <>
+                    <div className="font-medium text-[#f4f4f5]">{rec.name}</div>
+                    <div className="text-xs text-[#a1a1aa]">{rec.relationship}</div>
+                </>
+            ),
+            renderEditCell: (draft, setDraft) => (
+                <div className="space-y-1.5 min-w-[160px]">
+                    <input
+                        type="text"
+                        aria-label="Recommender name"
+                        value={draft.name}
+                        onChange={(e) => setDraft(prev => ({ ...prev, name: e.target.value }))}
+                        className={`${formInputClass} py-1 text-sm`}
+                        placeholder="Recommender Name"
+                    />
+                    <input
+                        type="text"
+                        aria-label="Relationship"
+                        value={draft.relationship}
+                        onChange={(e) => setDraft(prev => ({ ...prev, relationship: e.target.value }))}
+                        className={`${formInputClass} py-1 text-xs`}
+                        placeholder="Relationship"
+                    />
+                </div>
+            ),
+        },
+        {
+            id: 'contact',
+            label: 'Email / Title',
+            renderCell: (rec) => (
+                <>
+                    {rec.email && (
+                        <a href={`mailto:${rec.email}`} className="text-xs text-blue-400 hover:underline block">
+                            {rec.email}
+                        </a>
+                    )}
+                    <div className="text-xs text-[#a1a1aa] mt-0.5">{rec.title}</div>
+                </>
+            ),
+            renderEditCell: (draft, setDraft) => (
+                <div className="space-y-1.5 min-w-[160px]">
+                    <input
+                        type="email"
+                        aria-label="Recommender email"
+                        value={draft.email}
+                        onChange={(e) => setDraft(prev => ({ ...prev, email: e.target.value }))}
+                        className={`${formInputClass} py-1 text-xs`}
+                        placeholder="Email"
+                    />
+                    <input
+                        type="text"
+                        aria-label="Recommender title"
+                        value={draft.title}
+                        onChange={(e) => setDraft(prev => ({ ...prev, title: e.target.value }))}
+                        className={`${formInputClass} py-1 text-xs`}
+                        placeholder="Title"
+                    />
+                </div>
+            ),
+        },
+        {
+            id: 'status',
+            label: 'Status',
+            sortable: true,
+            renderCell: (rec) => (
+                <>
+                    <label htmlFor={`status-${rec.applicationId}-${rec.id}`} className="sr-only">
+                        Recommender status for {rec.name}
+                    </label>
+                    <select
+                        id={`status-${rec.applicationId}-${rec.id}`}
+                        value={rec.status}
+                        onChange={(e) => handleStatusChange(rec, e.target.value as RecommenderStatus)}
+                        className={`text-xs font-medium px-2.5 py-1 rounded-full border cursor-pointer ${RECOMMENDER_STATUS_COLORS[rec.status]}`}
+                        aria-label={`Status for ${rec.name}`}
+                    >
+                        {RECOMMENDER_STATUS_OPTIONS.map(status => (
+                            <option key={status} value={status}>{status}</option>
+                        ))}
+                    </select>
+                </>
+            ),
+        },
+        {
+            id: 'deadline',
+            label: 'Deadline',
+            sortable: true,
+            renderCell: (rec) => (
+                <span className="text-sm text-[#a1a1aa]">{formatLocalDate(rec.deadline)}</span>
+            ),
+        },
+    ];
+
+    const addRecommenderForm = isAddOpen && (
+        <form onSubmit={handleAddSubmit} className="liquid-glass-card p-4 rounded-2xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <label className="block space-y-1">
+                <span className="text-xs text-[#a1a1aa]">Application</span>
+                <select
+                    aria-label="Target application"
+                    value={targetAppId}
+                    onChange={(e) => setTargetAppId(e.target.value)}
+                    className={`${formInputClass} py-2 text-sm`}
+                    required
+                >
+                    {applications.map(app => (
+                        <option key={app.id} value={app.id}>{app.universityName} — {app.programName}</option>
+                    ))}
+                </select>
+            </label>
+            <label className="block space-y-1">
+                <span className="text-xs text-[#a1a1aa]">Name</span>
+                <input
+                    type="text"
+                    aria-label="New recommender name"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="Prof. Alan Turing"
+                    className={`${formInputClass} py-2 text-sm`}
+                    required
+                />
+            </label>
+            <label className="block space-y-1">
+                <span className="text-xs text-[#a1a1aa]">Email</span>
+                <input
+                    type="email"
+                    aria-label="New recommender email"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                    placeholder="turing@uni.edu"
+                    className={`${formInputClass} py-2 text-sm`}
+                />
+            </label>
+            <label className="block space-y-1">
+                <span className="text-xs text-[#a1a1aa]">Title / Relationship</span>
+                <div className="flex gap-2">
+                    <input
+                        type="text"
+                        aria-label="New recommender title"
+                        value={newTitle}
+                        onChange={(e) => setNewTitle(e.target.value)}
+                        placeholder="Professor"
+                        className={`${formInputClass} py-2 text-sm`}
+                    />
+                    <input
+                        type="text"
+                        aria-label="New recommender relationship"
+                        value={newRelationship}
+                        onChange={(e) => setNewRelationship(e.target.value)}
+                        placeholder="Advisor"
+                        className={`${formInputClass} py-2 text-sm`}
+                    />
+                </div>
+            </label>
+            <div className="flex gap-2">
+                <button
+                    type="submit"
+                    className="flex-1 px-4 py-2 rounded-xl bg-[#dc2626] text-white text-sm font-semibold hover:bg-[#b91c1c]"
+                >
+                    Save Recommender
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setIsAddOpen(false)}
+                    className="px-3 py-2 rounded-xl border border-[#27272a] text-sm text-[#a1a1aa] hover:text-[#f4f4f5]"
+                >
+                    Cancel
+                </button>
+            </div>
+        </form>
+    );
 
     return (
         <div className="space-y-6">
@@ -160,10 +417,11 @@ const RecommendersView: React.FC<RecommendersViewProps> = ({ applications, updat
                 {RECOMMENDER_STATUS_OPTIONS.map(status => (
                     <button
                         key={status}
+                        type="button"
                         onClick={() => setStatusFilter(statusFilter === status ? 'all' : status)}
                         className={`p-3 rounded-xl border transition-all ${statusFilter === status
-                                ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-[#09090b]'
-                                : 'hover:shadow-md'
+                            ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-[#09090b]'
+                            : 'hover:shadow-md'
                             } ${RECOMMENDER_STATUS_COLORS[status]} border-current`}
                     >
                         <div className="text-2xl font-bold">{statusCounts[status]}</div>
@@ -172,174 +430,42 @@ const RecommendersView: React.FC<RecommendersViewProps> = ({ applications, updat
                 ))}
             </div>
 
-            {/* Search and Filter Bar */}
-            <div className="flex flex-col sm:flex-row gap-3">
-                <div className="relative flex-1">
-                    <MaterialIcon name="search" className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a1a1aa]" />
-                    <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search recommenders by name, university, email..."
-                        className={`${formInputClass} pl-10 pr-10 py-2.5 rounded-xl focus:ring-offset-2 focus:ring-offset-[#09090b]`}
-                    />
-                    {searchQuery && (
-                        <button
-                            onClick={() => setSearchQuery('')}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#a1a1aa] hover:text-[#a1a1aa]"
-                            aria-label="Clear search"
-                        >
-                            <MaterialIcon name="close" className="text-lg" />
-                        </button>
-                    )}
-                </div>
-                {statusFilter !== 'all' && (
-                    <button
-                        onClick={() => setStatusFilter('all')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:ring-offset-2 focus:ring-offset-[#09090b] ${formActionBtnClass}`}
-                    >
-                        <MaterialIcon name="filter_alt_off" className="text-lg" />
-                        Clear Filter
-                    </button>
-                )}
-            </div>
+            <EditableResourceTable<RecommenderWithContext, RecommenderEditDraft>
+                items={filteredRecommenders}
+                totalCount={allRecommenders.length}
+                resourceLabel="recommenders"
+                getRowKey={(rec) => `${rec.applicationId}-${rec.id}`}
+                getItemName={(rec) => rec.name}
+                columns={columns}
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onToggleSort={toggleSort}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchPlaceholder="Search recommenders by name, university, email..."
+                hasActiveFilter={statusFilter !== 'all' || searchQuery.length > 0}
+                onClearFilter={() => {
+                    setStatusFilter('all');
+                    setSearchQuery('');
+                }}
+                addButtonLabel="Add Recommender"
+                onAdd={handleOpenAdd}
+                addDisabled={applications.length === 0}
+                headerExtra={addRecommenderForm}
+                emptyIcon="group"
+                emptyMessage="No recommenders added yet. Add a recommender to start tracking letters of recommendation."
+                filteredEmptyMessage="No recommenders match your search criteria."
+                createDraft={(rec) => ({
+                    name: rec.name,
+                    relationship: rec.relationship || '',
+                    email: rec.email || '',
+                    title: rec.title || '',
+                })}
+                onSaveEdit={handleSaveEdit}
+                onViewApplication={handleViewApplication}
+                onDelete={handleDelete}
+            />
 
-            {/* Recommenders Table */}
-            {filteredRecommenders.length === 0 ? (
-                <div className="text-center py-12 liquid-glass-card rounded-2xl">
-                    <MaterialIcon name="group" className="text-6xl text-[#a1a1aa]/50" />
-                    <p className="mt-4 text-[#a1a1aa]">
-                        {allRecommenders.length === 0
-                            ? 'No recommenders added yet. Add recommenders to your applications to see them here.'
-                            : 'No recommenders match your search criteria.'}
-                    </p>
-                </div>
-            ) : (
-                <div className="bg-[#18181b] rounded-2xl border border-[#27272a] overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="w-full">
-                            <thead className="bg-[#27272a]/50">
-                                <tr>
-                                    <th className="px-4 py-3 text-left">
-                                        <button
-                                            onClick={() => toggleSort('university')}
-                                            className="flex items-center gap-1 text-xs font-semibold text-[#a1a1aa] uppercase tracking-wider hover:text-[#f4f4f5] hover:text-[#f4f4f5]"
-                                        >
-                                            University / Program
-                                            <MaterialIcon name={getSortIcon('university')} className="text-sm" />
-                                        </button>
-                                    </th>
-                                    <th className="px-4 py-3 text-left">
-                                        <button
-                                            onClick={() => toggleSort('name')}
-                                            className="flex items-center gap-1 text-xs font-semibold text-[#a1a1aa] uppercase tracking-wider hover:text-[#f4f4f5] hover:text-[#f4f4f5]"
-                                        >
-                                            Recommender
-                                            <MaterialIcon name={getSortIcon('name')} className="text-sm" />
-                                        </button>
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-semibold text-[#a1a1aa] uppercase tracking-wider">
-                                        Email / Title
-                                    </th>
-                                    <th className="px-4 py-3 text-left">
-                                        <button
-                                            onClick={() => toggleSort('status')}
-                                            className="flex items-center gap-1 text-xs font-semibold text-[#a1a1aa] uppercase tracking-wider hover:text-[#f4f4f5] hover:text-[#f4f4f5]"
-                                        >
-                                            Status
-                                            <MaterialIcon name={getSortIcon('status')} className="text-sm" />
-                                        </button>
-                                    </th>
-                                    <th className="px-4 py-3 text-left">
-                                        <button
-                                            onClick={() => toggleSort('deadline')}
-                                            className="flex items-center gap-1 text-xs font-semibold text-[#a1a1aa] uppercase tracking-wider hover:text-[#f4f4f5] hover:text-[#f4f4f5]"
-                                        >
-                                            Deadline
-                                            <MaterialIcon name={getSortIcon('deadline')} className="text-sm" />
-                                        </button>
-                                    </th>
-                                    <th className="px-4 py-3 text-right text-xs font-semibold text-[#a1a1aa] uppercase tracking-wider">
-                                        Actions
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-[#27272a]">
-                                {filteredRecommenders.map((recommender) => (
-                                    <tr key={`${recommender.applicationId}-${recommender.id}`} className="hover:bg-[#27272a]/30 transition-colors">
-                                        <td className="px-4 py-3">
-                                            <div className="font-medium text-[#f4f4f5] truncate max-w-[200px]">
-                                                {recommender.universityName}
-                                            </div>
-                                            <div className="text-xs text-[#a1a1aa] truncate max-w-[200px]">
-                                                {recommender.programName}
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <div className="font-medium text-[#f4f4f5]">
-                                                {recommender.name}
-                                            </div>
-                                            <div className="text-xs text-[#a1a1aa]">
-                                                {recommender.relationship}
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            {recommender.email && (
-                                                <a
-                                                    href={`mailto:${recommender.email}`}
-                                                    className="text-xs text-blue-400 hover:underline block"
-                                                >
-                                                    {recommender.email}
-                                                </a>
-                                            )}
-                                            <div className="text-xs text-[#a1a1aa] mt-0.5">
-                                                {recommender.title}
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <label htmlFor={`status-${recommender.applicationId}-${recommender.id}`} className="sr-only">Recommender status for {recommender.name}</label>
-                                            <select
-                                                id={`status-${recommender.applicationId}-${recommender.id}`}
-                                                value={recommender.status}
-                                                onChange={(e) => handleStatusChange(recommender, e.target.value as RecommenderStatus)}
-                                                className={`text-xs font-medium px-2.5 py-1 rounded-full border cursor-pointer ${RECOMMENDER_STATUS_COLORS[recommender.status]}`}
-                                                aria-label={`Status for ${recommender.name}`}
-                                            >
-                                                {RECOMMENDER_STATUS_OPTIONS.map(status => (
-                                                    <option key={status} value={status}>{status}</option>
-                                                ))}
-                                            </select>
-                                        </td>
-                                        <td className="px-4 py-3 text-sm text-[#a1a1aa]">
-                                            {formatLocalDate(recommender.deadline)}
-                                        </td>
-                                        <td className="px-4 py-3 text-right">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleViewApplication(recommender)}
-                                                className="p-1.5 text-[#a1a1aa] hover:text-[#f4f4f5] rounded-lg hover:bg-[#27272a] transition-colors"
-                                                title="View Application"
-                                                aria-label={`View application for ${recommender.name}`}
-                                            >
-                                                <MaterialIcon name="visibility" className="text-lg" />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDelete(recommender)}
-                                                className="p-1.5 text-[#a1a1aa] hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-colors"
-                                                title="Delete recommender"
-                                                aria-label={`Delete ${recommender.name}`}
-                                            >
-                                                <MaterialIcon name="delete" className="text-lg" />
-                                            </button>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            )}
             <ConfirmationModal
                 isOpen={confirmation.isOpen}
                 onClose={closeConfirmation}

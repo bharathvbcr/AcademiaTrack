@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Application, ApplicationStatus, StipendFrequency } from '../types';
+import { formatCurrency } from '../utils/formatters';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
 interface ComparisonViewProps {
     applications: Application[];
+    onEdit?: (app: Application) => void;
 }
 
 const COLORS = {
@@ -25,7 +27,7 @@ const normalizeStipend = (amount: number, frequency: StipendFrequency): number =
     }
 };
 
-const ComparisonView: React.FC<ComparisonViewProps> = ({ applications }) => {
+const ComparisonView: React.FC<ComparisonViewProps> = ({ applications, onEdit }) => {
     const [showView, setShowView] = useState(true);
 
     // Filter only accepted applications with financial offers
@@ -35,21 +37,29 @@ const ComparisonView: React.FC<ComparisonViewProps> = ({ applications }) => {
         );
     }, [applications]);
 
-    // Prepare comparison data
+    // Prepare comparison data using each school's own estimatedTuition and currency
     const comparisonData = useMemo(() => {
         return acceptedApplications.map(app => {
             const offer = app.financialOffer!;
+            const currency = offer.currency || app.currency || 'USD';
             const annualStipend = normalizeStipend(offer.stipendAmount, offer.stipendFrequency);
-            const estimatedTuition = 50000; // Base assumption for US grad programs
-            const tuitionCost = estimatedTuition * (1 - offer.tuitionWaiver / 100);
-            const totalPackageValue = annualStipend + (estimatedTuition - tuitionCost);
+            const hasTuition = typeof app.estimatedTuition === 'number' && app.estimatedTuition > 0;
+            const tuitionSavings = hasTuition
+                ? app.estimatedTuition! * ((offer.tuitionWaiver || 0) / 100)
+                : 0;
+            const totalPackageValue = annualStipend + tuitionSavings;
 
             return {
+                id: app.id,
+                app,
                 name: app.universityName.length > 20
                     ? app.universityName.substring(0, 20) + '...'
                     : app.universityName,
                 fullName: app.universityName,
+                currency,
                 stipend: annualStipend,
+                estimatedTuition: app.estimatedTuition,
+                hasTuition,
                 tuitionWaiver: offer.tuitionWaiver,
                 applicationFee: app.applicationFee,
                 packageValue: totalPackageValue,
@@ -66,7 +76,7 @@ const ComparisonView: React.FC<ComparisonViewProps> = ({ applications }) => {
                     <span className="material-symbols-outlined text-4xl text-[#a1a1aa] mb-4 block">compare_arrows</span>
                     <h3 className="text-lg font-semibold text-[#a1a1aa] mb-2">No Offers to Compare</h3>
                     <p className="text-[#a1a1aa]">
-                        Mark applications as "Accepted" and add financial offer details to see a comparison.
+                        Mark applications as &quot;Accepted&quot; and add financial offer details to see a comparison.
                     </p>
                 </div>
             </div>
@@ -81,6 +91,7 @@ const ComparisonView: React.FC<ComparisonViewProps> = ({ applications }) => {
                     Accepted Offers Comparison
                 </h2>
                 <button
+                    type="button"
                     onClick={() => setShowView(!showView)}
                     aria-expanded={showView}
                     aria-controls="comparison-view-content"
@@ -110,16 +121,20 @@ const ComparisonView: React.FC<ComparisonViewProps> = ({ applications }) => {
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart data={comparisonData} layout="vertical" margin={{ left: 20, right: 20 }}>
                                         <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                                        <XAxis type="number" tickFormatter={(value) => `$${(value / 1000).toFixed(0)}k`} stroke="#a1a1aa" tick={{ fill: '#a1a1aa', fontSize: 12 }} />
+                                        <XAxis type="number" tickFormatter={(value) => `${(value / 1000).toFixed(0)}k`} stroke="#a1a1aa" tick={{ fill: '#a1a1aa', fontSize: 12 }} />
                                         <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 12, fill: '#a1a1aa' }} />
                                         <Tooltip
-                                            formatter={(value) => [`$${(typeof value === 'number' ? value : Number(value ?? 0)).toLocaleString()}`, 'Annual Stipend']}
+                                            formatter={(value, _name, item) => [
+                                                formatCurrency(Number(value ?? 0), item?.payload?.currency || 'USD'),
+                                                'Annual Stipend'
+                                            ]}
                                             contentStyle={{
                                                 backgroundColor: '#18181b',
                                                 borderRadius: '0.75rem',
                                                 border: '1px solid #27272a',
                                                 color: '#f4f4f5',
                                             }}
+                                            itemStyle={{ color: '#f4f4f5' }}
                                             labelStyle={{ color: '#a1a1aa' }}
                                         />
                                         <Bar dataKey="stipend" fill={COLORS.stipend} radius={[0, 4, 4, 0]} />
@@ -135,16 +150,20 @@ const ComparisonView: React.FC<ComparisonViewProps> = ({ applications }) => {
                                 <ResponsiveContainer width="100%" height="100%">
                                     <BarChart data={comparisonData} layout="vertical" margin={{ left: 20, right: 20 }}>
                                         <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                                        <XAxis type="number" tickFormatter={(value) => `$${(value / 1000).toFixed(0)}k`} stroke="#a1a1aa" tick={{ fill: '#a1a1aa', fontSize: 12 }} />
+                                        <XAxis type="number" tickFormatter={(value) => `${(value / 1000).toFixed(0)}k`} stroke="#a1a1aa" tick={{ fill: '#a1a1aa', fontSize: 12 }} />
                                         <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 12, fill: '#a1a1aa' }} />
                                         <Tooltip
-                                            formatter={(value) => [`$${(typeof value === 'number' ? value : Number(value ?? 0)).toLocaleString()}`, 'Package Value']}
+                                            formatter={(value, _name, item) => [
+                                                formatCurrency(Number(value ?? 0), item?.payload?.currency || 'USD'),
+                                                item?.payload?.hasTuition ? 'Package Value' : 'Package Value (tuition not set)'
+                                            ]}
                                             contentStyle={{
                                                 backgroundColor: '#18181b',
                                                 borderRadius: '0.75rem',
                                                 border: '1px solid #27272a',
                                                 color: '#f4f4f5',
                                             }}
+                                            itemStyle={{ color: '#f4f4f5' }}
                                             labelStyle={{ color: '#a1a1aa' }}
                                         />
                                         <Bar dataKey="packageValue" fill={COLORS.total} radius={[0, 4, 4, 0]} />
@@ -155,35 +174,63 @@ const ComparisonView: React.FC<ComparisonViewProps> = ({ applications }) => {
 
                         {/* Summary Cards */}
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            {comparisonData.map((app) => (
+                            {comparisonData.map((item) => (
                                 <div
-                                    key={app.fullName}
+                                    key={item.id || item.fullName}
                                     className="p-4 rounded-xl bg-[#09090b] border border-[#27272a]"
                                 >
-                                    <h4 className="font-semibold text-[#f4f4f5] mb-2 truncate" title={app.fullName}>
-                                        {app.name}
-                                    </h4>
+                                    <div className="flex items-start justify-between gap-2 mb-2">
+                                        <h4 className="font-semibold text-[#f4f4f5] truncate" title={item.fullName}>
+                                            {item.name}
+                                        </h4>
+                                        {onEdit && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onEdit(item.app)}
+                                                aria-label={`Edit ${item.fullName}`}
+                                                className="p-1 text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] rounded-md transition-colors shrink-0"
+                                            >
+                                                <span className="material-symbols-outlined text-base" aria-hidden="true">edit</span>
+                                            </button>
+                                        )}
+                                    </div>
                                     <div className="space-y-2 text-sm">
                                         <div className="flex justify-between">
                                             <span className="text-[#a1a1aa]">Annual Stipend</span>
-                                            <span className="font-medium text-green-400">${app.stipend.toLocaleString()}</span>
+                                            <span className="font-medium text-green-400">
+                                                {formatCurrency(item.stipend, item.currency)}
+                                            </span>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <span className="text-[#a1a1aa]">Estimated Tuition</span>
+                                            <span className="font-medium text-[#f4f4f5]">
+                                                {item.hasTuition
+                                                    ? formatCurrency(item.estimatedTuition!, item.currency)
+                                                    : <span className="text-[#71717a]">Tuition not set</span>}
+                                            </span>
                                         </div>
                                         <div className="flex justify-between">
                                             <span className="text-[#a1a1aa]">Tuition Waiver</span>
-                                            <span className="font-medium text-blue-400">{app.tuitionWaiver}%</span>
+                                            <span className="font-medium text-blue-400">{item.tuitionWaiver}%</span>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <span className="text-[#a1a1aa]">Package Value</span>
+                                            <span className="font-medium text-amber-400">
+                                                {formatCurrency(item.packageValue, item.currency)}
+                                            </span>
                                         </div>
                                         <div className="flex justify-between">
                                             <span className="text-[#a1a1aa]">Health Insurance</span>
-                                            <span className={`font-medium ${app.hasInsurance ? 'text-green-400' : 'text-[#71717a]'}`}>
-                                                <span aria-hidden="true">{app.hasInsurance ? '✓ ' : '✗ '}</span>
-                                                {app.hasInsurance ? 'Included' : 'Not included'}
+                                            <span className={`font-medium ${item.hasInsurance ? 'text-green-400' : 'text-[#71717a]'}`}>
+                                                <span aria-hidden="true">{item.hasInsurance ? '✓ ' : '✗ '}</span>
+                                                {item.hasInsurance ? 'Included' : 'Not included'}
                                             </span>
                                         </div>
                                         <div className="flex justify-between">
                                             <span className="text-[#a1a1aa]">Assistantship</span>
-                                            <span className={`font-medium ${app.hasAssistantship ? 'text-green-400' : 'text-[#71717a]'}`}>
-                                                <span aria-hidden="true">{app.hasAssistantship ? '✓ ' : '✗ '}</span>
-                                                {app.hasAssistantship ? 'Yes' : 'No'}
+                                            <span className={`font-medium ${item.hasAssistantship ? 'text-green-400' : 'text-[#71717a]'}`}>
+                                                <span aria-hidden="true">{item.hasAssistantship ? '✓ ' : '✗ '}</span>
+                                                {item.hasAssistantship ? 'Yes' : 'No'}
                                             </span>
                                         </div>
                                     </div>

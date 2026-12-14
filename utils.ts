@@ -151,6 +151,13 @@ export const parseCSV = (csvText: string): Partial<Application>[] => {
         else app.deadline = value;
       } else if (header.includes('fee') && !header.includes('waiver')) {
         app.applicationFee = parseFloat(value.replace(/[^0-9.]/g, '')) || 0;
+      } else if (header === 'currency') {
+        app.currency = value.toUpperCase();
+      } else if (header.includes('tuition')) {
+        const parsedTuition = parseFloat(value.replace(/[^0-9.]/g, ''));
+        if (Number.isFinite(parsedTuition) && parsedTuition >= 0) {
+          app.estimatedTuition = parsedTuition;
+        }
       } else if (header.includes('link') || header.includes('portal')) {
         app.portalLink = sanitizeURL(value);
       } else if (header === 'tags') {

@@ -1,9 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { backdropVariants, modalVariants } from '../hooks/useAnimations';
 import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useViewState, ViewMode } from '../hooks/useViewState';
+import { useOptionalWorkspaceSelector, useOptionalWorkspaceStore } from '../contexts/WorkspaceStoreContext';
 import { ToggleSwitch, MaterialIcon, formPrimaryBtnClass, formSecondaryBtnClass, formIconBtnClass, formCardClass, formMutedTextClass } from './ApplicationFormUI';
 
 interface ColumnConfigModalProps {
@@ -29,18 +30,30 @@ const AVAILABLE_COLUMNS = [
   { id: 'progress', label: 'Progress', icon: 'trending_up', defaultVisible: true },
 ];
 
+const DEFAULT_VISIBLE_COLUMNS = AVAILABLE_COLUMNS.filter(c => c.defaultVisible).map(c => c.id);
+const DEFAULT_COLUMN_ORDER = AVAILABLE_COLUMNS.map(c => c.id);
+
 const ColumnConfigModal: React.FC<ColumnConfigModalProps> = ({ isOpen, onClose, viewMode }) => {
   useLockBodyScroll(isOpen);
   useEscapeKey(isOpen, onClose);
-  const { getViewState, saveViewState } = useViewState(viewMode);
-  const viewState = getViewState();
-  
+  const store = useOptionalWorkspaceStore();
+  const storeViewState = useOptionalWorkspaceSelector(s => s.viewStates[viewMode], undefined);
+  const fallbackViewState = useViewState(viewMode);
+  const viewState = store ? storeViewState : fallbackViewState.getViewState();
+
   const [visibleColumns, setVisibleColumns] = useState<string[]>(
-    viewState?.visibleColumns || AVAILABLE_COLUMNS.filter(c => c.defaultVisible).map(c => c.id)
+    viewState?.visibleColumns || DEFAULT_VISIBLE_COLUMNS
   );
   const [columnOrder, setColumnOrder] = useState<string[]>(
-    viewState?.columnOrder || AVAILABLE_COLUMNS.map(c => c.id)
+    viewState?.columnOrder || DEFAULT_COLUMN_ORDER
   );
+
+  useEffect(() => {
+    if (isOpen) {
+      setVisibleColumns(viewState?.visibleColumns || DEFAULT_VISIBLE_COLUMNS);
+      setColumnOrder(viewState?.columnOrder || DEFAULT_COLUMN_ORDER);
+    }
+  }, [isOpen, viewMode, viewState?.visibleColumns, viewState?.columnOrder]);
 
   const handleToggleColumn = (columnId: string) => {
     setVisibleColumns(prev => 
@@ -66,23 +79,29 @@ const ColumnConfigModal: React.FC<ColumnConfigModalProps> = ({ isOpen, onClose, 
   };
 
   const handleSave = () => {
-    saveViewState({
-      visibleColumns,
-      columnOrder,
-    });
+    if (store) {
+      store.dispatch({
+        type: 'SAVE_VIEW_STATE',
+        viewMode,
+        state: { visibleColumns, columnOrder },
+      });
+    } else {
+      fallbackViewState.saveViewState({
+        visibleColumns,
+        columnOrder,
+      });
+    }
     onClose();
   };
 
   const handleReset = () => {
-    const defaultVisible = AVAILABLE_COLUMNS.filter(c => c.defaultVisible).map(c => c.id);
-    const defaultOrder = AVAILABLE_COLUMNS.map(c => c.id);
-    setVisibleColumns(defaultVisible);
-    setColumnOrder(defaultOrder);
+    setVisibleColumns(DEFAULT_VISIBLE_COLUMNS);
+    setColumnOrder(DEFAULT_COLUMN_ORDER);
   };
 
-  // Sort columns by current order
+  // Sort columns by current order (avoid mutating AVAILABLE_COLUMNS in place)
   const sortedColumns = useMemo(() => {
-    return AVAILABLE_COLUMNS.sort((a, b) => {
+    return [...AVAILABLE_COLUMNS].sort((a, b) => {
       const indexA = columnOrder.indexOf(a.id);
       const indexB = columnOrder.indexOf(b.id);
       if (indexA === -1 && indexB === -1) return 0;

@@ -129,6 +129,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/DataValidationPanel.tsx` — Renderer-UI + State/Hook
 - `components/DateInput.tsx` — Renderer-UI
 - `components/DocumentsSection.tsx` — Renderer-UI
+- `components/EditableResourceTable.tsx` — Renderer-UI
 - `components/EmptyState.tsx` — Renderer-UI
 - `components/ErrorBoundary.tsx` — Renderer-UI + Persistence
 - `components/EssaysSection.tsx` — Renderer-UI
@@ -171,10 +172,13 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/AdvancedSearchBar.test.tsx` — Testing
 - `components/__tests__/ApplicationList.wiring.test.tsx` — Testing
 - `components/__tests__/DashboardAIBriefing.test.tsx` — Testing
+- `components/__tests__/EditableResourceTable.test.tsx` — Testing
 - `components/__tests__/FacultyContactModal.test.tsx` — Testing
+- `components/__tests__/FinancialViews.test.tsx` — Testing
 - `components/__tests__/Header.view-switching.test.tsx` — Testing
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
+- `components/__tests__/SelectionAndLongPress.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing
 
 ## Contexts
@@ -182,7 +186,9 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `contexts/ApplicationActionsContext.tsx` — State/Hook
 - `contexts/BulkSelectionContext.tsx` — State/Hook
 - `contexts/CommandContext.tsx` — Renderer-Commands
+- `contexts/WorkspaceStoreContext.tsx` — State/Hook + Persistence
 - `contexts/__tests__/CommandContext.test.tsx` — Testing
+- `contexts/__tests__/WorkspaceStore.test.tsx` — Testing
 
 ## Desktop Runtime
 

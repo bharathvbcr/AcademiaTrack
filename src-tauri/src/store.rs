@@ -17,7 +17,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Must match `CURRENT_DATA_VERSION` in `utils/dataMigration.ts`.
-pub const CURRENT_DATA_VERSION: u64 = 3;
+pub const CURRENT_DATA_VERSION: u64 = 4;
 pub const MAX_BYTES: usize = 50 * 1024 * 1024;
 pub const BUNDLE_ID: &str = "com.bharathvbcr.academiatrack";
 
@@ -1435,6 +1435,7 @@ fn migrate(mut data: Value) -> Result<Value, String> {
       0 => migrate_0(data)?,
       1 => migrate_1(data)?,
       2 => migrate_2(data)?,
+      3 => migrate_3(data)?,
       _ => return Err(format!("no migration for data.json version {version}")),
     };
     version += 1;
@@ -1486,6 +1487,28 @@ fn migrate_2(data: Value) -> Result<Value, String> {
   let mut doc = data;
   if let Some(object) = doc.as_object_mut() {
     object.insert("version".to_string(), json!(3));
+    object.insert("lastUpdated".to_string(), Value::String(Utc::now().to_rfc3339()));
+  }
+  Ok(doc)
+}
+
+fn migrate_3(data: Value) -> Result<Value, String> {
+  let mut doc = data;
+  if let Some(apps) = doc.get_mut("applications").and_then(|value| value.as_array_mut()) {
+    for app in apps.iter_mut() {
+      if let Some(object) = app.as_object_mut() {
+        object.entry("currency").or_insert(Value::String("USD".to_string()));
+      }
+    }
+  }
+  if let Some(object) = doc.as_object_mut() {
+    object.entry("sharedExamCosts").or_insert(json!({
+      "greExamFee": 0,
+      "englishExamFee": 0,
+      "otherExamFees": 0,
+      "currency": "USD"
+    }));
+    object.insert("version".to_string(), json!(4));
     object.insert("lastUpdated".to_string(), Value::String(Utc::now().to_rfc3339()));
   }
   Ok(doc)
@@ -1748,7 +1771,7 @@ mod tests {
   #[test]
   fn schema_version_matches_typescript() {
     let migration = include_str!("../../utils/dataMigration.ts");
-    assert!(migration.contains("export const CURRENT_DATA_VERSION = 3;"));
+    assert!(migration.contains("export const CURRENT_DATA_VERSION = 4;"));
     let enums = include_str!("../../types/enums.ts");
     for (_, status) in CANONICAL_STATUSES {
       assert!(enums.contains(&format!("'{status}'")), "{status}");

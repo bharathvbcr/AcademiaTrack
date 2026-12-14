@@ -1,6 +1,7 @@
 import { useLocalStorage } from './useLocalStorage';
-import { SortConfig, SortKey } from './useSortAndFilter';
+import { SortConfig } from './useSortAndFilter';
 import { FilterState } from './useSortAndFilter';
+import { useOptionalWorkspaceSelector, useOptionalWorkspaceStore } from '../contexts/WorkspaceStoreContext';
 
 export type ViewMode = 'list' | 'kanban' | 'calendar' | 'budget' | 'faculty' | 'recommenders' | 'timeline';
 
@@ -23,15 +24,26 @@ export interface ViewPreset {
 }
 
 export const useViewState = (viewMode: ViewMode) => {
-  const [viewStates, setViewStates] = useLocalStorage<{ [key in ViewMode]?: ViewState }>('view-states', {});
-  const [viewPresets, setViewPresets] = useLocalStorage<ViewPreset[]>('view-presets', []);
+  const store = useOptionalWorkspaceStore();
+  const storeViewStates = useOptionalWorkspaceSelector(s => s.viewStates, {});
+  const storeViewPresets = useOptionalWorkspaceSelector(s => s.viewPresets, []);
+
+  const [localViewStates, setLocalViewStates] = useLocalStorage<{ [key in ViewMode]?: ViewState }>('view-states', {});
+  const [localViewPresets, setLocalViewPresets] = useLocalStorage<ViewPreset[]>('view-presets', []);
+
+  const viewStates = store ? storeViewStates : localViewStates;
+  const viewPresets = store ? storeViewPresets : localViewPresets;
 
   const getViewState = (): ViewState | undefined => {
     return viewStates[viewMode];
   };
 
   const saveViewState = (state: Partial<ViewState>) => {
-    setViewStates(prev => ({
+    if (store) {
+      store.dispatch({ type: 'SAVE_VIEW_STATE', viewMode, state });
+      return;
+    }
+    setLocalViewStates(prev => ({
       ...prev,
       [viewMode]: {
         ...prev[viewMode],
@@ -41,7 +53,11 @@ export const useViewState = (viewMode: ViewMode) => {
   };
 
   const resetViewState = () => {
-    setViewStates(prev => {
+    if (store) {
+      store.dispatch({ type: 'RESET_VIEW_STATE', viewMode });
+      return;
+    }
+    setLocalViewStates(prev => {
       const newStates = { ...prev };
       delete newStates[viewMode];
       return newStates;
@@ -57,7 +73,11 @@ export const useViewState = (viewMode: ViewMode) => {
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
-    setViewPresets(prev => [...prev, preset]);
+    if (store) {
+      store.dispatch({ type: 'SAVE_VIEW_PRESET', preset });
+    } else {
+      setLocalViewPresets(prev => [...prev, preset]);
+    }
     return preset.id;
   };
 
@@ -71,13 +91,21 @@ export const useViewState = (viewMode: ViewMode) => {
   };
 
   const deletePreset = (presetId: string) => {
-    setViewPresets(prev => prev.filter(p => p.id !== presetId));
+    if (store) {
+      store.dispatch({ type: 'DELETE_VIEW_PRESET', presetId });
+      return;
+    }
+    setLocalViewPresets(prev => prev.filter(p => p.id !== presetId));
   };
 
   const updatePreset = (presetId: string, updates: Partial<ViewPreset>) => {
-    setViewPresets(prev => prev.map(p => 
-      p.id === presetId ? { ...p, ...updates, updatedAt: Date.now() } : p
-    ));
+    if (store) {
+      store.dispatch({ type: 'UPDATE_VIEW_PRESET', presetId, updates });
+      return;
+    }
+    setLocalViewPresets(prev =>
+      prev.map(p => (p.id === presetId ? { ...p, ...updates, updatedAt: Date.now() } : p))
+    );
   };
 
   const getPresetsForView = (): ViewPreset[] => {

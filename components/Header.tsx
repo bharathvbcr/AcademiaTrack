@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { ProgramType, Application } from '../types';
 import { PROGRAM_TYPE_OPTIONS } from '../constants';
@@ -7,8 +7,6 @@ import { useClickOutside } from '../hooks/useClickOutside';
 import AdvancedSearchBar from './AdvancedSearchBar';
 import { ViewMode } from '../hooks/useViewState';
 import { MaterialIcon } from './ApplicationFormUI';
-
-type ViewSection = 'apps' | 'schedule' | 'resources';
 
 interface HeaderProps {
   onAddNew: () => void;
@@ -24,7 +22,7 @@ interface HeaderProps {
   onQuickCapture?: (text: string) => void;
   onOpenAI?: () => void;
   applications: Application[];
-  onSearch: (results: Application[], query: string) => void;
+  onSearch?: (results: Application[], query: string) => void;
 }
 
 interface ViewIconButtonProps {
@@ -46,7 +44,7 @@ const ViewIconButton = React.memo(({ mode, icon, label, viewMode, onPointerDown,
         aria-pressed={isActive}
         onPointerDown={(event) => onPointerDown(event, mode)}
         onClick={() => onClick(mode)}
-        className={`relative p-2 rounded-lg transition-all duration-200 ${isActive
+        className={`relative p-2 rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#dc2626] ${isActive
           ? 'text-[#f4f4f5] bg-[#27272a]'
           : 'text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]'
         }`}
@@ -77,102 +75,27 @@ const Header: React.FC<HeaderProps> = ({
   onSearch,
 }) => {
   const [quickInput, setQuickInput] = useState('');
+  const [isQuickCaptureOpen, setIsQuickCaptureOpen] = useState(false);
   const quickInputRef = useRef<HTMLInputElement>(null);
+  const quickCaptureRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const pointerSelectedViewRef = useRef<ViewMode | null>(null);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const [isAddNewHovered, setIsAddNewHovered] = useState(false);
-  const [isInputFocused, setIsInputFocused] = useState(false);
-  const [expandDirection, setExpandDirection] = useState<'left' | 'right'>('left');
-  const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const buttonRef = useRef<HTMLDivElement>(null);
 
   useClickOutside(moreMenuRef, () => {
     setShowMoreMenu(false);
     setShowExportMenu(false);
   });
 
-  // Cleanup timeout on unmount
-  useEffect(() => {
-    return () => {
-      if (hoverTimeoutRef.current) {
-        clearTimeout(hoverTimeoutRef.current);
-      }
-    };
-  }, []);
+  useClickOutside(quickCaptureRef, () => {
+    setIsQuickCaptureOpen(false);
+  });
 
-  // Calculate available space and determine expansion direction
-  const calculateExpandDirection = () => {
-    if (!buttonRef.current) return;
-
-    const buttonRect = buttonRef.current.getBoundingClientRect();
-    const inputWidth = 256; // w-64 = 256px
-    const margin = 8; // mr-2 or ml-2 = 8px
-    const totalSpaceNeeded = inputWidth + margin + 20; // Add 20px buffer
-
-    const spaceOnLeft = buttonRect.left;
-    const spaceOnRight = window.innerWidth - buttonRect.right;
-
-    // Prefer left if space is equal or if left has enough space
-    if (spaceOnLeft >= totalSpaceNeeded) {
-      setExpandDirection('left');
-    } else if (spaceOnRight >= totalSpaceNeeded) {
-      setExpandDirection('right');
-    } else {
-      // If neither side has enough space, choose the side with more space
-      setExpandDirection(spaceOnLeft >= spaceOnRight ? 'left' : 'right');
-    }
-  };
-
-  useEffect(() => {
-    calculateExpandDirection();
-
-    const handleResize = () => {
-      calculateExpandDirection();
-    };
-
-    window.addEventListener('resize', handleResize);
-    return () => {
-      window.removeEventListener('resize', handleResize);
-    };
-  }, []);
-
-  // Track mouse hover for expanding toolbar
-  const [hoveredSection, setHoveredSection] = useState<ViewSection | null>(null);
-
-  // Track last used views without scheduling an extra render on every view change.
-  const lastAppViewRef = useRef<ViewMode>('list');
-  const lastScheduleViewRef = useRef<ViewMode>('timeline');
-  const lastResourceViewRef = useRef<ViewMode>('faculty');
-
-  const getSectionForView = (mode: ViewMode): ViewSection => {
-    if (['list', 'kanban', 'budget'].includes(mode)) return 'apps';
-    if (['timeline', 'calendar'].includes(mode)) return 'schedule';
-    return 'resources';
-  };
-
-  if (['list', 'kanban', 'budget'].includes(viewMode)) {
-    lastAppViewRef.current = viewMode;
-  } else if (['timeline', 'calendar'].includes(viewMode)) {
-    lastScheduleViewRef.current = viewMode;
-  } else if (['faculty', 'recommenders'].includes(viewMode)) {
-    lastResourceViewRef.current = viewMode;
-  }
-
-  const isAppView = ['list', 'kanban', 'budget'].includes(viewMode);
-  const isScheduleView = ['timeline', 'calendar'].includes(viewMode);
-  const isResourceView = ['faculty', 'recommenders'].includes(viewMode);
-
-  const showApps = isAppView || hoveredSection === 'apps';
-  const showSchedule = isScheduleView || hoveredSection === 'schedule';
-  const showResources = isResourceView || hoveredSection === 'resources';
-
-  const handleViewChange = (mode: ViewMode) => {
-    setHoveredSection(getSectionForView(mode));
+  const handleViewChange = useCallback((mode: ViewMode) => {
     onViewChange(mode);
-  };
+  }, [onViewChange]);
 
   const handleViewPointerDown = useCallback((event: React.PointerEvent<HTMLButtonElement>, mode: ViewMode) => {
     if (event.button !== 0) return;
@@ -189,6 +112,14 @@ const Header: React.FC<HeaderProps> = ({
 
     handleViewChange(mode);
   }, [handleViewChange]);
+
+  const submitQuickCapture = useCallback(() => {
+    const trimmed = quickInput.trim();
+    if (!trimmed || !onQuickCapture) return;
+    onQuickCapture(trimmed);
+    setQuickInput('');
+    setIsQuickCaptureOpen(false);
+  }, [quickInput, onQuickCapture]);
 
   return (
     <header className="mb-6">
@@ -210,89 +141,38 @@ const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
 
-          {/* Expanding Toolbar */}
+          {/* Always-visible View Navigation Bar */}
           <nav
-            className="flex liquid-glass-nav p-1.5 rounded-xl items-center gap-1 transition-all duration-300 relative overflow-hidden"
+            className="flex liquid-glass-nav p-1.5 rounded-xl items-center gap-1 overflow-x-auto max-w-full"
             aria-label="View tabs"
           >
             {/* Applications Section */}
-            <div
-              className="flex items-center"
-              aria-label="Applications view group"
-              onMouseEnter={() => setHoveredSection('apps')}
-              onMouseLeave={() => setHoveredSection(null)}
-            >
-              {showApps ? (
-                <div className="flex items-center gap-1 animate-fadeIn px-1">
-                  <ViewIconButton mode="list" icon="list" label="List View" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
-                  <ViewIconButton mode="kanban" icon="view_kanban" label="Kanban Board" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
-                  <ViewIconButton mode="budget" icon="attach_money" label="Budget" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => handleViewChange(lastAppViewRef.current)}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium text-[#a1a1aa] hover:bg-[#27272a] hover:text-[#f4f4f5] transition-colors"
-                >
-                  <span>Applications</span>
-                </button>
-              )}
+            <div className="flex items-center gap-1 px-0.5" aria-label="Applications view group">
+              <ViewIconButton mode="list" icon="list" label="List View" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
+              <ViewIconButton mode="kanban" icon="view_kanban" label="Kanban Board" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
+              <ViewIconButton mode="budget" icon="attach_money" label="Budget" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
             </div>
 
-            <div className="h-5 w-px bg-[#27272a] mx-1"></div>
+            <div className="h-5 w-px bg-[#27272a] mx-1 flex-shrink-0" aria-hidden="true"></div>
 
             {/* Schedule Section */}
-            <div
-              className="flex items-center"
-              aria-label="Schedule view group"
-              onMouseEnter={() => setHoveredSection('schedule')}
-              onMouseLeave={() => setHoveredSection(null)}
-            >
-              {showSchedule ? (
-                <div className="flex items-center gap-1 animate-fadeIn px-1">
-                  <ViewIconButton mode="timeline" icon="timeline" label="Timeline" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
-                  <ViewIconButton mode="calendar" icon="calendar_month" label="Calendar" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => handleViewChange(lastScheduleViewRef.current)}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium text-[#a1a1aa] hover:bg-[#27272a] hover:text-[#f4f4f5] transition-colors"
-                >
-                  <span>Schedule</span>
-                </button>
-              )}
+            <div className="flex items-center gap-1 px-0.5" aria-label="Schedule view group">
+              <ViewIconButton mode="timeline" icon="timeline" label="Timeline" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
+              <ViewIconButton mode="calendar" icon="calendar_month" label="Calendar" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
             </div>
 
-            <div className="h-5 w-px bg-[#27272a] mx-1"></div>
+            <div className="h-5 w-px bg-[#27272a] mx-1 flex-shrink-0" aria-hidden="true"></div>
 
             {/* Resources Section */}
-            <div
-              className="flex items-center"
-              aria-label="Resources view group"
-              onMouseEnter={() => setHoveredSection('resources')}
-              onMouseLeave={() => setHoveredSection(null)}
-            >
-              {showResources ? (
-                <div className="flex items-center gap-1 animate-fadeIn px-1">
-                  <ViewIconButton mode="faculty" icon="school" label="Faculty" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
-                  <ViewIconButton mode="recommenders" icon="assignment_ind" label="Recommenders" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => handleViewChange(lastResourceViewRef.current)}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium text-[#a1a1aa] hover:bg-[#27272a] hover:text-[#f4f4f5] transition-colors"
-                >
-                  <span>Resources</span>
-                </button>
-              )}
+            <div className="flex items-center gap-1 px-0.5" aria-label="Resources view group">
+              <ViewIconButton mode="faculty" icon="school" label="Faculty" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
+              <ViewIconButton mode="recommenders" icon="assignment_ind" label="Recommenders" viewMode={viewMode} onPointerDown={handleViewPointerDown} onClick={handleViewClick} />
             </div>
           </nav>
 
-          <div className="h-8 w-px bg-[#27272a] mx-2 hidden sm:block"></div>
+          <div className="h-8 w-px bg-[#27272a] mx-1 hidden sm:block"></div>
 
           {/* More Menu */}
           <div className="relative" ref={moreMenuRef}>
@@ -419,142 +299,106 @@ const Header: React.FC<HeaderProps> = ({
             </button>
           </Tooltip>
 
-          {/* Quick Capture — visible on touch / small screens; hover expand on desktop */}
+          {/* Non-overlapping Quick Capture Popover */}
           {onQuickCapture && (
-            <Tooltip content="Quick Capture (Ctrl+Shift+C)">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsAddNewHovered(true);
-                  requestAnimationFrame(() => quickInputRef.current?.focus());
-                }}
-                className="flex items-center justify-center w-10 h-10 border border-[#27272a] rounded-xl text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors sm:hidden"
-                aria-label="Quick capture application"
-              >
-                <MaterialIcon name="bolt" className="text-lg" />
-              </button>
-            </Tooltip>
+            <div className="relative" ref={quickCaptureRef}>
+              <Tooltip content="Quick Capture (Ctrl+Shift+C)">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsQuickCaptureOpen(prev => {
+                      const next = !prev;
+                      if (next) {
+                        requestAnimationFrame(() => quickInputRef.current?.focus());
+                      }
+                      return next;
+                    });
+                  }}
+                  aria-expanded={isQuickCaptureOpen}
+                  aria-haspopup="dialog"
+                  aria-label="Quick capture application"
+                  className={`flex items-center justify-center w-10 h-10 border rounded-xl transition-colors ${
+                    isQuickCaptureOpen
+                      ? 'border-[#dc2626]/40 bg-[#dc2626]/15 text-[#fca5a5]'
+                      : 'border-[#27272a] text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]'
+                  }`}
+                >
+                  <MaterialIcon name="bolt" className="text-lg" />
+                </button>
+              </Tooltip>
+
+              {isQuickCaptureOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Quick capture popover"
+                  className="absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] liquid-glass-modal-content rounded-xl p-3 z-30 shadow-xl border border-[#27272a]"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#a1a1aa] flex items-center gap-1.5">
+                      <MaterialIcon name="bolt" className="text-sm text-[#dc2626]" />
+                      Quick Capture
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsQuickCaptureOpen(false)}
+                      aria-label="Close quick capture"
+                      className="p-1 rounded text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]"
+                    >
+                      <MaterialIcon name="close" className="text-sm" />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={quickInputRef}
+                      type="text"
+                      value={quickInput}
+                      onChange={(e) => setQuickInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && quickInput.trim()) {
+                          e.preventDefault();
+                          submitQuickCapture();
+                        } else if (e.key === 'Escape') {
+                          setQuickInput('');
+                          setIsQuickCaptureOpen(false);
+                        }
+                      }}
+                      placeholder="MIT, PhD CS, Dec 15"
+                      aria-label="Quick capture input"
+                      className="flex-1 px-3 py-2 border border-[#27272a] bg-[#09090b] rounded-lg text-sm text-[#f4f4f5] placeholder:text-[#a1a1aa]/50 focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
+                    />
+                    <button
+                      type="button"
+                      onClick={submitQuickCapture}
+                      disabled={!quickInput.trim()}
+                      className="px-3 py-2 bg-[#dc2626] text-white rounded-lg text-sm font-medium hover:bg-[#b91c1c] disabled:opacity-40 transition-colors"
+                    >
+                      Add
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-[#a1a1aa] mt-2">
+                    Press Enter to parse and open Quick Capture.
+                  </p>
+                </div>
+              )}
+            </div>
           )}
 
-          {/* Expandable Add New Button with Quick Capture */}
-          <div
-            ref={buttonRef}
-            className="relative"
-            onMouseEnter={() => {
-              // Clear any pending timeout
-              if (hoverTimeoutRef.current) {
-                clearTimeout(hoverTimeoutRef.current);
-                hoverTimeoutRef.current = null;
-              }
-              setIsAddNewHovered(true);
-            }}
-            onMouseLeave={() => {
-              // Only close if input is not focused (user is not typing)
-              if (!isInputFocused) {
-                // Delay hiding the quick input to allow time to move mouse to it
-                hoverTimeoutRef.current = setTimeout(() => {
-                  setIsAddNewHovered(false);
-                  // Clear input when mouse leaves if it's empty
-                  if (!quickInput.trim()) {
-                    setQuickInput('');
-                  }
-                }, 300); // 300ms delay before collapsing
-              }
-            }}
-          >
-            <Tooltip content="Create New Application (Ctrl+N)">
-              <motion.button
-                onClick={onAddNew}
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                className="flex items-center gap-2 px-4 py-2 bg-[#dc2626] text-white rounded-xl text-sm font-medium hover:bg-[#b91c1c] transition-colors shadow-none flex-shrink-0 relative z-10 focus:outline-none focus:ring-2 focus:ring-[#fca5a5] focus:ring-offset-2 focus:ring-offset-[#09090b]"
-              >
-                <MaterialIcon name="add" className="text-lg" />
-                <span className="hidden sm:inline">Add New</span>
-              </motion.button>
-            </Tooltip>
-
-            {/* Quick Capture Input - Expands on hover (absolute positioned to avoid layout shift) */}
-            {onQuickCapture && (
-              <div
-                className={`absolute top-0 transition-all duration-300 ease-in-out overflow-hidden z-20 ${expandDirection === 'left' ? 'right-full mr-2' : 'left-full ml-2'
-                  } ${isAddNewHovered ? 'w-64 opacity-100 pointer-events-auto' : 'w-0 opacity-0 pointer-events-none'
-                  }`}
-                onMouseEnter={() => {
-                  // Clear any pending timeout when mouse enters the input area
-                  if (hoverTimeoutRef.current) {
-                    clearTimeout(hoverTimeoutRef.current);
-                    hoverTimeoutRef.current = null;
-                  }
-                  setIsAddNewHovered(true);
-                }}
-                onMouseLeave={() => {
-                  // Only close if input is not focused (user is not typing)
-                  if (!isInputFocused) {
-                    // Delay hiding when mouse leaves the input area
-                    hoverTimeoutRef.current = setTimeout(() => {
-                      setIsAddNewHovered(false);
-                      if (!quickInput.trim()) {
-                        setQuickInput('');
-                      }
-                    }, 300);
-                  }
-                }}
-              >
-                <div className="relative w-64">
-                  <input
-                    ref={quickInputRef}
-                    type="text"
-                    value={quickInput}
-                    onChange={(e) => setQuickInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && quickInput.trim()) {
-                        e.preventDefault();
-                        onQuickCapture(quickInput.trim());
-                        setQuickInput('');
-                        quickInputRef.current?.blur();
-                        setIsAddNewHovered(false);
-                      } else if (e.key === 'Escape') {
-                        setQuickInput('');
-                        quickInputRef.current?.blur();
-                        setIsAddNewHovered(false);
-                      }
-                    }}
-                    onFocus={() => {
-                      // Clear any pending timeout and keep input open
-                      if (hoverTimeoutRef.current) {
-                        clearTimeout(hoverTimeoutRef.current);
-                        hoverTimeoutRef.current = null;
-                      }
-                      setIsInputFocused(true);
-                      setIsAddNewHovered(true);
-                    }}
-                    onBlur={() => {
-                      // When input loses focus, allow closing after delay
-                      setIsInputFocused(false);
-                      // Set timeout to close if mouse has also left
-                      hoverTimeoutRef.current = setTimeout(() => {
-                        setIsAddNewHovered(false);
-                        if (!quickInput.trim()) {
-                          setQuickInput('');
-                        }
-                      }, 300);
-                    }}
-                    placeholder="Quick add: MIT, PhD CS, Dec 15"
-                    className="w-full px-4 py-2 pr-10 border border-[#27272a] bg-[#18181b] rounded-xl text-sm text-[#f4f4f5] placeholder:text-[#a1a1aa]/50 focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:border-transparent"
-                  />
-                  <MaterialIcon
-                    name="bolt"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#a1a1aa] text-lg pointer-events-none"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
+          {/* Add New Application Button */}
+          <Tooltip content="Create New Application (Ctrl+N)">
+            <motion.button
+              onClick={onAddNew}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              className="flex items-center gap-2 px-4 py-2 bg-[#dc2626] text-white rounded-xl text-sm font-medium hover:bg-[#b91c1c] transition-colors shadow-none flex-shrink-0 focus:outline-none focus:ring-2 focus:ring-[#fca5a5] focus:ring-offset-2 focus:ring-offset-[#09090b]"
+            >
+              <MaterialIcon name="add" className="text-lg" />
+              <span className="hidden sm:inline">Add New</span>
+            </motion.button>
+          </Tooltip>
         </div>
       </div>
 
-      {/* Second Row: Compact Search Bar */}
+      {/* Second Row: Unified Search Bar */}
       <div className="max-w-2xl">
         <AdvancedSearchBar
           applications={applications}
