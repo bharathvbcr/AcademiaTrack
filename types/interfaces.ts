@@ -108,6 +108,13 @@ export interface Recommender {
     notes: string;
 }
 
+export interface SharedExamCosts {
+    greExamFee: number;
+    englishExamFee: number;
+    otherExamFees?: number;
+    currency?: string;
+}
+
 export interface FinancialOffer {
     received: boolean;
     stipendAmount: number;
@@ -116,6 +123,7 @@ export interface FinancialOffer {
     healthInsurance: HealthInsuranceCoverage;
     assistantship: AssistantshipType;
     assistantshipHours: number; // Hours per week
+    currency?: string;
     notes: string;
 }
 
@@ -174,6 +182,8 @@ export interface Application {
     admissionYear: string | null;
     applicationFee: number;
     feeWaiverStatus: ApplicationFeeWaiverStatus;
+    currency?: string;
+    estimatedTuition?: number;
     portalLink: string;
 
     documents: {

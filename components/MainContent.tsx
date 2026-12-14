@@ -11,12 +11,12 @@ import LoadingSpinner from './LoadingSpinner';
 import { SkeletonCard } from './SkeletonLoader';
 import DataValidationPanel from './DataValidationPanel';
 import AdvancedAnalyticsPanel from './AdvancedAnalyticsPanel';
-import { getStorageItem } from '../utils/browserStorage';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { ViewMode } from '../hooks/useViewState';
 import { UseAIReturn } from '../hooks/useAI';
 import { useBulkSelectionContext } from '../contexts/BulkSelectionContext';
 import { useApplicationActionsContext } from '../contexts/ApplicationActionsContext';
+import { useOptionalWorkspaceSelector } from '../contexts/WorkspaceStoreContext';
 
 const DashboardSummary = lazy(() => import('./DashboardSummary'));
 const DashboardAIBriefing = lazy(() => import('./DashboardAIBriefing'));
@@ -34,8 +34,7 @@ interface MainContentProps {
     sortConfig: SortConfig;
     requestSort: (key: SortKey) => void;
     searchQuery: string;
-    hasActiveAdvancedSearch: boolean;
-    setSearchQuery: (query: string) => void;
+    hasActiveFilter?: boolean;
     handleDragEnd: (result: DropResult) => void;
     // Bulk action bar props (consumed at this level by BulkActionsBar)
     selectedCount: number;
@@ -45,6 +44,7 @@ interface MainContentProps {
     onBulkStatusChange: (status: ApplicationStatus) => void;
     onBulkDelete: () => void;
     onBulkCompare: () => void;
+    onAddFaculty?: () => void;
     /** Local-first AI subsystem, used by the dashboard briefing card. */
     ai: UseAIReturn;
     /** Opens Settings on the AI tab so the user can configure a local model. */
@@ -71,8 +71,7 @@ const MainContent: React.FC<MainContentProps> = ({
     sortConfig,
     requestSort,
     searchQuery,
-    hasActiveAdvancedSearch,
-    setSearchQuery,
+    hasActiveFilter = false,
     handleDragEnd,
     selectedCount,
     toggleSelectionMode,
@@ -81,26 +80,19 @@ const MainContent: React.FC<MainContentProps> = ({
     onBulkStatusChange,
     onBulkDelete,
     onBulkCompare,
+    onAddFaculty,
     ai,
     onConfigureAI,
 }) => {
     const { isSelectionMode, selectedIds, onToggleSelection, onEnterSelectionMode } = useBulkSelectionContext();
     const { openModal, requestDelete, requestDeleteUniversity, requestRenameUniversity, requestSetUniversityStatus, updateApplication, duplicateApplication } = useApplicationActionsContext();
     const [groupByUniversity, setGroupByUniversity] = useLocalStorage('list-group-by-university', false);
-    // Read + parse the persisted view-state once and keep a stable reference so
-    // memoized children (ApplicationList) aren't re-rendered by a new array on
-    // every parent render.
-    const visibleColumns = React.useMemo<string[] | undefined>(() => {
-        const configured = getStorageItem('view-states');
-        if (!configured) return undefined;
 
-        try {
-            const parsed = JSON.parse(configured);
-            return parsed?.list?.visibleColumns as string[] | undefined;
-        } catch {
-            return undefined;
-        }
-    }, []);
+    // Subscribe directly to the centralized workspace store so column visibility updates live
+    const visibleColumns = useOptionalWorkspaceSelector(
+        state => state.viewStates.list?.visibleColumns,
+        undefined,
+    );
 
     const renderViewContent = () => {
         switch (viewMode) {
@@ -111,10 +103,10 @@ const MainContent: React.FC<MainContentProps> = ({
                             <SortControls
                                 sortConfig={sortConfig}
                                 requestSort={requestSort}
-                                searchQuery={searchQuery}
-                                onSearchChange={setSearchQuery}
                                 groupByUniversity={groupByUniversity}
                                 onToggleGroupByUniversity={() => setGroupByUniversity(value => !value)}
+                                isSelectionMode={isSelectionMode}
+                                onToggleSelectionMode={toggleSelectionMode}
                             />
                         )}
                         <ApplicationList
@@ -127,7 +119,7 @@ const MainContent: React.FC<MainContentProps> = ({
                             groupByUniversity={groupByUniversity}
                             onUpdate={updateApplication}
                             onDuplicate={duplicateApplication}
-                            hasActiveFilter={searchQuery.length > 0 || hasActiveAdvancedSearch}
+                            hasActiveFilter={searchQuery.trim().length > 0 || hasActiveFilter}
                             isSelectionMode={isSelectionMode}
                             selectedIds={selectedIds}
                             onToggleSelection={onToggleSelection}
@@ -152,16 +144,20 @@ const MainContent: React.FC<MainContentProps> = ({
             case 'budget':
                 return (
                     <Suspense fallback={<LoadingFallback text="Loading Budget..." />}>
-                        <BudgetView applications={filteredAndSortedApplications} />
+                        <BudgetView
+                            applications={filteredAndSortedApplications}
+                            onEdit={openModal}
+                        />
                     </Suspense>
                 );
             case 'faculty':
                 return (
                     <Suspense fallback={<LoadingFallback text="Loading Faculty..." />}>
                         <FacultyView
-                            applications={applications}
+                            applications={filteredAndSortedApplications}
                             updateApplication={updateApplication}
                             openModal={openModal}
+                            onAddFaculty={onAddFaculty}
                         />
                     </Suspense>
                 );
@@ -169,7 +165,7 @@ const MainContent: React.FC<MainContentProps> = ({
                 return (
                     <Suspense fallback={<LoadingFallback text="Loading Recommenders..." />}>
                         <RecommendersView
-                            applications={applications}
+                            applications={filteredAndSortedApplications}
                             updateApplication={updateApplication}
                             openModal={openModal}
                         />
@@ -211,9 +207,9 @@ const MainContent: React.FC<MainContentProps> = ({
 
     return (
         <main className="mt-8">
-            {/* Bulk Actions Bar */}
+            {/* Bulk Actions Bar (only visible on List view) */}
             <AnimatePresence>
-                {isSelectionMode && (
+                {isSelectionMode && viewMode === 'list' && (
                     <motion.div
                         initial={{ opacity: 0, y: -10 }}
                         animate={{ opacity: 1, y: 0 }}

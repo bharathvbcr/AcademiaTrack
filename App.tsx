@@ -1,27 +1,23 @@
-import React, { lazy, Suspense, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { lazy, Suspense, useMemo, useEffect, useCallback } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { useApplications } from './hooks/useApplications';
 import { useAppModals } from './hooks/useAppModals';
-import { useSortAndFilter } from './hooks/useSortAndFilter';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useConfirmation } from './hooks/useConfirmation';
-import { useBulkSelection } from './hooks/useBulkSelection';
 import { useCommandPalette } from './hooks/useCommandPalette';
-import { useAdvancedFilter } from './hooks/useAdvancedFilter';
-import { useAdvancedSearch } from './hooks/useAdvancedSearch';
 import { useDarkMode } from './hooks/useDarkMode';
 import { useLockBodyScroll } from './hooks/useLockBodyScroll';
 import { useEscapeKey } from './hooks/useEscapeKey';
 import { useAutomation } from './hooks/useAutomation';
-import { useViewState, ViewMode } from './hooks/useViewState';
 import { useToast } from './hooks/useToast';
 import { useEnhancedDragDrop } from './hooks/useEnhancedDragDrop';
 import { useThemeCustomization } from './hooks/useThemeCustomization';
-import { ProgramType, Application, FacultyContact, ApplicationStatus } from './types';
+import { ProgramType, Application, FacultyContact, ApplicationStatus, SharedExamCosts } from './types';
 import { DropResult } from '@hello-pangea/dnd';
 import { exportToCSV, parseCSV } from './utils';
-import { ApplicationSearchIndexWrapper } from './utils/searchIndexWrapper';
+import { migrateData, normalizeSharedExamCosts, DataSchema } from './utils/dataMigration';
+import { ensureApplicationDefaults } from './utils/applicationDefaults';
 import { DESKTOP_BRIDGE_READY_EVENT, isDesktopRuntime } from './lib/desktopBridge';
 import { planUniversityRename, planUniversityStatus, universityKey } from './utils/universityBatch';
 import { STATUS_LABELS, TAG_REMOVE_PREFIX } from './constants';
@@ -36,6 +32,12 @@ import LoadingSpinner from './components/LoadingSpinner';
 import { ToastContainer } from './components/Toast';
 import { BulkSelectionProvider } from './contexts/BulkSelectionContext';
 import { ApplicationActionsProvider } from './contexts/ApplicationActionsContext';
+import {
+  WorkspaceStoreProvider,
+  useWorkspaceSelector,
+  useWorkspaceActions,
+  selectFilteredAndSortedApplications,
+} from './contexts/WorkspaceStoreContext';
 import { useAppCommands } from './hooks/useAppCommands';
 import { useAI } from './hooks/useAI';
 import { useAcceptanceConfetti } from './hooks/useAcceptanceConfetti';
@@ -55,10 +57,42 @@ const BulkOperationsModal = lazy(() => import('./components/BulkOperationsModal'
 const AdvancedFilterBuilder = lazy(() => import('./components/AdvancedFilterBuilder'));
 const SettingsModal = lazy(() => import('./components/SettingsModal'));
 
-const App: React.FC = () => {
+const AppShell: React.FC = () => {
   useDarkMode();
   // Toast notifications (declared first so showToast can be passed to useApplications)
   const { toasts, showToast, removeToast } = useToast();
+
+  // Granular subscriptions to the centralized workspace store
+  const viewMode = useWorkspaceSelector(state => state.viewMode);
+  const currentViewState = useWorkspaceSelector(state => state.viewStates[state.viewMode]);
+  const searchQuery = useWorkspaceSelector(state => state.searchQuery);
+  const sortConfig = useWorkspaceSelector(state => state.sortConfig);
+  const filters = useWorkspaceSelector(state => state.filters);
+  const activeFilter = useWorkspaceSelector(state => state.activeFilter);
+  const savedFilters = useWorkspaceSelector(state => state.savedFilters);
+  const savedSearches = useWorkspaceSelector(state => state.savedSearches);
+  const searchHistory = useWorkspaceSelector(state => state.searchHistory);
+  const isSelectionMode = useWorkspaceSelector(state => state.isSelectionMode);
+  const selectedIds = useWorkspaceSelector(state => state.selectedIds);
+  const sharedExamCosts = useWorkspaceSelector(state => state.sharedExamCosts);
+
+  const {
+    setViewMode,
+    setSearchQuery,
+    requestSort,
+    setActiveFilter,
+    clearFilter,
+    saveFilter,
+    loadFilter,
+    deleteFilter,
+    loadSearch,
+    toggleSelectionMode,
+    toggleSelection,
+    selectAll: selectAllIds,
+    clearSelection,
+    setSharedExamCosts,
+  } = useWorkspaceActions();
+
   const {
     applications,
     addApplication,
@@ -73,7 +107,7 @@ const App: React.FC = () => {
     redo,
     canUndo,
     canRedo,
-  } = useApplications(showToast);
+  } = useApplications(showToast, sharedExamCosts, setSharedExamCosts);
   useAcceptanceConfetti(applications);
 
   const {
@@ -86,16 +120,14 @@ const App: React.FC = () => {
     closeFacultyModal,
   } = useAppModals();
 
-  const {
-    isSelectionMode,
-    selectedIds,
-    selectedCount,
-    toggleSelectionMode,
-    toggleSelection,
-    selectAll,
-    clearSelection,
-    getSelectedApplications,
-  } = useBulkSelection(applications);
+  const selectedCount = selectedIds.size;
+  const selectAll = useCallback(() => {
+    selectAllIds(applications.map(app => app.id));
+  }, [selectAllIds, applications]);
+
+  const getSelectedApplications = useCallback(() => {
+    return applications.filter(app => selectedIds.has(app.id));
+  }, [applications, selectedIds]);
 
   const [renameUniversityName, setRenameUniversityName] = React.useState<string | null>(null);
   const [isComparisonOpen, setIsComparisonOpen] = React.useState(false);
@@ -107,10 +139,6 @@ const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [isAIOpen, setIsAIOpen] = React.useState(false);
   const ai = useAI();
-  const [advancedSearchState, setAdvancedSearchState] = React.useState<{
-    active: boolean;
-    results: Application[];
-  }>({ active: false, results: [] });
   const [isExportConfigOpen, setIsExportConfigOpen] = React.useState(false);
   const [isKanbanConfigOpen, setIsKanbanConfigOpen] = React.useState(false);
   const [isColumnConfigOpen, setIsColumnConfigOpen] = React.useState(false);
@@ -122,89 +150,18 @@ const App: React.FC = () => {
   useLockBodyScroll(isAdvancedFilterOpen);
   useEscapeKey(isAdvancedFilterOpen, () => setIsAdvancedFilterOpen(false));
 
-  // Advanced Filtering
-  const {
-    activeFilter,
-    setActiveFilter,
-    filteredApplications: advancedFilteredApplications,
-    savedFilters,
-    saveFilter,
-    loadFilter,
-    deleteFilter,
-    clearFilter,
-  } = useAdvancedFilter(applications);
-
-  const { savedSearches, searchHistory, loadSearch } = useAdvancedSearch(applications);
-
-  // Use advanced filter if active, otherwise use basic filter
-  const applicationsToFilter = activeFilter ? advancedFilteredApplications : applications;
-
-  // Use advanced search results if available, otherwise use all applications
-  const applicationsForFilter = advancedSearchState.active
-    ? advancedSearchState.results
-    : applicationsToFilter;
-
-  const {
-    searchQuery,
-    setSearchQuery,
-    sortConfig,
-    requestSort,
-    filteredAndSortedApplications,
-  } = useSortAndFilter(applicationsForFilter);
-
-  // Search Index (using Web Worker when available)
-  const searchIndexRef = useRef<ApplicationSearchIndexWrapper | null>(null);
-  if (!searchIndexRef.current) {
-    searchIndexRef.current = new ApplicationSearchIndexWrapper();
-  }
-  const searchIndex = searchIndexRef.current;
-  const [searchResults, setSearchResults] = React.useState<Application[]>([]);
-
-  // Enhanced search with index (async with worker)
-  useEffect(() => {
-    searchIndex.updateApplications(applications).catch((error) => {
-      console.error('Failed to update search index:', error);
-    });
-  }, [applications, searchIndex]);
-
-  useEffect(() => {
-    if (!searchQuery.trim() || searchQuery.length < 2) {
-      setSearchResults([]);
-      return;
-    }
-    let cancelled = false;
-    searchIndex.search(searchQuery)
-      .then(results => {
-        if (!cancelled) {
-          setSearchResults(results);
-        }
-      })
-      .catch(error => {
-        if (!cancelled) {
-          console.error('Search error:', error);
-          setSearchResults([]);
-        }
-      });
-    return () => { cancelled = true; };
-  }, [searchIndex, searchQuery]);
-
-  useEffect(() => {
-    return () => {
-      searchIndex.destroy();
-    };
-  }, [searchIndex]);
-
-  const finalFilteredApplications = useMemo(() => {
-    if (searchQuery.trim() && searchQuery.length >= 2 && searchResults.length > 0) {
-      // Merge with current filter results
-      const indexedIds = new Set(searchResults.map(app => app.id));
-      return filteredAndSortedApplications.filter(app => indexedIds.has(app.id));
-    }
-    return filteredAndSortedApplications;
-  }, [filteredAndSortedApplications, searchQuery, searchResults]);
+  // Single unified filtered + sorted application selector consumed by every view
+  const finalFilteredApplications = useMemo(
+    () => selectFilteredAndSortedApplications(applications, {
+      searchQuery,
+      sortConfig,
+      filters,
+      activeFilter,
+    }),
+    [applications, searchQuery, sortConfig, filters, activeFilter],
+  );
 
   const [defaultProgramType, setDefaultProgramType] = useLocalStorage<ProgramType>('default-program-type', ProgramType.PhD);
-  const [viewMode, setViewMode] = useLocalStorage<ViewMode>('view-mode', 'list');
 
   const { confirmation, showConfirmation, closeConfirmation } = useConfirmation();
 
@@ -216,9 +173,6 @@ const App: React.FC = () => {
 
   // Automation
   const { executeRules } = useAutomation();
-
-  // View state
-  const viewState = useViewState(viewMode);
 
   const { applyActiveTheme } = useThemeCustomization();
 
@@ -267,18 +221,6 @@ const App: React.FC = () => {
     // Store the text and open quick capture modal - it will handle parsing
     setQuickCaptureText(text);
     setIsQuickCaptureOpen(true);
-  }, []);
-
-  const handleAdvancedSearch = React.useCallback((results: Application[], query: string) => {
-    const active = query.trim().length > 0;
-
-    setAdvancedSearchState(prev => {
-      if (prev.active === active && prev.results === results) {
-        return prev;
-      }
-
-      return { active, results };
-    });
   }, []);
 
   const handleExport = React.useCallback(async (format: 'csv' | 'json' | 'ics' | 'md' | 'pdf', selectedFields?: string[]) => {
@@ -568,26 +510,38 @@ const App: React.FC = () => {
           throw new Error('File is empty');
         }
 
-        let json: unknown;
+        let rawItems: unknown[];
+        let importedSharedExamCosts: SharedExamCosts | null = null;
+        const isCsv = file.name.toLowerCase().endsWith('.csv');
 
-        if (file.name.toLowerCase().endsWith('.csv')) {
-          json = parseCSV(result);
+        if (isCsv) {
+          rawItems = parseCSV(result);
         } else {
-          json = JSON.parse(result);
+          const parsed: unknown = JSON.parse(result);
+          if (Array.isArray(parsed)) {
+            rawItems = parsed;
+          } else if (
+            parsed &&
+            typeof parsed === 'object' &&
+            Array.isArray((parsed as Partial<DataSchema>).applications)
+          ) {
+            const migratedSchema = migrateData(parsed);
+            rawItems = migratedSchema.applications;
+            if (migratedSchema.sharedExamCosts) {
+              importedSharedExamCosts = normalizeSharedExamCosts(migratedSchema.sharedExamCosts);
+            }
+          } else {
+            throw new Error('File must contain an array of applications or a valid backup schema');
+          }
         }
 
-        // Enhanced validation
-        if (!Array.isArray(json)) {
-          throw new Error('File must contain an array of applications');
-        }
-
-        if (json.length === 0) {
+        if (rawItems.length === 0) {
           throw new Error('File contains no applications');
         }
 
         // Detect presentation (flat/label-key) exports that cannot be imported
-        if (!file.name.toLowerCase().endsWith('.csv')) {
-          const firstItem = (json as unknown[])[0];
+        if (!isCsv) {
+          const firstItem = rawItems[0];
           if (firstItem && typeof firstItem === 'object' && 'University Name' in firstItem) {
             throw new Error('This file was exported as a presentation report and cannot be imported — please use a backup JSON file instead.');
           }
@@ -595,7 +549,7 @@ const App: React.FC = () => {
 
         // Validate each application
         const validationErrors: string[] = [];
-        const validApplications = (json as unknown[]).filter((item: unknown, index: number) => {
+        const validRawApplications = rawItems.filter((item: unknown, index: number) => {
           if (!item || typeof item !== 'object') {
             validationErrors.push(`Item ${index + 1}: Not a valid object`);
             return false;
@@ -611,21 +565,25 @@ const App: React.FC = () => {
           return true;
         });
 
-        if (validApplications.length === 0) {
+        if (validRawApplications.length === 0) {
           throw new Error(`No valid applications found. Errors: ${validationErrors.slice(0, 3).join('; ')}`);
         }
 
-        if (validationErrors.length > 0 && validApplications.length < json.length) {
+        // Migrate and normalize all imported applications to the current schema version
+        const migratedImport = migrateData(validRawApplications);
+        const validApplications = migratedImport.applications.map(ensureApplicationDefaults);
+
+        if (validationErrors.length > 0 && validApplications.length < rawItems.length) {
           showToast('warning', `${validationErrors.length} invalid application(s) were skipped. ${validApplications.length} valid application(s) will be imported.`, 'Import Warning', 8000);
         }
 
-        if (file.name.toLowerCase().endsWith('.csv')) {
+        if (isCsv) {
           showConfirmation(
             'Import CSV Data',
             `Found ${validApplications.length} valid application(s). This will ADD them to your current list. Proceed?`,
             () => {
               try {
-                mergeApplications(validApplications as Application[]);
+                mergeApplications(validApplications);
                 showToast('success', `Successfully imported ${validApplications.length} application(s)`, 'Import Success');
               } catch (error) {
                 showToast('error', error instanceof Error ? error.message : 'Failed to import applications', 'Import Error');
@@ -639,7 +597,10 @@ const App: React.FC = () => {
             `Found ${validApplications.length} valid application(s). This will OVERWRITE your current data. Are you sure you want to proceed?`,
             () => {
               try {
-                importApplications(validApplications as Application[]);
+                importApplications(validApplications);
+                if (importedSharedExamCosts) {
+                  setSharedExamCosts(importedSharedExamCosts);
+                }
                 showToast('success', `Successfully imported ${validApplications.length} application(s)`, 'Import Success');
               } catch (error) {
                 showToast('error', error instanceof Error ? error.message : 'Failed to import applications', 'Import Error');
@@ -663,7 +624,7 @@ const App: React.FC = () => {
     };
 
     reader.readAsText(file);
-  }, [showToast, showConfirmation, mergeApplications, importApplications]);
+  }, [showToast, showConfirmation, mergeApplications, importApplications, setSharedExamCosts]);
 
   const updateApplicationWithAutomation = React.useCallback((updatedApp: Application) => {
     const app = applications.find(a => a.id === updatedApp.id);
@@ -701,7 +662,6 @@ const App: React.FC = () => {
     };
   }, []);
 
-  const currentViewState = viewState.getViewState();
   const viewPresetCurrentState = useMemo(() => ({
     sortConfig,
     filters: {},
@@ -765,7 +725,6 @@ const App: React.FC = () => {
           onQuickCapture={handleQuickCapture}
           onOpenAI={handleOpenAI}
           applications={applications}
-          onSearch={handleAdvancedSearch}
         />
 
         <BulkSelectionProvider value={{
@@ -790,8 +749,7 @@ const App: React.FC = () => {
               sortConfig={sortConfig}
               requestSort={requestSort}
               searchQuery={searchQuery}
-              hasActiveAdvancedSearch={advancedSearchState.active}
-              setSearchQuery={setSearchQuery}
+              hasActiveFilter={Boolean(activeFilter)}
               handleDragEnd={handleDragEnd}
               selectedCount={selectedCount}
               toggleSelectionMode={toggleSelectionMode}
@@ -800,6 +758,7 @@ const App: React.FC = () => {
               onBulkStatusChange={handleBulkStatusChange}
               onBulkDelete={handleBulkDelete}
               onBulkCompare={handleBulkCompare}
+              onAddFaculty={openFacultyModal}
               ai={ai}
               onConfigureAI={handleOpenAISettings}
             />
@@ -852,6 +811,10 @@ const App: React.FC = () => {
             isOpen={true}
             onClose={handleCloseComparison}
             applications={getSelectedApplications()}
+            onEdit={(app) => {
+              setIsComparisonOpen(false);
+              openModal(app);
+            }}
           />
         )}
       </Suspense>
@@ -1010,5 +973,11 @@ const App: React.FC = () => {
     </MotionConfig>
   );
 };
+
+const App: React.FC = () => (
+  <WorkspaceStoreProvider>
+    <AppShell />
+  </WorkspaceStoreProvider>
+);
 
 export default App;

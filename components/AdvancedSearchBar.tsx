@@ -2,12 +2,13 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useAdvancedSearch } from '../hooks/useAdvancedSearch';
 import { useDebounce } from '../hooks/useDebounce';
 import { Application } from '../types';
+import { useOptionalWorkspaceSelector, useOptionalWorkspaceStore } from '../contexts/WorkspaceStoreContext';
 import Tooltip from './Tooltip';
 import { MaterialIcon, formInputSmClass, formInputClass, formPrimaryBtnClass, formSecondaryBtnClass } from './ApplicationFormUI';
 
 interface AdvancedSearchBarProps {
   applications: Application[];
-  onSearch: (results: Application[], query: string) => void;
+  onSearch?: (results: Application[], query: string) => void;
   placeholder?: string;
 }
 
@@ -16,8 +17,13 @@ const AdvancedSearchBar: React.FC<AdvancedSearchBarProps> = ({
   onSearch,
   placeholder = 'Search... (use field:value, -exclude, "exact", ~fuzzy)',
 }) => {
-  const { search, savedSearches, searchHistory, saveSearch, loadSearch, deleteSearch } = useAdvancedSearch(applications);
-  const [query, setQuery] = useState('');
+  const store = useOptionalWorkspaceStore();
+  const storeQuery = useOptionalWorkspaceSelector(s => s.searchQuery, '');
+  const storeSavedSearches = useOptionalWorkspaceSelector(s => s.savedSearches, []);
+  const storeSearchHistory = useOptionalWorkspaceSelector(s => s.searchHistory, []);
+
+  const fallback = useAdvancedSearch(applications);
+  const [localQuery, setLocalQuery] = useState(store ? storeQuery : '');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [showSavedSearches, setShowSavedSearches] = useState(false);
   const [highlightedIdx, setHighlightedIdx] = useState(-1);
@@ -26,16 +32,38 @@ const AdvancedSearchBar: React.FC<AdvancedSearchBarProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // Sync external store searchQuery updates (e.g. from Command Palette or preset load)
+  useEffect(() => {
+    if (store) {
+      setLocalQuery(prev => (prev === storeQuery ? prev : storeQuery));
+    }
+  }, [store, storeQuery]);
+
+  const query = localQuery;
+  const setQuery = (next: string) => {
+    setLocalQuery(next);
+    if (store) {
+      store.dispatch({ type: 'SET_SEARCH_QUERY', query: next });
+    }
+  };
+
+  const savedSearches = store ? storeSavedSearches : fallback.savedSearches;
+  const searchHistory = store ? storeSearchHistory : fallback.searchHistory;
+
   const debouncedQuery = useDebounce(query, 200);
 
   useEffect(() => {
+    if (store && debouncedQuery.trim()) {
+      store.dispatch({ type: 'ADD_SEARCH_HISTORY', query: debouncedQuery.trim() });
+    }
+    if (!onSearch) return;
     if (debouncedQuery.trim()) {
-      const results = search(debouncedQuery);
+      const results = fallback.search(debouncedQuery);
       onSearch(results, debouncedQuery);
     } else {
       onSearch(applications, debouncedQuery);
     }
-  }, [debouncedQuery, applications, search, onSearch]);
+  }, [debouncedQuery, applications, fallback.search, onSearch, store]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -51,17 +79,47 @@ const AdvancedSearchBar: React.FC<AdvancedSearchBarProps> = ({
 
   const handleSave = () => {
     if (saveName.trim() && query.trim()) {
-      saveSearch(saveName.trim(), query);
+      if (store) {
+        store.dispatch({
+          type: 'SAVE_SEARCH',
+          search: {
+            id: crypto.randomUUID(),
+            name: saveName.trim(),
+            query,
+            createdAt: new Date().toISOString(),
+            useCount: 0,
+          },
+        });
+      } else {
+        fallback.saveSearch(saveName.trim(), query);
+      }
       setSaveName('');
       setSaveDialogOpen(false);
     }
   };
 
   const handleLoad = (id: string) => {
-    const loadedQuery = loadSearch(id);
+    if (store) {
+      const saved = savedSearches.find(s => s.id === id);
+      if (saved) {
+        store.dispatch({ type: 'RECORD_SEARCH_USE', id });
+        setQuery(saved.query);
+        setShowSavedSearches(false);
+      }
+      return;
+    }
+    const loadedQuery = fallback.loadSearch(id);
     if (loadedQuery) {
       setQuery(loadedQuery);
       setShowSavedSearches(false);
+    }
+  };
+
+  const deleteSearch = (id: string) => {
+    if (store) {
+      store.dispatch({ type: 'DELETE_SEARCH', id });
+    } else {
+      fallback.deleteSearch(id);
     }
   };
 

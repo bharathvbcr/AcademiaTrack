@@ -1,6 +1,26 @@
-import { ApplicationStatus, ApplicationFeeWaiverStatus, TestStatus, FacultyContactStatus, ProgramType, DocumentStatus, RecommenderStatus, ScholarshipStatus } from './types';
+import { ApplicationStatus, ApplicationFeeWaiverStatus, TestStatus, FacultyContactStatus, ProgramType, DocumentStatus, RecommenderStatus, ScholarshipStatus, SharedExamCosts } from './types';
 import { Application } from './types';
 import { getDaysUntil } from './utils/dateUtils';
+
+export const SUPPORTED_CURRENCIES: { code: string; label: string; symbol: string }[] = [
+  { code: 'USD', label: 'USD ($)', symbol: '$' },
+  { code: 'EUR', label: 'EUR (€)', symbol: '€' },
+  { code: 'GBP', label: 'GBP (£)', symbol: '£' },
+  { code: 'CAD', label: 'CAD (CA$)', symbol: 'CA$' },
+  { code: 'AUD', label: 'AUD (A$)', symbol: 'A$' },
+  { code: 'CHF', label: 'CHF (CHF)', symbol: 'CHF ' },
+  { code: 'JPY', label: 'JPY (¥)', symbol: '¥' },
+  { code: 'INR', label: 'INR (₹)', symbol: '₹' },
+  { code: 'SGD', label: 'SGD (S$)', symbol: 'S$' },
+  { code: 'CNY', label: 'CNY (¥)', symbol: '¥' },
+];
+
+export const DEFAULT_SHARED_EXAM_COSTS: SharedExamCosts = {
+  greExamFee: 0,
+  englishExamFee: 0,
+  otherExamFees: 0,
+  currency: 'USD',
+};
 
 export const PROGRAM_TYPE_OPTIONS: ProgramType[] = [
   ProgramType.PhD,

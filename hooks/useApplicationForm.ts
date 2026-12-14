@@ -21,6 +21,8 @@ export const emptyApplication: Application = {
     admissionTerm: null,
     admissionYear: null,
     applicationFee: 0,
+    currency: 'USD',
+    estimatedTuition: undefined,
     feeWaiverStatus: ApplicationFeeWaiverStatus.NotRequested,
     portalLink: '',
     documents: {
@@ -107,6 +109,8 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
                     ...rest,
                     programType: applicationToEdit.programType || ProgramType.PhD,
                     customProgramType: applicationToEdit.customProgramType || '',
+                    currency: applicationToEdit.currency || 'USD',
+                    estimatedTuition: applicationToEdit.estimatedTuition,
                     facultyContacts: migratedFaculty,
                     documents: normalizedDocs,
                     gre: {
@@ -141,7 +145,14 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
 
     const handleNumericChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
         const { name, value } = e.target;
-        setAppData(prev => ({ ...prev, [name]: value === '' ? 0 : Math.max(0, parseInt(value, 10)) }));
+        if (name === 'estimatedTuition') {
+            setAppData(prev => ({
+                ...prev,
+                estimatedTuition: value === '' ? undefined : Math.max(0, parseInt(value, 10) || 0),
+            }));
+            return;
+        }
+        setAppData(prev => ({ ...prev, [name]: value === '' ? 0 : Math.max(0, parseInt(value, 10) || 0) }));
     }, []);
 
     const handleCheckboxChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {

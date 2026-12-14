@@ -2,14 +2,16 @@ import React, { useState, useMemo } from 'react';
 import { Application, FacultyContact, FacultyContactStatus } from '../types';
 import { FACULTY_CONTACT_STATUS_OPTIONS, FACULTY_CONTACT_STATUS_COLORS } from '../constants';
 import { sanitizeURL } from '../utils';
-import { MaterialIcon, formInputClass, formActionBtnClass } from './ApplicationFormUI';
+import { MaterialIcon, formInputClass } from './ApplicationFormUI';
 import { useConfirmation } from '../hooks/useConfirmation';
 import ConfirmationModal from './ConfirmationModal';
+import EditableResourceTable, { ResourceColumn } from './EditableResourceTable';
 
 interface FacultyViewProps {
     applications: Application[];
     updateApplication: (app: Application) => void;
     openModal: (app: Application) => void;
+    onAddFaculty?: () => void;
 }
 
 interface FacultyWithContext extends FacultyContact {
@@ -18,12 +20,26 @@ interface FacultyWithContext extends FacultyContact {
     programName: string;
 }
 
-const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplication, openModal }) => {
+interface FacultyEditDraft {
+    name: string;
+    email: string;
+    researchArea: string;
+    contactDate: string;
+}
+
+const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplication, openModal, onAddFaculty }) => {
     const { confirmation, showConfirmation, closeConfirmation } = useConfirmation();
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<FacultyContactStatus | 'all'>('all');
     const [sortBy, setSortBy] = useState<'name' | 'university' | 'status' | 'contactDate'>('university');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+
+    // Inline quick-add fallback when onAddFaculty is not passed (e.g. standalone rendering)
+    const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+    const [newFacultyAppId, setNewFacultyAppId] = useState('');
+    const [newFacultyName, setNewFacultyName] = useState('');
+    const [newFacultyEmail, setNewFacultyEmail] = useState('');
+    const [newFacultyArea, setNewFacultyArea] = useState('');
 
     // Extract all faculty contacts with their parent application context
     const allFaculty = useMemo((): FacultyWithContext[] => {
@@ -45,7 +61,6 @@ const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplicati
     const filteredFaculty = useMemo(() => {
         let result = [...allFaculty];
 
-        // Search filter
         if (searchQuery) {
             const query = searchQuery.toLowerCase();
             result = result.filter(f =>
@@ -56,12 +71,10 @@ const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplicati
             );
         }
 
-        // Status filter
         if (statusFilter !== 'all') {
             result = result.filter(f => f.contactStatus === statusFilter);
         }
 
-        // Sort
         result.sort((a, b) => {
             let comparison = 0;
             switch (sortBy) {
@@ -74,11 +87,12 @@ const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplicati
                 case 'status':
                     comparison = a.contactStatus.localeCompare(b.contactStatus);
                     break;
-                case 'contactDate':
+                case 'contactDate': {
                     const dateA = a.contactDate ? new Date(a.contactDate).getTime() : 0;
                     const dateB = b.contactDate ? new Date(b.contactDate).getTime() : 0;
                     comparison = dateA - dateB;
                     break;
+                }
             }
             return sortOrder === 'asc' ? comparison : -comparison;
         });
@@ -98,13 +112,34 @@ const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplicati
         return counts;
     }, [allFaculty]);
 
-    // Handle status change
     const handleStatusChange = (faculty: FacultyWithContext, newStatus: FacultyContactStatus) => {
         const app = applications.find(a => a.id === faculty.applicationId);
         if (!app) return;
 
         const updatedContacts = app.facultyContacts.map(c =>
             c.id === faculty.id ? { ...c, contactStatus: newStatus } : c
+        );
+
+        updateApplication({
+            ...app,
+            facultyContacts: updatedContacts,
+        });
+    };
+
+    const handleSaveEdit = (faculty: FacultyWithContext, draft: FacultyEditDraft) => {
+        const app = applications.find(a => a.id === faculty.applicationId);
+        if (!app) return;
+
+        const updatedContacts = app.facultyContacts.map(c =>
+            c.id === faculty.id
+                ? {
+                    ...c,
+                    name: draft.name.trim() || c.name,
+                    email: draft.email.trim(),
+                    researchArea: draft.researchArea.trim(),
+                    contactDate: draft.contactDate || null,
+                }
+                : c
         );
 
         updateApplication({
@@ -129,7 +164,6 @@ const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplicati
         );
     };
 
-    // Navigate to parent application
     const handleViewApplication = (faculty: FacultyWithContext) => {
         const app = applications.find(a => a.id === faculty.applicationId);
         if (app) {
@@ -137,19 +171,229 @@ const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplicati
         }
     };
 
-    const toggleSort = (field: typeof sortBy) => {
-        if (sortBy === field) {
+    const handleAddTrigger = () => {
+        if (onAddFaculty) {
+            onAddFaculty();
+            return;
+        }
+        setNewFacultyAppId(applications[0]?.id || '');
+        setIsQuickAddOpen(prev => !prev);
+    };
+
+    const handleQuickAddSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        const targetId = newFacultyAppId || applications[0]?.id;
+        const app = applications.find(a => a.id === targetId);
+        if (!app || !newFacultyName.trim()) return;
+
+        const newContact: FacultyContact = {
+            id: crypto.randomUUID(),
+            name: newFacultyName.trim(),
+            email: newFacultyEmail.trim(),
+            website: '',
+            researchArea: newFacultyArea.trim(),
+            contactStatus: FacultyContactStatus.NotContacted,
+            contactDate: null,
+            interviewDate: null,
+            interviewNotes: '',
+            questions: '',
+            answers: '',
+        };
+
+        updateApplication({
+            ...app,
+            facultyContacts: [...(app.facultyContacts || []), newContact],
+        });
+
+        setNewFacultyName('');
+        setNewFacultyEmail('');
+        setNewFacultyArea('');
+        setIsQuickAddOpen(false);
+    };
+
+    const toggleSort = (field: string) => {
+        const typedField = field as typeof sortBy;
+        if (sortBy === typedField) {
             setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
         } else {
-            setSortBy(field);
+            setSortBy(typedField);
             setSortOrder('asc');
         }
     };
 
-    const getSortIcon = (field: typeof sortBy) => {
-        if (sortBy !== field) return 'unfold_more';
-        return sortOrder === 'asc' ? 'arrow_upward' : 'arrow_downward';
-    };
+    const columns: ResourceColumn<FacultyWithContext, FacultyEditDraft>[] = [
+        {
+            id: 'university',
+            label: 'University',
+            sortable: true,
+            renderCell: (faculty) => (
+                <>
+                    <div className="font-medium text-[#f4f4f5] truncate max-w-[200px]">
+                        {faculty.universityName}
+                    </div>
+                    <div className="text-xs text-[#a1a1aa] truncate max-w-[200px]">
+                        {faculty.programName}
+                    </div>
+                </>
+            ),
+        },
+        {
+            id: 'name',
+            label: 'Faculty Name',
+            sortable: true,
+            renderCell: (faculty) => (
+                <>
+                    <div className="font-medium text-[#f4f4f5]">{faculty.name}</div>
+                    {faculty.email && (
+                        <a href={`mailto:${faculty.email}`} className="text-xs text-blue-400 hover:underline">
+                            {faculty.email}
+                        </a>
+                    )}
+                </>
+            ),
+            renderEditCell: (draft, setDraft) => (
+                <div className="space-y-1.5 min-w-[160px]">
+                    <input
+                        type="text"
+                        aria-label="Faculty name"
+                        value={draft.name}
+                        onChange={(e) => setDraft(prev => ({ ...prev, name: e.target.value }))}
+                        className={`${formInputClass} py-1 text-sm`}
+                        placeholder="Faculty Name"
+                    />
+                    <input
+                        type="email"
+                        aria-label="Faculty email"
+                        value={draft.email}
+                        onChange={(e) => setDraft(prev => ({ ...prev, email: e.target.value }))}
+                        className={`${formInputClass} py-1 text-xs`}
+                        placeholder="Email"
+                    />
+                </div>
+            ),
+        },
+        {
+            id: 'researchArea',
+            label: 'Research Area',
+            renderCell: (faculty) => (
+                <div className="text-sm text-[#a1a1aa] truncate max-w-[200px]">
+                    {faculty.researchArea || '-'}
+                </div>
+            ),
+            renderEditCell: (draft, setDraft) => (
+                <input
+                    type="text"
+                    aria-label="Research area"
+                    value={draft.researchArea}
+                    onChange={(e) => setDraft(prev => ({ ...prev, researchArea: e.target.value }))}
+                    className={`${formInputClass} py-1 text-sm min-w-[140px]`}
+                    placeholder="Research Area"
+                />
+            ),
+        },
+        {
+            id: 'status',
+            label: 'Status',
+            sortable: true,
+            renderCell: (faculty) => (
+                <select
+                    value={faculty.contactStatus}
+                    onChange={(e) => handleStatusChange(faculty, e.target.value as FacultyContactStatus)}
+                    className={`text-xs font-medium px-2.5 py-1 rounded-full border cursor-pointer ${FACULTY_CONTACT_STATUS_COLORS[faculty.contactStatus]}`}
+                    aria-label={`Change contact status for ${faculty.name}`}
+                    title={`Change contact status for ${faculty.name}`}
+                >
+                    {FACULTY_CONTACT_STATUS_OPTIONS.map(status => (
+                        <option key={status} value={status}>{status}</option>
+                    ))}
+                </select>
+            ),
+        },
+        {
+            id: 'contactDate',
+            label: 'Contact Date',
+            sortable: true,
+            renderCell: (faculty) => (
+                <span className="text-sm text-[#a1a1aa]">
+                    {faculty.contactDate
+                        ? new Date(faculty.contactDate).toLocaleDateString()
+                        : '-'}
+                </span>
+            ),
+            renderEditCell: (draft, setDraft) => (
+                <input
+                    type="date"
+                    aria-label="Contact date"
+                    value={draft.contactDate}
+                    onChange={(e) => setDraft(prev => ({ ...prev, contactDate: e.target.value }))}
+                    className={`${formInputClass} py-1 text-xs [color-scheme:dark]`}
+                />
+            ),
+        },
+    ];
+
+    const quickAddForm = isQuickAddOpen && !onAddFaculty && (
+        <form onSubmit={handleQuickAddSubmit} className="liquid-glass-card p-4 rounded-2xl grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <label className="block space-y-1">
+                <span className="text-xs text-[#a1a1aa]">Application</span>
+                <select
+                    value={newFacultyAppId}
+                    onChange={(e) => setNewFacultyAppId(e.target.value)}
+                    className={`${formInputClass} py-2 text-sm`}
+                    required
+                >
+                    {applications.map(app => (
+                        <option key={app.id} value={app.id}>{app.universityName} — {app.programName}</option>
+                    ))}
+                </select>
+            </label>
+            <label className="block space-y-1">
+                <span className="text-xs text-[#a1a1aa]">Faculty Name</span>
+                <input
+                    type="text"
+                    value={newFacultyName}
+                    onChange={(e) => setNewFacultyName(e.target.value)}
+                    placeholder="Dr. Jane Doe"
+                    className={`${formInputClass} py-2 text-sm`}
+                    required
+                />
+            </label>
+            <label className="block space-y-1">
+                <span className="text-xs text-[#a1a1aa]">Email / Research Area</span>
+                <div className="flex gap-2">
+                    <input
+                        type="email"
+                        value={newFacultyEmail}
+                        onChange={(e) => setNewFacultyEmail(e.target.value)}
+                        placeholder="Email"
+                        className={`${formInputClass} py-2 text-sm`}
+                    />
+                    <input
+                        type="text"
+                        value={newFacultyArea}
+                        onChange={(e) => setNewFacultyArea(e.target.value)}
+                        placeholder="Area"
+                        className={`${formInputClass} py-2 text-sm`}
+                    />
+                </div>
+            </label>
+            <div className="flex gap-2">
+                <button
+                    type="submit"
+                    className="flex-1 px-4 py-2 rounded-xl bg-[#dc2626] text-white text-sm font-semibold hover:bg-[#b91c1c]"
+                >
+                    Save
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setIsQuickAddOpen(false)}
+                    className="px-3 py-2 rounded-xl border border-[#27272a] text-sm text-[#a1a1aa] hover:text-[#f4f4f5]"
+                >
+                    Cancel
+                </button>
+            </div>
+        </form>
+    );
 
     return (
         <div className="space-y-6">
@@ -158,10 +402,11 @@ const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplicati
                 {FACULTY_CONTACT_STATUS_OPTIONS.map(status => (
                     <button
                         key={status}
+                        type="button"
                         onClick={() => setStatusFilter(statusFilter === status ? 'all' : status)}
                         className={`p-3 rounded-xl border transition-all ${statusFilter === status
-                                ? 'ring-2 ring-red-500 ring-offset-2 ring-offset-[#09090b]'
-                                : 'hover:shadow-md'
+                            ? 'ring-2 ring-red-500 ring-offset-2 ring-offset-[#09090b]'
+                            : 'hover:shadow-md'
                             } ${FACULTY_CONTACT_STATUS_COLORS[status]} border-current`}
                     >
                         <div className="text-2xl font-bold">{statusCounts[status]}</div>
@@ -170,189 +415,55 @@ const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplicati
                 ))}
             </div>
 
-            {/* Search and Filter Bar */}
-            <div className="flex flex-col sm:flex-row gap-3">
-                <div className="relative flex-1">
-                    <MaterialIcon name="search" className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a1a1aa]" />
-                    <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search faculty by name, university, research area, or email..."
-                        className={`${formInputClass} pl-10 pr-10 py-2.5 rounded-xl focus:ring-offset-2 focus:ring-offset-[#09090b]`}
-                    />
-                    {searchQuery && (
-                        <button
-                            onClick={() => setSearchQuery('')}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#a1a1aa] hover:text-[#a1a1aa]"
-                            aria-label="Clear search"
-                            title="Clear search"
+            <EditableResourceTable<FacultyWithContext, FacultyEditDraft>
+                items={filteredFaculty}
+                totalCount={allFaculty.length}
+                resourceLabel="faculty contacts"
+                getRowKey={(faculty) => `${faculty.applicationId}-${faculty.id}`}
+                getItemName={(faculty) => faculty.name}
+                columns={columns}
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onToggleSort={toggleSort}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchPlaceholder="Search faculty by name, university, research area, or email..."
+                hasActiveFilter={statusFilter !== 'all' || searchQuery.length > 0}
+                onClearFilter={() => {
+                    setStatusFilter('all');
+                    setSearchQuery('');
+                }}
+                addButtonLabel="Add Faculty"
+                onAdd={handleAddTrigger}
+                addDisabled={!onAddFaculty && applications.length === 0}
+                headerExtra={quickAddForm}
+                emptyIcon="person_search"
+                emptyMessage="No faculty contacts yet. Add a faculty contact to start tracking outreach."
+                filteredEmptyMessage="No faculty contacts match your search criteria."
+                createDraft={(faculty) => ({
+                    name: faculty.name,
+                    email: faculty.email || '',
+                    researchArea: faculty.researchArea || '',
+                    contactDate: faculty.contactDate ? faculty.contactDate.slice(0, 10) : '',
+                })}
+                onSaveEdit={handleSaveEdit}
+                onViewApplication={handleViewApplication}
+                onDelete={handleDelete}
+                renderExtraActions={(faculty) =>
+                    faculty.website ? (
+                        <a
+                            href={sanitizeURL(faculty.website)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 text-[#a1a1aa] hover:text-blue-400 rounded-lg hover:bg-[#27272a] transition-colors"
+                            title="Visit Website"
                         >
-                            <MaterialIcon name="close" className="text-lg" />
-                        </button>
-                    )}
-                </div>
-                {statusFilter !== 'all' && (
-                    <button
-                        onClick={() => setStatusFilter('all')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:ring-offset-2 focus:ring-offset-[#09090b] ${formActionBtnClass}`}
-                    >
-                        <MaterialIcon name="filter_alt_off" className="text-lg" />
-                        Clear Filter
-                    </button>
-                )}
-            </div>
+                            <MaterialIcon name="open_in_new" className="text-lg" />
+                        </a>
+                    ) : null
+                }
+            />
 
-            {/* Faculty Table */}
-            {filteredFaculty.length === 0 ? (
-                <div className="text-center py-12 liquid-glass-card rounded-2xl">
-                    <MaterialIcon name="person_search" className="text-6xl text-[#a1a1aa]/50" />
-                    <p className="mt-4 text-[#a1a1aa]">
-                        {allFaculty.length === 0
-                            ? 'No faculty contacts yet. Add faculty contacts to your applications to see them here.'
-                            : 'No faculty contacts match your search criteria.'}
-                    </p>
-                </div>
-            ) : (
-                <div className="liquid-glass-card rounded-2xl overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="w-full">
-                            <thead className="bg-[#27272a]/50">
-                                <tr>
-                                    <th className="px-4 py-3 text-left">
-                                        <button
-                                            onClick={() => toggleSort('university')}
-                                            className="flex items-center gap-1 text-xs font-semibold text-[#a1a1aa] uppercase tracking-wider hover:text-[#f4f4f5] hover:text-[#f4f4f5]"
-                                        >
-                                            University
-                                            <MaterialIcon name={getSortIcon('university')} className="text-sm" />
-                                        </button>
-                                    </th>
-                                    <th className="px-4 py-3 text-left">
-                                        <button
-                                            onClick={() => toggleSort('name')}
-                                            className="flex items-center gap-1 text-xs font-semibold text-[#a1a1aa] uppercase tracking-wider hover:text-[#f4f4f5] hover:text-[#f4f4f5]"
-                                        >
-                                            Faculty Name
-                                            <MaterialIcon name={getSortIcon('name')} className="text-sm" />
-                                        </button>
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-semibold text-[#a1a1aa] uppercase tracking-wider">
-                                        Research Area
-                                    </th>
-                                    <th className="px-4 py-3 text-left">
-                                        <button
-                                            onClick={() => toggleSort('status')}
-                                            className="flex items-center gap-1 text-xs font-semibold text-[#a1a1aa] uppercase tracking-wider hover:text-[#f4f4f5] hover:text-[#f4f4f5]"
-                                        >
-                                            Status
-                                            <MaterialIcon name={getSortIcon('status')} className="text-sm" />
-                                        </button>
-                                    </th>
-                                    <th className="px-4 py-3 text-left">
-                                        <button
-                                            onClick={() => toggleSort('contactDate')}
-                                            className="flex items-center gap-1 text-xs font-semibold text-[#a1a1aa] uppercase tracking-wider hover:text-[#f4f4f5] hover:text-[#f4f4f5]"
-                                        >
-                                            Contact Date
-                                            <MaterialIcon name={getSortIcon('contactDate')} className="text-sm" />
-                                        </button>
-                                    </th>
-                                    <th className="px-4 py-3 text-right text-xs font-semibold text-[#a1a1aa] uppercase tracking-wider">
-                                        Actions
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-[#27272a]">
-                                {filteredFaculty.map((faculty) => (
-                                    <tr key={`${faculty.applicationId}-${faculty.id}`} className="hover:bg-[#27272a]/30 transition-colors">
-                                        <td className="px-4 py-3">
-                                            <div className="font-medium text-[#f4f4f5] truncate max-w-[200px]">
-                                                {faculty.universityName}
-                                            </div>
-                                            <div className="text-xs text-[#a1a1aa] truncate max-w-[200px]">
-                                                {faculty.programName}
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <div className="font-medium text-[#f4f4f5]">
-                                                {faculty.name}
-                                            </div>
-                                            {faculty.email && (
-                                                <a
-                                                    href={`mailto:${faculty.email}`}
-                                                    className="text-xs text-blue-400 hover:underline"
-                                                >
-                                                    {faculty.email}
-                                                </a>
-                                            )}
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <div className="text-sm text-[#a1a1aa] truncate max-w-[200px]">
-                                                {faculty.researchArea || '-'}
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <select
-                                                value={faculty.contactStatus}
-                                                onChange={(e) => handleStatusChange(faculty, e.target.value as FacultyContactStatus)}
-                                                className={`text-xs font-medium px-2.5 py-1 rounded-full border cursor-pointer ${FACULTY_CONTACT_STATUS_COLORS[faculty.contactStatus]}`}
-                                                aria-label={`Change contact status for ${faculty.name}`}
-                                                title={`Change contact status for ${faculty.name}`}
-                                            >
-                                                {FACULTY_CONTACT_STATUS_OPTIONS.map(status => (
-                                                    <option key={status} value={status}>{status}</option>
-                                                ))}
-                                            </select>
-                                        </td>
-                                        <td className="px-4 py-3 text-sm text-[#a1a1aa]">
-                                            {faculty.contactDate
-                                                ? new Date(faculty.contactDate).toLocaleDateString()
-                                                : '-'}
-                                        </td>
-                                        <td className="px-4 py-3 text-right">
-                                            <div className="flex items-center justify-end gap-1">
-                                                {faculty.website && (
-                                                    <a
-                                                        href={sanitizeURL(faculty.website)}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        className="p-1.5 text-[#a1a1aa] hover:text-blue-400 rounded-lg hover:bg-[#27272a] transition-colors"
-                                                        title="Visit Website"
-                                                    >
-                                                        <MaterialIcon name="open_in_new" className="text-lg" />
-                                                    </a>
-                                                )}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleViewApplication(faculty)}
-                                                    className="p-1.5 text-[#a1a1aa] hover:text-[#f4f4f5] rounded-lg hover:bg-[#27272a] transition-colors"
-                                                    title="View Application"
-                                                    aria-label={`View application for ${faculty.name}`}
-                                                >
-                                                    <MaterialIcon name="visibility" className="text-lg" />
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleDelete(faculty)}
-                                                    className="p-1.5 text-[#a1a1aa] hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-colors"
-                                                    title="Delete contact"
-                                                    aria-label={`Delete ${faculty.name}`}
-                                                >
-                                                    <MaterialIcon name="delete" className="text-lg" />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    <div className="px-4 py-3 border-t border-[#27272a] text-sm text-[#a1a1aa]">
-                        Showing {filteredFaculty.length} of {allFaculty.length} faculty contacts
-                    </div>
-                </div>
-            )}
             <ConfirmationModal
                 isOpen={confirmation.isOpen}
                 onClose={closeConfirmation}

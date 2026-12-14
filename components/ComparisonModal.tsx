@@ -11,6 +11,7 @@ interface ComparisonModalProps {
     isOpen: boolean;
     onClose: () => void;
     applications: Application[];
+    onEdit?: (app: Application) => void;
 }
 
 const stickyLabelClass =
@@ -18,7 +19,7 @@ const stickyLabelClass =
 const cellClass = 'px-5 py-3.5 text-sm text-[#a1a1aa]';
 const sectionRowClass = 'bg-[#09090b]/60';
 
-const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, applications }) => {
+const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, applications, onEdit }) => {
     useLockBodyScroll(isOpen);
     useEscapeKey(isOpen, onClose);
     if (!isOpen) return null;
@@ -68,8 +69,22 @@ const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, appl
                                         </th>
                                         {applications.map(app => (
                                             <th key={app.id} scope="col" className="px-5 py-4 text-left text-xs font-semibold text-[#f4f4f5] uppercase tracking-wider min-w-[200px]">
-                                                <div className="line-clamp-2">{app.universityName}</div>
-                                                <div className="text-[10px] font-normal text-[#a1a1aa] normal-case mt-0.5">{app.programName}</div>
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <div className="line-clamp-2">{app.universityName}</div>
+                                                        <div className="text-[10px] font-normal text-[#a1a1aa] normal-case mt-0.5">{app.programName}</div>
+                                                    </div>
+                                                    {onEdit && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onEdit(app)}
+                                                            aria-label={`Edit ${app.universityName}`}
+                                                            className="p-1.5 rounded-lg text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors shrink-0"
+                                                        >
+                                                            <MaterialIcon name="edit" className="text-base" />
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </th>
                                         ))}
                                     </tr>
@@ -114,7 +129,18 @@ const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, appl
                                         <td className={stickyLabelClass}>App Fee</td>
                                         {applications.map(app => (
                                             <td key={app.id} className={cellClass}>
-                                                {formatCurrency(app.applicationFee)} ({app.feeWaiverStatus})
+                                                {formatCurrency(app.applicationFee, app.currency || 'USD')} ({app.feeWaiverStatus})
+                                            </td>
+                                        ))}
+                                    </tr>
+
+                                    <tr>
+                                        <td className={stickyLabelClass}>Estimated Tuition</td>
+                                        {applications.map(app => (
+                                            <td key={app.id} className={cellClass}>
+                                                {typeof app.estimatedTuition === 'number' && app.estimatedTuition > 0
+                                                    ? formatCurrency(app.estimatedTuition, app.currency || 'USD')
+                                                    : <span className="text-[#71717a]">Not set</span>}
                                             </td>
                                         ))}
                                     </tr>
@@ -126,7 +152,10 @@ const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, appl
                                                 {app.financialOffer ? (
                                                     <div className="flex flex-col">
                                                         <span className="font-semibold text-emerald-400">
-                                                            {formatCurrency(app.financialOffer.stipendAmount)}
+                                                            {formatCurrency(
+                                                                app.financialOffer.stipendAmount,
+                                                                app.financialOffer.currency || app.currency || 'USD'
+                                                            )}
                                                         </span>
                                                         <span className="text-xs text-[#71717a]">
                                                             /{app.financialOffer.stipendFrequency}

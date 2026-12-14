@@ -11,10 +11,10 @@ interface SortConfig {
 interface ListControlsProps {
   sortConfig: SortConfig;
   requestSort: (key: SortKey) => void;
-  searchQuery: string;
-  onSearchChange: (query: string) => void;
   groupByUniversity?: boolean;
   onToggleGroupByUniversity?: () => void;
+  isSelectionMode?: boolean;
+  onToggleSelectionMode?: () => void;
 }
 
 const SortChip: React.FC<{
@@ -47,10 +47,10 @@ const SortChip: React.FC<{
 const ListControls: React.FC<ListControlsProps> = ({
   sortConfig,
   requestSort,
-  searchQuery,
-  onSearchChange,
   groupByUniversity = false,
   onToggleGroupByUniversity,
+  isSelectionMode = false,
+  onToggleSelectionMode,
 }) => {
   return (
     <div className="mb-6 p-3.5 liquid-glass-card rounded-2xl flex items-center justify-between flex-wrap gap-3">
@@ -77,19 +77,21 @@ const ListControls: React.FC<ListControlsProps> = ({
               </button>
             )}
         </div>
-        <div className="relative">
-          <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-              <MaterialIcon name="search" className="text-[#a1a1aa] text-base" />
-          </div>
-          <input
-            type="text"
-            placeholder="Filter list…"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            className="block w-full sm:w-56 rounded-xl border border-[#27272a] bg-[#09090b] py-2 pl-9 pr-3 text-sm text-[#f4f4f5] placeholder:text-[#a1a1aa]/50 focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
-            aria-label="Filter applications in list"
-          />
-        </div>
+        {onToggleSelectionMode && (
+          <button
+            type="button"
+            onClick={onToggleSelectionMode}
+            aria-pressed={isSelectionMode}
+            className={`flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-medium rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:ring-offset-2 focus:ring-offset-[#09090b] ${
+              isSelectionMode
+                ? 'bg-[#dc2626]/20 text-[#fca5a5] border border-[#dc2626]/30'
+                : 'bg-[#18181b] text-[#a1a1aa] border border-[#27272a] hover:bg-[#27272a] hover:text-[#f4f4f5]'
+            }`}
+          >
+            <MaterialIcon name={isSelectionMode ? 'check_box' : 'select_check_box'} className="text-sm" aria-hidden="true" />
+            {isSelectionMode ? 'Done selecting' : 'Select'}
+          </button>
+        )}
     </div>
   );
 };

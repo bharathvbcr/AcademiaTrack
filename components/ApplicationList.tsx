@@ -4,6 +4,7 @@ import { Application, ApplicationStatus, TestStatus } from '../types';
 import { getDeadlineInfo, STATUS_LABELS, STATUS_OPTIONS, TAG_PRESETS } from '../constants';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { universityKey } from '../utils/universityBatch';
+import { formatCurrency } from '../utils/formatters';
 import { cardContainerVariants, cardVariants } from '../hooks/useAnimations';
 import Tooltip from './Tooltip';
 import VirtualizedList from './VirtualizedList';
@@ -157,8 +158,26 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
     return () => document.removeEventListener('mousedown', close);
   }, [openStatusKey]);
 
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressStartRef = useRef<{ x: number; y: number } | null>(null);
+  const suppressNextClickRef = useRef(false);
+
+  const cancelLongPress = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressStartRef.current = null;
+  }, []);
+
+  useEffect(() => () => cancelLongPress(), [cancelLongPress]);
+
   // Memoized click handlers
   const handleCardClick = useCallback((app: Application) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     if (isSelectionMode && onToggleSelection) {
       onToggleSelection(app.id);
     } else {
@@ -174,6 +193,31 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
       }
     }
   }, [isSelectionMode, onEnterSelectionMode, onToggleSelection]);
+
+  const handleCardPointerDown = useCallback((event: React.PointerEvent, app: Application) => {
+    if (isSelectionMode || !onEnterSelectionMode) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, textarea')) return;
+
+    cancelLongPress();
+    longPressStartRef.current = { x: event.clientX, y: event.clientY };
+    longPressTimerRef.current = setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressStartRef.current = null;
+      suppressNextClickRef.current = true;
+      handleLongPress(app);
+    }, 500);
+  }, [isSelectionMode, onEnterSelectionMode, cancelLongPress, handleLongPress]);
+
+  const handleCardPointerMove = useCallback((event: React.PointerEvent) => {
+    if (!longPressStartRef.current || longPressTimerRef.current === null) return;
+    const dx = event.clientX - longPressStartRef.current.x;
+    const dy = event.clientY - longPressStartRef.current.y;
+    if (Math.hypot(dx, dy) > 10) {
+      cancelLongPress();
+    }
+  }, [cancelLongPress]);
 
   const handleContextMenu = useCallback((event: React.MouseEvent, app: Application) => {
     event.preventDefault();
@@ -309,6 +353,11 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
                 key={app.id}
                 style={style}
                 onClick={() => handleCardClick(app)}
+                onPointerDown={(e) => handleCardPointerDown(e, app)}
+                onPointerMove={handleCardPointerMove}
+                onPointerUp={cancelLongPress}
+                onPointerLeave={cancelLongPress}
+                onPointerCancel={cancelLongPress}
                 onContextMenu={(e) => handleContextMenu(e, app)}
                 onKeyDown={(e) => handleCardKeyDown(e, app)}
                 tabIndex={0}
@@ -567,6 +616,11 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
               whileHover="hover"
               whileTap="tap"
               onClick={() => handleCardClick(app)}
+              onPointerDown={(e) => handleCardPointerDown(e, app)}
+              onPointerMove={handleCardPointerMove}
+              onPointerUp={cancelLongPress}
+              onPointerLeave={cancelLongPress}
+              onPointerCancel={cancelLongPress}
               onContextMenu={(e) => handleContextMenu(e, app)}
               onKeyDown={(e) => handleCardKeyDown(e, app)}
               tabIndex={0}
@@ -665,7 +719,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
                   {isColumnVisible('applicationFee') && app.applicationFee > 0 && (
                     <span className="flex items-center gap-1.5">
                       <MaterialIcon name="payments" className="text-sm" />
-                      ${app.applicationFee}
+                      {formatCurrency(app.applicationFee, app.currency || 'USD')}
                     </span>
                   )}
                 </div>

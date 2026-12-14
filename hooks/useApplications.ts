@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Application, FacultyContact, ApplicationStatus, ApplicationFeeWaiverStatus, TestStatus, ProgramType, DocumentStatus } from '../types';
+import { Application, FacultyContact, ApplicationStatus, ApplicationFeeWaiverStatus, TestStatus, ProgramType, DocumentStatus, SharedExamCosts } from '../types';
 import { useDebounce } from './useDebounce';
 import { migrateData, wrapInSchema } from '../utils/dataMigration';
 import { ensureApplicationDefaults } from '../utils/applicationDefaults';
@@ -8,11 +8,18 @@ import { getStorageItem, readJsonFromStorage, writeJsonToStorageOrThrow } from '
 import { getDaysUntil } from '../utils/dateUtils';
 import { ToastType } from './useToast';
 
-export const useApplications = (showToast?: (type: ToastType, message: string, title?: string) => void) => {
+export const useApplications = (
+  showToast?: (type: ToastType, message: string, title?: string) => void,
+  sharedExamCosts?: SharedExamCosts,
+  onLoadedSharedExamCosts?: (costs: SharedExamCosts) => void,
+) => {
   const { state: applications, setState: setApplications, undo, redo, canUndo, canRedo, reset } = useUndoRedo<Application[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [canPersist, setCanPersist] = useState(false);
   const debouncedApplications = useDebounce(applications, 1000);
+  const debouncedSharedExamCosts = useDebounce(sharedExamCosts, 500);
+  const onLoadedSharedExamCostsRef = React.useRef(onLoadedSharedExamCosts);
+  onLoadedSharedExamCostsRef.current = onLoadedSharedExamCosts;
 
   // Load data on mount
   useEffect(() => {
@@ -28,6 +35,9 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
               // so legacy/partial records can't crash the UI on first render.
               const migratedData = migrateData(rawData);
               reset(migratedData.applications.map(ensureApplicationDefaults));
+              if (migratedData.sharedExamCosts) {
+                onLoadedSharedExamCostsRef.current?.(migratedData.sharedExamCosts);
+              }
             }
           } else {
             // Fallback for web-only dev
@@ -36,6 +46,9 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
               // Migrate data from any version to current version, then normalize.
               const migratedData = migrateData(saved);
               reset(migratedData.applications.map(ensureApplicationDefaults));
+              if (migratedData.sharedExamCosts) {
+                onLoadedSharedExamCostsRef.current?.(migratedData.sharedExamCosts);
+              }
             }
           }
           if (isMounted) {
@@ -60,7 +73,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     return () => { isMounted = false; };
   }, []);
 
-  // Save data whenever debounced applications change
+  // Save data whenever debounced applications or shared exam costs change
   useEffect(() => {
     if (!isLoaded) return;
     if (!canPersist) return;
@@ -74,8 +87,8 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
           return;
         }
 
-        // Wrap applications in versioned schema before saving
-        const dataToSave = wrapInSchema(debouncedApplications);
+        // Wrap applications and shared exam costs in versioned schema before saving
+        const dataToSave = wrapInSchema(debouncedApplications, debouncedSharedExamCosts);
 
         if (window.desktop) {
           await window.desktop.saveData(dataToSave);
@@ -98,7 +111,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
         // Retry once after a short delay
         retryTimeoutId = setTimeout(() => {
           try {
-            const dataToSave = wrapInSchema(debouncedApplications);
+            const dataToSave = wrapInSchema(debouncedApplications, debouncedSharedExamCosts);
             if (window.desktop) {
               window.desktop.saveData(dataToSave)
                 .then(() => window.desktop?.autoBackup().catch(e => {
@@ -132,7 +145,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     return () => {
       if (retryTimeoutId !== undefined) clearTimeout(retryTimeoutId);
     };
-  }, [applications, canPersist, debouncedApplications, isLoaded, showToast]);
+  }, [applications, canPersist, debouncedApplications, debouncedSharedExamCosts, isLoaded, showToast]);
 
   // Periodic deadline check
   // Keep a ref to applications for the interval to access the latest state without resetting

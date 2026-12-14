@@ -1,12 +1,23 @@
-import { Application } from '../types';
+import { Application, SharedExamCosts } from '../types';
+import { DEFAULT_SHARED_EXAM_COSTS } from '../constants';
 
 // Current schema version
-export const CURRENT_DATA_VERSION = 3;
+export const CURRENT_DATA_VERSION = 4;
 
 export interface DataSchema {
     version: number;
     applications: Application[];
+    sharedExamCosts?: SharedExamCosts;
     lastUpdated: string;
+}
+
+export function normalizeSharedExamCosts(raw?: Partial<SharedExamCosts> | null): SharedExamCosts {
+    return {
+        greExamFee: typeof raw?.greExamFee === 'number' && Number.isFinite(raw.greExamFee) ? Math.max(0, raw.greExamFee) : 0,
+        englishExamFee: typeof raw?.englishExamFee === 'number' && Number.isFinite(raw.englishExamFee) ? Math.max(0, raw.englishExamFee) : 0,
+        otherExamFees: typeof raw?.otherExamFees === 'number' && Number.isFinite(raw.otherExamFees) ? Math.max(0, raw.otherExamFees) : 0,
+        currency: typeof raw?.currency === 'string' && raw.currency.trim() ? raw.currency.trim().toUpperCase() : DEFAULT_SHARED_EXAM_COSTS.currency,
+    };
 }
 
 /**
@@ -72,6 +83,23 @@ const migrations: Record<number, MigrationFn> = {
             ...schema,
             version: 3,
             applications: migratedApps,
+            lastUpdated: new Date().toISOString(),
+        };
+    },
+    // Version 3 -> 4: Add per-application currency/estimatedTuition and workspace sharedExamCosts
+    3: (data: unknown): DataSchema => {
+        const schema = data as DataSchema;
+        const apps = Array.isArray(schema?.applications) ? schema.applications : [];
+        const migratedApps = apps.map(app => ({
+            ...app,
+            currency: app.currency || 'USD',
+            estimatedTuition: app.estimatedTuition ?? undefined,
+        }));
+        return {
+            ...schema,
+            version: 4,
+            applications: migratedApps,
+            sharedExamCosts: normalizeSharedExamCosts(schema?.sharedExamCosts),
             lastUpdated: new Date().toISOString(),
         };
     },
@@ -150,6 +178,7 @@ export function createEmptyDataSchema(): DataSchema {
     return {
         version: CURRENT_DATA_VERSION,
         applications: [],
+        sharedExamCosts: { ...DEFAULT_SHARED_EXAM_COSTS },
         lastUpdated: new Date().toISOString(),
     };
 }
@@ -157,10 +186,11 @@ export function createEmptyDataSchema(): DataSchema {
 /**
  * Wraps applications in the current schema format for saving
  */
-export function wrapInSchema(applications: Application[]): DataSchema {
+export function wrapInSchema(applications: Application[], sharedExamCosts?: SharedExamCosts): DataSchema {
     return {
         version: CURRENT_DATA_VERSION,
         applications,
+        sharedExamCosts: normalizeSharedExamCosts(sharedExamCosts),
         lastUpdated: new Date().toISOString(),
     };
 }
