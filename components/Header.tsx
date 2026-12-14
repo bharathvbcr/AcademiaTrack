@@ -80,7 +80,15 @@ const Header: React.FC<HeaderProps> = ({
   const quickInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const moreMenuButtonRef = useRef<HTMLButtonElement>(null);
   const pointerSelectedViewRef = useRef<ViewMode | null>(null);
+  const sectionRefs = useRef<Record<ViewSection, HTMLDivElement | null>>({
+    apps: null,
+    schedule: null,
+    resources: null,
+  });
+  const pendingFocusRef = useRef<{ section: ViewSection; target: 'first' | 'last' | 'toggle' } | null>(null);
+  const suppressedFocusSectionRef = useRef<ViewSection | null>(null);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [isAddNewHovered, setIsAddNewHovered] = useState(false);
@@ -93,6 +101,46 @@ const Header: React.FC<HeaderProps> = ({
     setShowMoreMenu(false);
     setShowExportMenu(false);
   });
+
+  useEffect(() => {
+    if (!showMoreMenu) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setShowMoreMenu(false);
+        setShowExportMenu(false);
+        moreMenuButtonRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showMoreMenu]);
+
+  useEffect(() => {
+    if (!isAddNewHovered) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (hoverTimeoutRef.current) {
+          clearTimeout(hoverTimeoutRef.current);
+          hoverTimeoutRef.current = null;
+        }
+        setQuickInput('');
+        setIsInputFocused(false);
+        setIsAddNewHovered(false);
+        quickInputRef.current?.blur();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isAddNewHovered]);
 
   // Cleanup timeout on unmount
   useEffect(() => {
@@ -139,8 +187,9 @@ const Header: React.FC<HeaderProps> = ({
     };
   }, []);
 
-  // Track mouse hover for expanding toolbar
+  // Track mouse hover and keyboard focus for expanding toolbar
   const [hoveredSection, setHoveredSection] = useState<ViewSection | null>(null);
+  const [focusedSection, setFocusedSection] = useState<ViewSection | null>(null);
 
   // Track last used views without scheduling an extra render on every view change.
   const lastAppViewRef = useRef<ViewMode>('list');
@@ -165,9 +214,74 @@ const Header: React.FC<HeaderProps> = ({
   const isScheduleView = ['timeline', 'calendar'].includes(viewMode);
   const isResourceView = ['faculty', 'recommenders'].includes(viewMode);
 
-  const showApps = isAppView || hoveredSection === 'apps';
-  const showSchedule = isScheduleView || hoveredSection === 'schedule';
-  const showResources = isResourceView || hoveredSection === 'resources';
+  const showApps = isAppView || hoveredSection === 'apps' || focusedSection === 'apps';
+  const showSchedule = isScheduleView || hoveredSection === 'schedule' || focusedSection === 'schedule';
+  const showResources = isResourceView || hoveredSection === 'resources' || focusedSection === 'resources';
+
+  const isSectionActive = (section: ViewSection): boolean => {
+    if (section === 'apps') return isAppView;
+    if (section === 'schedule') return isScheduleView;
+    return isResourceView;
+  };
+
+  const isSectionExpanded = (section: ViewSection): boolean => {
+    if (section === 'apps') return showApps;
+    if (section === 'schedule') return showSchedule;
+    return showResources;
+  };
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+
+    const container = sectionRefs.current[pending.section];
+    if (!container) return;
+
+    const buttons = container.querySelectorAll<HTMLButtonElement>('button');
+    if (buttons.length === 0) return;
+
+    pendingFocusRef.current = null;
+    if (pending.target === 'last') {
+      buttons[buttons.length - 1].focus();
+    } else {
+      buttons[0].focus();
+    }
+  }, [showApps, showSchedule, showResources]);
+
+  const handleSectionFocus = (section: ViewSection, event: React.FocusEvent<HTMLDivElement>) => {
+    if (suppressedFocusSectionRef.current === section) {
+      suppressedFocusSectionRef.current = null;
+      return;
+    }
+
+    if (!isSectionExpanded(section)) {
+      const relatedTarget = event.relatedTarget as Node | null;
+      const isReverseEntry = Boolean(
+        relatedTarget &&
+        (event.currentTarget.compareDocumentPosition(relatedTarget) & Node.DOCUMENT_POSITION_FOLLOWING)
+      );
+      pendingFocusRef.current = { section, target: isReverseEntry ? 'last' : 'first' };
+    }
+
+    setFocusedSection(section);
+  };
+
+  const handleSectionBlur = (section: ViewSection, event: React.FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setFocusedSection((current) => (current === section ? null : current));
+    }
+  };
+
+  const handleSectionKeyDown = (section: ViewSection, event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape' && !isSectionActive(section) && isSectionExpanded(section)) {
+      event.preventDefault();
+      event.stopPropagation();
+      suppressedFocusSectionRef.current = section;
+      pendingFocusRef.current = { section, target: 'toggle' };
+      setFocusedSection((current) => (current === section ? null : current));
+      setHoveredSection((current) => (current === section ? null : current));
+    }
+  };
 
   const handleViewChange = (mode: ViewMode) => {
     setHoveredSection(getSectionForView(mode));
@@ -219,10 +333,15 @@ const Header: React.FC<HeaderProps> = ({
           >
             {/* Applications Section */}
             <div
+              ref={(el) => { sectionRefs.current.apps = el; }}
+              role="group"
               className="flex items-center"
               aria-label="Applications view group"
               onMouseEnter={() => setHoveredSection('apps')}
               onMouseLeave={() => setHoveredSection(null)}
+              onFocus={(event) => handleSectionFocus('apps', event)}
+              onBlur={(event) => handleSectionBlur('apps', event)}
+              onKeyDown={(event) => handleSectionKeyDown('apps', event)}
             >
               {showApps ? (
                 <div className="flex items-center gap-1 animate-fadeIn px-1">
@@ -245,10 +364,15 @@ const Header: React.FC<HeaderProps> = ({
 
             {/* Schedule Section */}
             <div
+              ref={(el) => { sectionRefs.current.schedule = el; }}
+              role="group"
               className="flex items-center"
               aria-label="Schedule view group"
               onMouseEnter={() => setHoveredSection('schedule')}
               onMouseLeave={() => setHoveredSection(null)}
+              onFocus={(event) => handleSectionFocus('schedule', event)}
+              onBlur={(event) => handleSectionBlur('schedule', event)}
+              onKeyDown={(event) => handleSectionKeyDown('schedule', event)}
             >
               {showSchedule ? (
                 <div className="flex items-center gap-1 animate-fadeIn px-1">
@@ -270,10 +394,15 @@ const Header: React.FC<HeaderProps> = ({
 
             {/* Resources Section */}
             <div
+              ref={(el) => { sectionRefs.current.resources = el; }}
+              role="group"
               className="flex items-center"
               aria-label="Resources view group"
               onMouseEnter={() => setHoveredSection('resources')}
               onMouseLeave={() => setHoveredSection(null)}
+              onFocus={(event) => handleSectionFocus('resources', event)}
+              onBlur={(event) => handleSectionBlur('resources', event)}
+              onKeyDown={(event) => handleSectionKeyDown('resources', event)}
             >
               {showResources ? (
                 <div className="flex items-center gap-1 animate-fadeIn px-1">
@@ -298,6 +427,11 @@ const Header: React.FC<HeaderProps> = ({
           <div className="relative" ref={moreMenuRef}>
             <Tooltip content="More Options">
               <button
+                ref={moreMenuButtonRef}
+                type="button"
+                aria-expanded={showMoreMenu}
+                aria-haspopup="true"
+                aria-controls="more-options-menu"
                 onClick={() => { setShowMoreMenu(!showMoreMenu); setShowExportMenu(false); }}
                 className="flex items-center justify-center w-10 h-10 border border-[#27272a] rounded-xl text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
                 aria-label="More options"
@@ -306,7 +440,7 @@ const Header: React.FC<HeaderProps> = ({
               </button>
             </Tooltip>
             {showMoreMenu && (
-              <div className="absolute right-0 mt-2 w-64 liquid-glass-modal-content rounded-xl py-2 z-20">
+              <div id="more-options-menu" className="absolute right-0 mt-2 w-64 liquid-glass-modal-content rounded-xl py-2 z-20">
 
                 {/* Default Program Selector */}
                 <div className="px-4 py-2">
@@ -350,6 +484,9 @@ const Header: React.FC<HeaderProps> = ({
                 {/* Export submenu */}
                 <div className="relative group">
                   <button
+                    type="button"
+                    aria-expanded={showExportMenu}
+                    aria-controls="export-submenu"
                     onClick={() => setShowExportMenu(!showExportMenu)}
                     className="w-full text-left px-4 py-2.5 text-sm text-[#f4f4f5] hover:bg-[#27272a] flex items-center justify-between"
                   >
@@ -360,7 +497,7 @@ const Header: React.FC<HeaderProps> = ({
                     <MaterialIcon name={showExportMenu ? 'expand_less' : 'expand_more'} className="text-sm text-[#a1a1aa]" />
                   </button>
                   {showExportMenu && (
-                    <div className="pl-10 bg-[#18181b]">
+                    <div id="export-submenu" className="pl-10 bg-[#18181b]">
                       <button onClick={() => { onExport('csv'); setShowMoreMenu(false); setShowExportMenu(false); }} className="w-full text-left px-4 py-2 text-sm text-[#f4f4f5] hover:bg-[#27272a]">CSV</button>
                       <button onClick={() => { onExport('json'); setShowMoreMenu(false); setShowExportMenu(false); }} className="w-full text-left px-4 py-2 text-sm text-[#f4f4f5] hover:bg-[#27272a]">JSON</button>
                       <button onClick={() => { onExport('md'); setShowMoreMenu(false); setShowExportMenu(false); }} className="w-full text-left px-4 py-2 text-sm text-[#f4f4f5] hover:bg-[#27272a]">Markdown (.md)</button>
@@ -419,16 +556,28 @@ const Header: React.FC<HeaderProps> = ({
             </button>
           </Tooltip>
 
-          {/* Quick Capture — visible on touch / small screens; hover expand on desktop */}
+          {/* Quick Capture — toggleable button visible on all screen sizes */}
           {onQuickCapture && (
             <Tooltip content="Quick Capture (Ctrl+Shift+C)">
               <button
                 type="button"
+                aria-expanded={isAddNewHovered}
+                aria-controls="quick-capture-panel"
                 onClick={() => {
-                  setIsAddNewHovered(true);
-                  requestAnimationFrame(() => quickInputRef.current?.focus());
+                  if (hoverTimeoutRef.current) {
+                    clearTimeout(hoverTimeoutRef.current);
+                    hoverTimeoutRef.current = null;
+                  }
+                  if (isAddNewHovered) {
+                    setIsAddNewHovered(false);
+                    setIsInputFocused(false);
+                    quickInputRef.current?.blur();
+                  } else {
+                    setIsAddNewHovered(true);
+                    requestAnimationFrame(() => quickInputRef.current?.focus());
+                  }
                 }}
-                className="flex items-center justify-center w-10 h-10 border border-[#27272a] rounded-xl text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors sm:hidden"
+                className="flex items-center justify-center w-10 h-10 border border-[#27272a] rounded-xl text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
                 aria-label="Quick capture application"
               >
                 <MaterialIcon name="bolt" className="text-lg" />
@@ -474,9 +623,10 @@ const Header: React.FC<HeaderProps> = ({
               </motion.button>
             </Tooltip>
 
-            {/* Quick Capture Input - Expands on hover (absolute positioned to avoid layout shift) */}
+            {/* Quick Capture Input - Expands on hover or toggle (absolute positioned to avoid layout shift) */}
             {onQuickCapture && (
               <div
+                id="quick-capture-panel"
                 className={`absolute top-0 transition-all duration-300 ease-in-out overflow-hidden z-20 ${expandDirection === 'left' ? 'right-full mr-2' : 'left-full ml-2'
                   } ${isAddNewHovered ? 'w-64 opacity-100 pointer-events-auto' : 'w-0 opacity-0 pointer-events-none'
                   }`}
@@ -505,6 +655,8 @@ const Header: React.FC<HeaderProps> = ({
                   <input
                     ref={quickInputRef}
                     type="text"
+                    aria-label="Quick capture application"
+                    tabIndex={isAddNewHovered ? 0 : -1}
                     value={quickInput}
                     onChange={(e) => setQuickInput(e.target.value)}
                     onKeyDown={(e) => {
