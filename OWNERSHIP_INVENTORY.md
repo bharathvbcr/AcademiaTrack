@@ -167,15 +167,18 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/ViewPresetModal.tsx` — Renderer-UI
 - `components/VirtualizedList.tsx` — Renderer-UI
 - `components/__tests__/App.view-switching.test.tsx` — Testing
+- `components/__tests__/CalendarView.test.tsx` — Testing
 - `components/__tests__/CommandPalette.test.tsx` — Testing
 - `components/__tests__/AdvancedSearchBar.test.tsx` — Testing
 - `components/__tests__/ApplicationList.wiring.test.tsx` — Testing
 - `components/__tests__/DashboardAIBriefing.test.tsx` — Testing
+- `components/__tests__/ExportConfigModal.test.tsx` — Testing
 - `components/__tests__/FacultyContactModal.test.tsx` — Testing
 - `components/__tests__/Header.view-switching.test.tsx` — Testing
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing
+- `components/__tests__/TimelineView.test.tsx` — Testing
 
 ## Contexts
 
@@ -316,10 +319,12 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 ## Utils
 
 - `utils/__tests__/browserStorage.test.ts` — Testing
+- `utils/__tests__/calendarExport.test.ts` — Testing
 - `utils/__tests__/dataMigration.test.ts` — Testing
 - `utils/__tests__/dateUtils.test.ts` — Testing
 - `utils/__tests__/getDeadlineInfo.test.ts` — Testing
 - `utils/__tests__/parseCSV.test.ts` — Testing
+- `utils/__tests__/scheduleEvents.test.ts` — Testing
 - `utils/__tests__/universityBatch.test.ts` — Testing
 - `utils/browserStorage.ts` — Persistence
 - `utils/calendarExport.ts` — Data/Model
@@ -330,6 +335,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/exportFormats.ts` — Data/Model
 - `utils/formatters.ts` — Data/Model
 - `utils/locationService.ts` — Data/Model
+- `utils/scheduleEvents.ts` — Data/Model
 - `utils/searchIndex.ts` — Search/Index
 - `utils/searchIndex.worker.ts` — Search/Index
 - `utils/searchIndexWorker.ts` — Search/Index

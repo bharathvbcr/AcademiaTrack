@@ -112,8 +112,8 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
                 <div style={{ width: Math.max(SIDEBAR_WIDTH + (totalMonths * MONTH_WIDTH), 800), minWidth: '100%' }}>
 
                     {/* Header */}
-                    <div className="flex sticky top-0 z-20 bg-[#18181b] border-b border-[#27272a]">
-                        <div className="sticky left-0 bg-[#18181b] z-30 border-r border-[#27272a] p-2 font-semibold text-[#a1a1aa] flex items-center justify-center shrink-0" style={{ width: SIDEBAR_WIDTH, height: HEADER_HEIGHT }}>
+                    <div className="flex sticky top-0 z-30 bg-[#18181b] border-b border-[#27272a]">
+                        <div className="sticky left-0 bg-[#18181b] z-40 border-r border-[#27272a] p-2 font-semibold text-[#a1a1aa] flex items-center justify-center shrink-0" style={{ width: SIDEBAR_WIDTH, height: HEADER_HEIGHT }}>
                             Application
                         </div>
                         <div className="relative h-10 flex grow">
@@ -139,16 +139,18 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
                         {months.map((_, index) => (
                             <div
                                 key={`grid-${index}`}
-                                className="absolute top-0 bottom-0 border-r border-[#27272a] w-px"
-                                style={{ left: (index + 1) * MONTH_WIDTH }} // +1 to draw at end of month
+                                data-testid={`timeline-gridline-${index}`}
+                                className="absolute top-0 bottom-0 border-r border-[#27272a] w-px pointer-events-none"
+                                style={{ left: SIDEBAR_WIDTH + (index + 1) * MONTH_WIDTH }} // +1 to draw at end of month
                             />
                         ))}
 
                         {/* Today Line */}
                         {todayX >= 0 && (
                             <div
+                                data-testid="timeline-today-line"
                                 className="absolute top-0 bottom-0 border-l-2 border-red-500 z-10 opacity-50 pointer-events-none"
-                                style={{ left: todayX }}
+                                style={{ left: SIDEBAR_WIDTH + todayX }}
                             >
                                 <div className="text-[10px] bg-red-500 text-white px-1 rounded-sm absolute -top-0 -translate-x-1/2">Today</div>
                             </div>
@@ -194,7 +196,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
                                 <div key={app.id} className="flex relative hover:bg-[#27272a] transition-colors group border-b border-[#27272a]">
                                     {/* Fixed Sidebar Row */}
                                     <div
-                                        className="sticky left-0 liquid-glass z-10 border-r border-[#27272a] p-3 flex items-center shrink-0"
+                                        className="sticky left-0 liquid-glass z-20 border-r border-[#27272a] p-3 flex items-center shrink-0"
                                         style={{ width: SIDEBAR_WIDTH, height: ROW_HEIGHT }}
                                     >
                                         <div className="truncate w-full cursor-pointer" onClick={() => onEdit(app)}>

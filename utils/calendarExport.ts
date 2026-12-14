@@ -1,9 +1,101 @@
-import { Application, ApplicationStatus } from '../types';
+import { Application } from '../types';
+import { extractScheduleEvents, ScheduleEvent, ScheduleEventType } from './scheduleEvents';
+
+export interface ICSExportOptions {
+    excludeClosedDeadlines?: boolean;
+    includeAlarms?: boolean;
+    includeContactDetails?: boolean;
+}
+
+const DEFAULT_ICS_OPTIONS: Required<ICSExportOptions> = {
+    excludeClosedDeadlines: true,
+    includeAlarms: true,
+    includeContactDetails: false,
+};
+
+function resolveOptions(options?: boolean | ICSExportOptions): Required<ICSExportOptions> {
+    if (typeof options === 'boolean') {
+        return {
+            ...DEFAULT_ICS_OPTIONS,
+            includeContactDetails: options,
+        };
+    }
+    return {
+        ...DEFAULT_ICS_OPTIONS,
+        ...options,
+    };
+}
+
+const EVENT_CATEGORY_MAP: Record<ScheduleEventType, string> = {
+    deadline: 'DEADLINE',
+    preferredDeadline: 'PREFERRED_DEADLINE',
+    decisionDeadline: 'DECISION',
+    interview: 'INTERVIEW',
+    reminder: 'REMINDER',
+    scholarship: 'SCHOLARSHIP',
+};
+
+const EVENT_EMOJI_MAP: Record<ScheduleEventType, string> = {
+    deadline: '📅',
+    preferredDeadline: '⚡',
+    decisionDeadline: '⏰',
+    interview: '🎤',
+    reminder: '🔔',
+    scholarship: '🎓',
+};
 
 /**
- * Generate an iCalendar (.ics) file from application deadlines
+ * Computes the next calendar day in YYYYMMDD format using UTC arithmetic
+ * so all-day RFC-5545 DTEND;VALUE=DATE values are strictly exclusive and DST-safe.
  */
-export function generateICS(applications: Application[], includeContactDetails: boolean = false): string {
+function getNextCalendarDateCompact(dateStr: string): string {
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const nextDay = new Date(Date.UTC(year, month - 1, day + 1));
+    const y = String(nextDay.getUTCFullYear()).padStart(4, '0');
+    const m = String(nextDay.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(nextDay.getUTCDate()).padStart(2, '0');
+    return `${y}${m}${d}`;
+}
+
+function buildEventDescription(event: ScheduleEvent, includeContactDetails: boolean): string {
+    if (event.type === 'interview' && event.contact) {
+        if (includeContactDetails) {
+            const parts = [`Interview with ${event.contact.name}`];
+            if (event.contact.email) {
+                parts.push(`Email: ${event.contact.email}`);
+            }
+            if (event.contact.interviewNotes) {
+                parts.push(event.contact.interviewNotes);
+            }
+            return parts.join('\n');
+        }
+        return `Interview with ${event.contact.name}\nSee AcademiaTrack for full contact details.`;
+    }
+    return event.description;
+}
+
+function getAlarmTrigger(type: ScheduleEventType): string | null {
+    switch (type) {
+        case 'deadline':
+        case 'preferredDeadline':
+        case 'decisionDeadline':
+        case 'scholarship':
+            return '-P1D';
+        case 'reminder':
+            return 'PT9H';
+        default:
+            return null;
+    }
+}
+
+/**
+ * Generate an iCalendar (.ics) file from application schedule events
+ */
+export function generateICS(
+    applications: Application[],
+    options: boolean | ICSExportOptions = {}
+): string {
+    const resolved = resolveOptions(options);
     const now = new Date();
     const formatDate = (dateStr: string): string => {
         // Convert YYYY-MM-DD to YYYYMMDD format
@@ -51,51 +143,45 @@ export function generateICS(applications: Application[], includeContactDetails: 
         'X-WR-CALNAME:AcademiaTrack Deadlines',
     ];
 
-    applications.forEach(app => {
-        // Application deadline
-        if (app.deadline) {
-            lines.push(
-                'BEGIN:VEVENT',
-                `UID:deadline-${app.id}@academiatrack`,
-                `DTSTAMP:${formatDateTime(now)}`,
-                `DTSTART;VALUE=DATE:${formatDate(app.deadline)}`,
-                `SUMMARY:📅 Deadline: ${escapeText(app.universityName)}`,
-                `DESCRIPTION:${escapeText(`${app.programName} - ${app.status}\nPortal: ${app.portalLink || 'N/A'}`)}`,
-                'CATEGORIES:DEADLINE',
-                'END:VEVENT',
-            );
-        }
+    const events = extractScheduleEvents(applications, {
+        excludeClosedDeadlines: resolved.excludeClosedDeadlines,
+    });
 
-        // Decision deadline (for accepted offers)
-        if (app.decisionDeadline && app.status === ApplicationStatus.Accepted) {
-            lines.push(
-                'BEGIN:VEVENT',
-                `UID:decision-${app.id}@academiatrack`,
-                `DTSTAMP:${formatDateTime(now)}`,
-                `DTSTART;VALUE=DATE:${formatDate(app.decisionDeadline)}`,
-                `SUMMARY:⏰ Decision Due: ${escapeText(app.universityName)}`,
-                `DESCRIPTION:${escapeText(`Respond to ${app.programName} offer by this date`)}`,
-                'CATEGORIES:DECISION',
-                'END:VEVENT',
-            );
-        }
+    const dtStamp = formatDateTime(now);
 
-        // Interview dates from faculty contacts
-        app.facultyContacts?.forEach(contact => {
-            if (contact.interviewDate) {
+    for (const event of events) {
+        const startDate = formatDate(event.date);
+        const endDate = getNextCalendarDateCompact(event.date);
+        const emoji = EVENT_EMOJI_MAP[event.type];
+        const category = EVENT_CATEGORY_MAP[event.type];
+        const description = buildEventDescription(event, resolved.includeContactDetails);
+
+        lines.push(
+            'BEGIN:VEVENT',
+            `UID:${event.id}@academiatrack`,
+            `DTSTAMP:${dtStamp}`,
+            `DTSTART;VALUE=DATE:${startDate}`,
+            `DTEND;VALUE=DATE:${endDate}`,
+            `SUMMARY:${emoji} ${escapeText(event.title)}`,
+            `DESCRIPTION:${escapeText(description)}`,
+            `CATEGORIES:${category}`,
+        );
+
+        if (resolved.includeAlarms) {
+            const trigger = getAlarmTrigger(event.type);
+            if (trigger) {
                 lines.push(
-                    'BEGIN:VEVENT',
-                    `UID:interview-${app.id}-${contact.id}@academiatrack`,
-                    `DTSTAMP:${formatDateTime(now)}`,
-                    `DTSTART;VALUE=DATE:${formatDate(contact.interviewDate)}`,
-                    `SUMMARY:🎤 Interview: ${escapeText(contact.name)} (${escapeText(app.universityName)})`,
-                    `DESCRIPTION:${escapeText(includeContactDetails ? `Interview with ${contact.name}\nEmail: ${contact.email}\n${contact.interviewNotes || ''}` : `Interview with ${contact.name}\nSee AcademiaTrack for full contact details.`)}`,
-                    'CATEGORIES:INTERVIEW',
-                    'END:VEVENT',
+                    'BEGIN:VALARM',
+                    'ACTION:DISPLAY',
+                    `TRIGGER:${trigger}`,
+                    `DESCRIPTION:${escapeText(event.title)}`,
+                    'END:VALARM',
                 );
             }
-        });
-    });
+        }
+
+        lines.push('END:VEVENT');
+    }
 
     lines.push('END:VCALENDAR');
 
@@ -106,8 +192,11 @@ export function generateICS(applications: Application[], includeContactDetails: 
 /**
  * Download the ICS file
  */
-export function downloadICS(applications: Application[], includeContactDetails: boolean = false): void {
-    const icsContent = generateICS(applications, includeContactDetails);
+export function downloadICS(
+    applications: Application[],
+    options: boolean | ICSExportOptions = {}
+): void {
+    const icsContent = generateICS(applications, options);
     const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
     const url = URL.createObjectURL(blob);
 
