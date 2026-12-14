@@ -25,7 +25,16 @@ const defaultFilters: FilterState = {
   feeMax: null,
 };
 
-export const useSortAndFilter = (applications: Application[]) => {
+export interface UseSortAndFilterOptions {
+  skipTextFilter?: boolean;
+  indexedSearchMinLength?: number;
+}
+
+export const useSortAndFilter = (
+  applications: Application[],
+  options: UseSortAndFilterOptions = {}
+) => {
+  const { skipTextFilter = false, indexedSearchMinLength = 2 } = options;
   const [searchQuery, setSearchQuery] = useState('');
   const [filters, setFilters] = useState<FilterState>(defaultFilters);
   const [sortConfig, setSortConfig] = useState<SortConfig>({
@@ -42,22 +51,25 @@ export const useSortAndFilter = (applications: Application[]) => {
   };
 
   const filteredAndSortedApplications = useMemo(() => {
-    const query = searchQuery.toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
+    const shouldSkipTextFilter = skipTextFilter && query.length >= indexedSearchMinLength;
 
     // Enhanced search: includes faculty names, notes, location
     const filtered = applications.filter(app => {
-      // Text search
-      const textMatch = !query ||
-        app.universityName.toLowerCase().includes(query) ||
-        app.programName.toLowerCase().includes(query) ||
-        app.location?.toLowerCase().includes(query) ||
-        app.notes?.toLowerCase().includes(query) ||
-        app.facultyContacts?.some(f =>
-          f.name.toLowerCase().includes(query) ||
-          f.researchArea?.toLowerCase().includes(query)
-        );
+      // Text search (skipped when external indexed search handles matching)
+      if (!shouldSkipTextFilter && query) {
+        const textMatch =
+          app.universityName.toLowerCase().includes(query) ||
+          app.programName.toLowerCase().includes(query) ||
+          app.location?.toLowerCase().includes(query) ||
+          app.notes?.toLowerCase().includes(query) ||
+          app.facultyContacts?.some(f =>
+            f.name.toLowerCase().includes(query) ||
+            f.researchArea?.toLowerCase().includes(query)
+          );
 
-      if (!textMatch) return false;
+        if (!textMatch) return false;
+      }
 
       // Status filter
       if (filters.status !== 'all' && app.status !== filters.status) return false;
@@ -115,7 +127,7 @@ export const useSortAndFilter = (applications: Application[]) => {
       });
     }
     return sortableItems;
-  }, [applications, sortConfig, searchQuery, filters]);
+  }, [applications, sortConfig, searchQuery, filters, skipTextFilter, indexedSearchMinLength]);
 
   const hasActiveFilters = filters.status !== 'all' ||
     filters.programType !== 'all' ||

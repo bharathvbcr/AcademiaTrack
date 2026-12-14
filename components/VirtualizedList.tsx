@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, useMemo } from 'react';
+import React, { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import { Application } from '../types';
 
 interface VirtualizedListProps {
@@ -9,6 +9,13 @@ interface VirtualizedListProps {
   layout?: 'list' | 'grid';
   gridGap?: number;
   minItemWidth?: number;
+  className?: string;
+  outerRef?: (element: HTMLDivElement | null) => void;
+  containerProps?: React.HTMLAttributes<HTMLDivElement> & {
+    'data-rfd-droppable-context-id'?: string;
+    'data-rfd-droppable-id'?: string;
+  };
+  extraItemCount?: number;
 }
 
 const VirtualizedList: React.FC<VirtualizedListProps> = ({
@@ -19,11 +26,25 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
   layout = 'list',
   gridGap = 16, // 1rem
   minItemWidth = 300,
+  className = 'relative w-full h-[calc(100vh-200px)] min-h-[400px]',
+  outerRef,
+  containerProps,
+  extraItemCount = 0,
 }) => {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [containerWidth, setContainerWidth] = useState(1000); // Default, will update
   const [containerHeight, setContainerHeight] = useState(600);
+
+  const setContainerNode = useCallback(
+    (node: HTMLDivElement | null) => {
+      containerRef.current = node;
+      if (outerRef) {
+        outerRef(node);
+      }
+    },
+    [outerRef]
+  );
 
   useEffect(() => {
     const container = containerRef.current;
@@ -72,8 +93,9 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
     return width;
   }, [layout, containerWidth, columns, gridGap]);
 
-  const totalRows = Math.ceil(items.length / columns);
-  const totalHeight = totalRows * (itemHeight + gridGap) - gridGap;
+  const totalItems = items.length + extraItemCount;
+  const totalRows = Math.ceil(totalItems / columns);
+  const totalHeight = totalRows > 0 ? totalRows * (itemHeight + gridGap) - gridGap : 0;
 
   const rowHeight = itemHeight + gridGap;
 
@@ -95,6 +117,7 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
     height: '100%',
     overflowY: 'auto',
     overflowX: 'hidden',
+    ...containerProps?.style,
   };
 
   const innerStyle: React.CSSProperties = {
@@ -105,9 +128,10 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
 
   return (
     <div
-      ref={containerRef}
+      {...containerProps}
+      ref={setContainerNode}
       style={containerStyle}
-      className="relative w-full h-[calc(100vh-200px)] min-h-[400px]" // Fallback height
+      className={className}
     >
       <div style={innerStyle}>
         {visibleRows.map(rowIndex => {

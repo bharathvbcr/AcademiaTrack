@@ -136,13 +136,20 @@ const App: React.FC = () => {
 
   const { savedSearches, searchHistory, loadSearch } = useAdvancedSearch(applications);
 
-  // Use advanced filter if active, otherwise use basic filter
+  // Use advanced filter if active, otherwise use all applications
   const applicationsToFilter = activeFilter ? advancedFilteredApplications : applications;
 
-  // Use advanced search results if available, otherwise use all applications
-  const applicationsForFilter = advancedSearchState.active
-    ? advancedSearchState.results
-    : applicationsToFilter;
+  // Compose advanced filter and header advanced search so active filter rules are always enforced
+  const applicationsForFilter = useMemo(() => {
+    if (!advancedSearchState.active) {
+      return applicationsToFilter;
+    }
+    if (!activeFilter) {
+      return advancedSearchState.results;
+    }
+    const allowedIds = new Set(applicationsToFilter.map(app => app.id));
+    return advancedSearchState.results.filter(app => allowedIds.has(app.id));
+  }, [advancedSearchState, activeFilter, applicationsToFilter]);
 
   const {
     searchQuery,
@@ -150,7 +157,7 @@ const App: React.FC = () => {
     sortConfig,
     requestSort,
     filteredAndSortedApplications,
-  } = useSortAndFilter(applicationsForFilter);
+  } = useSortAndFilter(applicationsForFilter, { skipTextFilter: true });
 
   // Search Index (using Web Worker when available)
   const searchIndexRef = useRef<ApplicationSearchIndexWrapper | null>(null);
@@ -158,35 +165,50 @@ const App: React.FC = () => {
     searchIndexRef.current = new ApplicationSearchIndexWrapper();
   }
   const searchIndex = searchIndexRef.current;
-  const [searchResults, setSearchResults] = React.useState<Application[]>([]);
+  const [indexRevision, setIndexRevision] = React.useState(0);
+  const [searchResults, setSearchResults] = React.useState<Application[] | null>(null);
+  const searchRequestIdRef = useRef(0);
 
   // Enhanced search with index (async with worker)
   useEffect(() => {
-    searchIndex.updateApplications(applications).catch((error) => {
-      console.error('Failed to update search index:', error);
-    });
+    let cancelled = false;
+    searchIndex.updateApplications(applications)
+      .then(() => {
+        if (!cancelled) {
+          setIndexRevision(rev => rev + 1);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          console.error('Failed to update search index:', error);
+        }
+      });
+    return () => { cancelled = true; };
   }, [applications, searchIndex]);
 
   useEffect(() => {
-    if (!searchQuery.trim() || searchQuery.length < 2) {
-      setSearchResults([]);
+    const trimmed = searchQuery.trim();
+    if (!trimmed || trimmed.length < 2) {
+      searchRequestIdRef.current += 1;
+      setSearchResults(null);
       return;
     }
+    const requestId = ++searchRequestIdRef.current;
     let cancelled = false;
-    searchIndex.search(searchQuery)
+    searchIndex.search(trimmed)
       .then(results => {
-        if (!cancelled) {
+        if (!cancelled && requestId === searchRequestIdRef.current) {
           setSearchResults(results);
         }
       })
       .catch(error => {
-        if (!cancelled) {
+        if (!cancelled && requestId === searchRequestIdRef.current) {
           console.error('Search error:', error);
           setSearchResults([]);
         }
       });
     return () => { cancelled = true; };
-  }, [searchIndex, searchQuery]);
+  }, [searchIndex, searchQuery, indexRevision]);
 
   useEffect(() => {
     return () => {
@@ -195,10 +217,13 @@ const App: React.FC = () => {
   }, [searchIndex]);
 
   const finalFilteredApplications = useMemo(() => {
-    if (searchQuery.trim() && searchQuery.length >= 2 && searchResults.length > 0) {
-      // Merge with current filter results
-      const indexedIds = new Set(searchResults.map(app => app.id));
-      return filteredAndSortedApplications.filter(app => indexedIds.has(app.id));
+    const trimmed = searchQuery.trim();
+    if (trimmed.length >= 2 && searchResults !== null) {
+      // Intersect relevance-ranked index results with active filter/sort results
+      const allowedById = new Map(filteredAndSortedApplications.map(app => [app.id, app]));
+      return searchResults
+        .map(app => allowedById.get(app.id))
+        .filter((app): app is Application => app !== undefined);
     }
     return filteredAndSortedApplications;
   }, [filteredAndSortedApplications, searchQuery, searchResults]);
@@ -764,7 +789,7 @@ const App: React.FC = () => {
           onOpenSettings={openSettings}
           onQuickCapture={handleQuickCapture}
           onOpenAI={handleOpenAI}
-          applications={applications}
+          applications={applicationsToFilter}
           onSearch={handleAdvancedSearch}
         />
 
@@ -790,7 +815,7 @@ const App: React.FC = () => {
               sortConfig={sortConfig}
               requestSort={requestSort}
               searchQuery={searchQuery}
-              hasActiveAdvancedSearch={advancedSearchState.active}
+              hasActiveAdvancedSearch={advancedSearchState.active || Boolean(activeFilter)}
               setSearchQuery={setSearchQuery}
               handleDragEnd={handleDragEnd}
               selectedCount={selectedCount}
