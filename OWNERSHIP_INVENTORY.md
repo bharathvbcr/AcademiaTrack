@@ -320,6 +320,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/__tests__/dateUtils.test.ts` — Testing
 - `utils/__tests__/getDeadlineInfo.test.ts` — Testing
 - `utils/__tests__/parseCSV.test.ts` — Testing
+- `utils/__tests__/searchIndexCore.test.ts` — Testing
 - `utils/__tests__/universityBatch.test.ts` — Testing
 - `utils/browserStorage.ts` — Persistence
 - `utils/calendarExport.ts` — Data/Model
@@ -332,6 +333,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/locationService.ts` — Data/Model
 - `utils/searchIndex.ts` — Search/Index
 - `utils/searchIndex.worker.ts` — Search/Index
+- `utils/searchIndexCore.ts` — Search/Index
 - `utils/searchIndexWorker.ts` — Search/Index
 - `utils/searchIndexWrapper.ts` — Search/Index
 - `utils/universityBatch.ts` — Data/Model

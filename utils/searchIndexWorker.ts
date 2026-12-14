@@ -1,13 +1,8 @@
 import { Application } from '../types';
 import { WorkerMessage, WorkerResponse } from './searchIndex.worker';
+import type { IndexStats } from './searchIndexCore';
 
-export interface IndexStats {
-  indexedApplications: number;
-  indexTerms: number;
-  totalIndexEntries: number;
-  lastUpdated: number;
-  health: 'healthy' | 'degraded' | 'needs_rebuild';
-}
+export type { IndexStats };
 
 export class ApplicationSearchIndexWorker {
   private worker: Worker | null = null;
