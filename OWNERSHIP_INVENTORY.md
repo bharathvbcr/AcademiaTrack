@@ -140,6 +140,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/GeneralNotesSection.tsx` — Renderer-UI
 - `components/Header.tsx` — Renderer-UI
 - `components/HelpModal.tsx` — Renderer-UI
+- `components/ImportModal.tsx` — Renderer-UI
 - `components/KanbanBoard.tsx` — Renderer-UI
 - `components/KanbanCard.tsx` — Renderer-UI
 - `components/KanbanColumn.tsx` — Renderer-UI
@@ -173,6 +174,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/DashboardAIBriefing.test.tsx` — Testing
 - `components/__tests__/FacultyContactModal.test.tsx` — Testing
 - `components/__tests__/Header.view-switching.test.tsx` — Testing
+- `components/__tests__/ImportModal.test.tsx` — Testing
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing
@@ -319,6 +321,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/__tests__/dataMigration.test.ts` — Testing
 - `utils/__tests__/dateUtils.test.ts` — Testing
 - `utils/__tests__/getDeadlineInfo.test.ts` — Testing
+- `utils/__tests__/importParser.test.ts` — Testing
 - `utils/__tests__/parseCSV.test.ts` — Testing
 - `utils/__tests__/universityBatch.test.ts` — Testing
 - `utils/browserStorage.ts` — Persistence
@@ -329,6 +332,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/exportFields.ts` — Data/Model
 - `utils/exportFormats.ts` — Data/Model
 - `utils/formatters.ts` — Data/Model
+- `utils/importParser.ts` — Data/Model
 - `utils/locationService.ts` — Data/Model
 - `utils/searchIndex.ts` — Search/Index
 - `utils/searchIndex.worker.ts` — Search/Index

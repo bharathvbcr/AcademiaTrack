@@ -13,6 +13,7 @@ interface AppCommandsProps {
   setSettingsTab: (tab: 'shortcuts' | 'views' | 'general' | 'fields' | 'kanban' | 'automation') => void;
   setViewMode: (view: ViewMode) => void;
   handleExport: (format: 'csv' | 'json' | 'ics' | 'md' | 'pdf', selectedFields?: string[]) => void;
+  openImportModal?: () => void;
   setIsBulkOperationsOpen: (open: boolean) => void;
   setIsQuickCaptureOpen: (open: boolean) => void;
   setIsHelpOpen: (open: boolean) => void;
@@ -45,6 +46,7 @@ export const useAppCommands = ({
   setSettingsTab,
   setViewMode,
   handleExport,
+  openImportModal,
   setIsBulkOperationsOpen,
   setIsQuickCaptureOpen,
   setIsHelpOpen,
@@ -122,7 +124,7 @@ export const useAppCommands = ({
         section: 'actions',
         keywords: ['import', 'upload', 'load'],
         execute: () => {
-          document.getElementById('file-import')?.click();
+          openImportModal?.();
         },
       },
       {
@@ -498,6 +500,7 @@ export const useAppCommands = ({
     loadSavedFilter,
     setActiveFilter,
     setIsAdvancedFilterOpen,
+    openImportModal,
   ]);
 
   useEffect(() => {

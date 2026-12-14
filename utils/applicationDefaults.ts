@@ -57,6 +57,9 @@ export function ensureApplicationDefaults(app: Application): Application {
   const offer = app.financialOffer;
   return {
     ...app,
+    id: typeof app.id === 'string' && app.id.trim() ? app.id.trim() : crypto.randomUUID(),
+    universityName: typeof app.universityName === 'string' ? app.universityName.trim() : '',
+    programName: typeof app.programName === 'string' && app.programName.trim() ? app.programName.trim() : 'General',
     status: app.status || ApplicationStatus.NotStarted,
     programType: app.programType || ProgramType.PhD,
     customProgramType: app.customProgramType ?? '',

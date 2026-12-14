@@ -85,7 +85,7 @@ const MainContent: React.FC<MainContentProps> = ({
     onConfigureAI,
 }) => {
     const { isSelectionMode, selectedIds, onToggleSelection, onEnterSelectionMode } = useBulkSelectionContext();
-    const { openModal, requestDelete, requestDeleteUniversity, requestRenameUniversity, requestSetUniversityStatus, updateApplication, duplicateApplication } = useApplicationActionsContext();
+    const { openModal, requestDelete, requestDeleteUniversity, requestRenameUniversity, requestSetUniversityStatus, updateApplication, duplicateApplication, openImportModal } = useApplicationActionsContext();
     const [groupByUniversity, setGroupByUniversity] = useLocalStorage('list-group-by-university', false);
     // Read + parse the persisted view-state once and keep a stable reference so
     // memoized children (ApplicationList) aren't re-rendered by a new array on
@@ -127,6 +127,7 @@ const MainContent: React.FC<MainContentProps> = ({
                             groupByUniversity={groupByUniversity}
                             onUpdate={updateApplication}
                             onDuplicate={duplicateApplication}
+                            onOpenImport={openImportModal}
                             hasActiveFilter={searchQuery.length > 0 || hasActiveAdvancedSearch}
                             isSelectionMode={isSelectionMode}
                             selectedIds={selectedIds}

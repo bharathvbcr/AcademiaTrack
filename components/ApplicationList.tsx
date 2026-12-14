@@ -22,6 +22,7 @@ interface ApplicationListProps {
   onSetUniversityStatus?: (universityName: string, status: ApplicationStatus) => void;
   onUpdate: (app: Application) => void;
   onDuplicate: (id: string) => void;
+  onOpenImport?: () => void;
   hasActiveFilter: boolean;
   groupByUniversity?: boolean;
   // Bulk selection props (optional for backward compatibility)
@@ -128,6 +129,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
   onSetUniversityStatus,
   onUpdate,
   onDuplicate,
+  onOpenImport,
   hasActiveFilter,
   groupByUniversity = false,
   isSelectionMode = false,
@@ -249,6 +251,8 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
           : "Start tracking your academic journey by adding your first application."}
         actionLabel={!hasActiveFilter ? "Add Your First Application" : undefined}
         onAction={!hasActiveFilter ? onEdit.bind(null, null as any) : undefined}
+        secondaryActionLabel={!hasActiveFilter && onOpenImport ? "Import CSV / JSON" : undefined}
+        onSecondaryAction={!hasActiveFilter ? onOpenImport : undefined}
         tips={!hasActiveFilter ? [
           "Use Quick Capture (Ctrl+Shift+C) to quickly add applications",
           "Import existing data from CSV or JSON files",
