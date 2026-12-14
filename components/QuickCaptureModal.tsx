@@ -4,7 +4,7 @@ import { backdropVariants, modalVariants } from '../hooks/useAnimations';
 import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { Application, ProgramType, ApplicationStatus } from '../types';
-import { emptyApplication } from '../hooks/useApplicationForm';
+import { createDefaultApplication } from '../utils/applicationDefaults';
 import { searchLocation } from '../utils/locationService';
 import { MaterialIcon } from './ApplicationFormUI';
 
@@ -143,8 +143,7 @@ const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ isOpen, onClose, 
                 console.error("Location lookup failed", e);
             }
 
-            const newApp: Application = {
-                ...emptyApplication,
+            const newApp: Application = createDefaultApplication({
                 id: crypto.randomUUID(),
                 universityName,
                 programType,
@@ -157,7 +156,7 @@ const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ isOpen, onClose, 
                 status: ApplicationStatus.NotStarted,
                 universityRanking: '0',
                 departmentRanking: '0',
-            };
+            });
 
             onSave(newApp);
             onClose();

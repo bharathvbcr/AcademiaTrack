@@ -5,6 +5,7 @@ import {
   ApplicationFeeWaiverStatus,
   ApplicationStatus,
   DocumentStatus,
+  FacultyContactStatus,
   ProgramType,
   TestStatus,
 } from '../../types/enums';
@@ -175,5 +176,54 @@ describe('useApplications', () => {
     });
 
     expect(result.current.applications.map(app => app.universityName)).toEqual(['Stanford', 'Stanford', 'MIT']);
+  });
+
+  it('creates a canonical default application when addFacultyContact adds a new university', () => {
+    localStorage.clear();
+    const { result } = renderHook(() => useApplications());
+    const contact = {
+      id: 'fac-new',
+      name: 'Prof. Turing',
+      website: 'https://example.edu/turing',
+      email: 'turing@example.edu',
+      researchArea: 'Theory',
+      contactStatus: FacultyContactStatus.Emailed,
+      contactDate: '2025-10-15',
+      interviewDate: null,
+    };
+
+    act(() => {
+      result.current.addFacultyContact(contact, 'Princeton', true, ProgramType.Masters);
+    });
+
+    expect(result.current.applications).toHaveLength(1);
+    const created = result.current.applications[0];
+    expect(created.id).toBeTruthy();
+    expect(created.universityName).toBe('Princeton');
+    expect(created.programName).toBe('N/A');
+    expect(created.programType).toBe(ProgramType.Masters);
+    expect(created.status).toBe(ApplicationStatus.NotStarted);
+    expect(created.facultyContacts).toEqual([contact]);
+    expect(created.feeWaiverStatus).toBe(ApplicationFeeWaiverStatus.NotRequested);
+    expect(created.documents.cv).toEqual({
+      required: true,
+      status: DocumentStatus.NotStarted,
+      submitted: null,
+    });
+    expect(created.documents.lor1).toEqual({
+      required: false,
+      status: DocumentStatus.NotStarted,
+      submitted: null,
+    });
+    expect(created.gre).toEqual({ status: TestStatus.NotApplicable });
+    expect(created.englishTest).toEqual({ type: 'Not Required', status: TestStatus.NotApplicable });
+    expect(created.recommenders).toEqual([]);
+    expect(created.scholarships).toEqual([]);
+    expect(created.tags).toEqual([]);
+    expect(created.statusHistory).toEqual([]);
+    expect(created.essays).toEqual([]);
+    expect(created.customFields).toEqual({});
+    expect(created.isPinned).toBe(false);
+    expect(created.financialOffer?.received).toBe(false);
   });
 });

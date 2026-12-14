@@ -78,4 +78,39 @@ describe('QuickCaptureModal', () => {
             expect(calledArg.programName).toBe('Data Science');
         });
     });
+
+    it('sets 0 ranking defaults and produces fresh nested objects across captures', async () => {
+        (locationService.searchLocation as any).mockResolvedValue([]);
+
+        const { rerender } = render(<QuickCaptureModal isOpen={true} onClose={mockOnClose} onSave={mockOnSave} />);
+
+        const input = screen.getByPlaceholderText(/e.g. Stanford University/i);
+        fireEvent.change(input, { target: { value: 'Cornell, PhD' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+
+        await waitFor(() => {
+            expect(mockOnSave).toHaveBeenCalledTimes(1);
+        });
+
+        rerender(<QuickCaptureModal isOpen={true} onClose={mockOnClose} onSave={mockOnSave} />);
+        fireEvent.change(input, { target: { value: 'Columbia, PhD' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+
+        await waitFor(() => {
+            expect(mockOnSave).toHaveBeenCalledTimes(2);
+        });
+
+        const firstApp: Application = mockOnSave.mock.calls[0][0];
+        const secondApp: Application = mockOnSave.mock.calls[1][0];
+
+        expect(firstApp.universityRanking).toBe('0');
+        expect(firstApp.departmentRanking).toBe('0');
+        expect(secondApp.universityRanking).toBe('0');
+        expect(secondApp.departmentRanking).toBe('0');
+        expect(firstApp.documents).not.toBe(secondApp.documents);
+        expect(firstApp.documents.cv).not.toBe(secondApp.documents.cv);
+        expect(firstApp.financialOffer).not.toBe(secondApp.financialOffer);
+        expect(firstApp.customFields).not.toBe(secondApp.customFields);
+        expect(firstApp.facultyContacts).not.toBe(secondApp.facultyContacts);
+    });
 });
