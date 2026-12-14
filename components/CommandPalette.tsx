@@ -4,6 +4,7 @@ import { useCommandRegistry } from '../contexts/CommandContext';
 import { CommandSearchResult } from '../types/commands';
 import { useEnhancedKeyboardShortcuts } from '../hooks/useEnhancedKeyboardShortcuts';
 import { MaterialIcon } from './ApplicationFormUI';
+import { isIconName } from './icons';
 
 interface CommandPaletteProps {
     isOpen: boolean;
@@ -290,7 +291,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                                                             <div className={`flex items-center justify-center w-10 h-10 rounded-xl transition-colors ${
                                                                 isSelected ? 'bg-[#dc2626]/20 text-[#f4f4f5]' : 'bg-[#18181b] text-[#a1a1aa]/50 group-hover:text-[#a1a1aa]'
                                                             }`}>
-                                                            <MaterialIcon name={result.icon} className="text-2xl" aria-hidden="true" />
+                                                            <MaterialIcon name={isIconName(result.icon) ? result.icon : 'bolt'} className="text-2xl" aria-hidden="true" />
                                                         </div>
                                                         <div className="flex-1 min-w-0">
                                                             <div className={`font-semibold truncate ${isSelected ? 'text-[#f4f4f5]' : 'text-[#f4f4f5]/90'}`}>

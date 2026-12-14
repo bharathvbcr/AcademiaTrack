@@ -625,7 +625,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
                       const preset = TAG_PRESETS.find(p => p.name === tag);
                       return (
                         <span key={tag} className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-xs ${preset?.bgClass || 'bg-[#27272a] text-[#f4f4f5]'}`}>
-                          {preset?.icon && <span className="material-symbols-outlined text-xs">{preset.icon}</span>}
+                          {preset?.icon && <MaterialIcon name={preset.icon} className="text-xs" />}
                           {tag}
                         </span>
                       );

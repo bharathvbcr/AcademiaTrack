@@ -141,7 +141,7 @@ const AISettingsPanel: React.FC<AISettingsPanelProps> = ({ ai }) => {
                             >
                                 {connection.status === 'testing' ? (
                                     <>
-                                        <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
+                                        <MaterialIcon name="progress_activity" className="animate-spin text-base" />
                                         Testing…
                                     </>
                                 ) : (

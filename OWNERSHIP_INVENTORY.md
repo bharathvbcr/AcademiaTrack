@@ -74,7 +74,6 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `metadata.json` — Data/Model
 - `package.json` — Build/Operations
 - `playwright.config.ts` — Testing
-- `public/AcademiaTrack.png` — Map/Maps
 - `public/favicon.ico` — Map/Maps
 - `public/social-preview.png` — Renderer-UI
 - `scripts/build-profiler.cjs` — Build/Operations
@@ -84,8 +83,11 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `scripts/import-apple-cert.sh` — Build/Operations
 - `scripts/log-analyzer.cjs` — Build/Operations
 - `scripts/measure-build.cjs` — Build/Operations
+- `scripts/verify-dist-assets.mjs` — Build/Operations
 - `scripts/verify-map-coverage.js` — Build/Operations + Map/Maps
 - `scripts/vite-plugin-semantic-sidecar.mjs` — Build/Operations
+- `src/assets/logo.png` — Renderer-UI
+- `src/assets/logo.ts` — Renderer-UI
 - `src/data/universities.json` — Data/Model
 - `src/test/setup.ts` — Testing
 - `tsconfig.json` — Shell & App Compose
@@ -140,6 +142,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/GeneralNotesSection.tsx` — Renderer-UI
 - `components/Header.tsx` — Renderer-UI
 - `components/HelpModal.tsx` — Renderer-UI
+- `components/icons.ts` — Renderer-UI
 - `components/KanbanBoard.tsx` — Renderer-UI
 - `components/KanbanCard.tsx` — Renderer-UI
 - `components/KanbanColumn.tsx` — Renderer-UI
@@ -173,6 +176,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/DashboardAIBriefing.test.tsx` — Testing
 - `components/__tests__/FacultyContactModal.test.tsx` — Testing
 - `components/__tests__/Header.view-switching.test.tsx` — Testing
+- `components/__tests__/MaterialIcon.test.tsx` — Testing
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing

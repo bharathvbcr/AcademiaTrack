@@ -10,6 +10,7 @@ import { useTemplates } from '../hooks/useTemplates';
 import { useThemeCustomization } from '../hooks/useThemeCustomization';
 import { BackupInfo, CustomFieldDefinition } from '../types';
 import AISettingsPanel from './AISettingsPanel';
+import appLogoUrl from '../src/assets/logo';
 import { UseAIReturn } from '../hooks/useAI';
 import {
   MaterialIcon,
@@ -203,7 +204,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="p-6 border-b border-[#27272a]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <img src="./AcademiaTrack.png" alt="AcademiaTrack" className="w-8 h-8 object-contain" />
+              <img src={appLogoUrl} alt="AcademiaTrack" className="w-8 h-8 object-contain" />
               <h2 className="text-2xl font-bold text-[#f4f4f5]">Settings</h2>
             </div>
             <Tooltip content="Close Settings">

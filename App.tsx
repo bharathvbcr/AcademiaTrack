@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useMemo, useEffect, useRef, useCallback } from 'react';
+import { MaterialIcon } from './components/ApplicationFormUI';
 import { MotionConfig } from 'framer-motion';
 import { useApplications } from './hooks/useApplications';
 import { useAppModals } from './hooks/useAppModals';
@@ -973,7 +974,7 @@ const App: React.FC = () => {
                 className="p-2 hover:bg-[#27272a] rounded-lg text-[#a1a1aa] hover:text-[#f4f4f5]"
                 aria-label="Close advanced filter builder"
               >
-                <span className="material-symbols-outlined">close</span>
+                <MaterialIcon name="close" />
               </button>
             </div>
             <AdvancedFilterBuilder
