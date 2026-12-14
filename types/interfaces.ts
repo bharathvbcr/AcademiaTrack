@@ -112,6 +112,7 @@ export interface FinancialOffer {
     received: boolean;
     stipendAmount: number;
     stipendFrequency: StipendFrequency;
+    currency?: string; // Optional ISO 4217 currency override (falls back to Application.currency or USD)
     tuitionWaiver: number; // Percentage (0-100)
     healthInsurance: HealthInsuranceCoverage;
     assistantship: AssistantshipType;
@@ -123,6 +124,7 @@ export interface Scholarship {
     id: string | number;
     name: string;
     amount: number;
+    currency?: string; // Optional ISO 4217 currency override (falls back to Application.currency or USD)
     duration: string; // e.g., "1 year", "Renewable"
     deadline: string | null;
     status: ScholarshipStatus;
@@ -173,6 +175,7 @@ export interface Application {
     admissionTerm: 'Spring' | 'Fall' | 'Summer' | null;
     admissionYear: string | null;
     applicationFee: number;
+    currency?: string; // ISO 4217 currency code (default: 'USD')
     feeWaiverStatus: ApplicationFeeWaiverStatus;
     portalLink: string;
 

@@ -4,6 +4,9 @@ import { Application, ApplicationStatus, FacultyContactStatus } from '../types';
 import { STATUS_OPTIONS, CHART_COLORS, FACULTY_CHART_COLORS, FACULTY_CONTACT_STATUS_OPTIONS } from '../constants';
 import { format, parseISO, isValid } from 'date-fns';
 import { getDaysUntil } from '../utils/dateUtils';
+import { calculateFinancialSummary } from '../utils/financialCalculator';
+import { formatCurrency } from '../utils/formatters';
+import { useCurrencySettings } from '../hooks/useCurrencySettings';
 import { ViewMode } from '../hooks/useViewState';
 import EmptyState from './EmptyState';
 
@@ -30,6 +33,8 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
 
   void isDarkMode;
 
+  const { displayCurrency, effectiveRates } = useCurrencySettings();
+
   // --- Analytics Calculations ---
 
   const summaryStats = useMemo(() => {
@@ -44,15 +49,15 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
       return diffDays !== null && diffDays >= 0 && diffDays <= 14; // Next 2 weeks
     }).length;
 
-    // Calculate total cost spent
-    const totalCost = applications.reduce((sum, app) => {
-      const fee = app.applicationFee || 0;
-      const waived = app.feeWaiverStatus === 'Granted';
-      return sum + (waived ? 0 : fee);
-    }, 0);
+    // Calculate net application fee total via shared financial calculator
+    const financialSummary = calculateFinancialSummary(applications, {
+      displayCurrency,
+      exchangeRates: effectiveRates,
+    });
+    const totalCost = financialSummary.totalAppFees;
 
     return { total, accepted, rejected, pending, upcomingDeadlines, totalCost };
-  }, [applications]);
+  }, [applications, displayCurrency, effectiveRates]);
 
   const timelineData = useMemo(() => {
     const data: Record<string, number> = {};
@@ -149,7 +154,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
         <SummaryCard title="Rejected" value={summaryStats.rejected} icon="cancel" color="text-rose-400" bgColor="bg-rose-500/10" />
         <SummaryCard
           title="Total Cost Spent"
-          value={`$${summaryStats.totalCost.toLocaleString()}`}
+          value={formatCurrency(summaryStats.totalCost, displayCurrency)}
           icon="payments"
           color="text-emerald-400"
           bgColor="bg-emerald-500/10"

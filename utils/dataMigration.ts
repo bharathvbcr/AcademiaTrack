@@ -1,7 +1,7 @@
 import { Application } from '../types';
 
 // Current schema version
-export const CURRENT_DATA_VERSION = 3;
+export const CURRENT_DATA_VERSION = 4;
 
 export interface DataSchema {
     version: number;
@@ -71,6 +71,21 @@ const migrations: Record<number, MigrationFn> = {
         return {
             ...schema,
             version: 3,
+            applications: migratedApps,
+            lastUpdated: new Date().toISOString(),
+        };
+    },
+    // Version 3 -> 4: Default missing currency values to USD without altering numeric fields
+    3: (data: unknown): DataSchema => {
+        const schema = data as DataSchema;
+        const apps = Array.isArray(schema?.applications) ? schema.applications : [];
+        const migratedApps = apps.map(app => ({
+            ...app,
+            currency: app.currency || 'USD',
+        }));
+        return {
+            ...schema,
+            version: 4,
             applications: migratedApps,
             lastUpdated: new Date().toISOString(),
         };

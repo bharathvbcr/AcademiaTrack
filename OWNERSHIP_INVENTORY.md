@@ -172,6 +172,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/ApplicationList.wiring.test.tsx` — Testing
 - `components/__tests__/DashboardAIBriefing.test.tsx` — Testing
 - `components/__tests__/FacultyContactModal.test.tsx` — Testing
+- `components/__tests__/FinancialViews.test.tsx` — Testing
 - `components/__tests__/Header.view-switching.test.tsx` — Testing
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
@@ -242,6 +243,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `hooks/useClickOutside.ts` — State/Hook
 - `hooks/useCommandPalette.ts` — Renderer-Commands
 - `hooks/useConfirmation.ts` — State/Hook
+- `hooks/useCurrencySettings.ts` — State/Hook + Persistence
 - `hooks/useCustomFields.ts` — State/Hook + Persistence
 - `hooks/useDarkMode.ts` — State/Hook
 - `hooks/useDataValidation.ts` — State/Hook
@@ -318,6 +320,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/__tests__/browserStorage.test.ts` — Testing
 - `utils/__tests__/dataMigration.test.ts` — Testing
 - `utils/__tests__/dateUtils.test.ts` — Testing
+- `utils/__tests__/financialCalculator.test.ts` — Testing
 - `utils/__tests__/getDeadlineInfo.test.ts` — Testing
 - `utils/__tests__/parseCSV.test.ts` — Testing
 - `utils/__tests__/universityBatch.test.ts` — Testing
@@ -328,6 +331,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/dateUtils.ts` — Data/Model
 - `utils/exportFields.ts` — Data/Model
 - `utils/exportFormats.ts` — Data/Model
+- `utils/financialCalculator.ts` — Data/Model
 - `utils/formatters.ts` — Data/Model
 - `utils/locationService.ts` — Data/Model
 - `utils/searchIndex.ts` — Search/Index
