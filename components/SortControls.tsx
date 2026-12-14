@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { MaterialIcon } from './ApplicationFormUI';
+import { useDebounce } from '../hooks/useDebounce';
 
 type SortKey = 'deadline' | 'universityName' | 'status';
 
@@ -52,6 +53,24 @@ const ListControls: React.FC<ListControlsProps> = ({
   groupByUniversity = false,
   onToggleGroupByUniversity,
 }) => {
+  const [localQuery, setLocalQuery] = useState(searchQuery);
+  const debouncedQuery = useDebounce(localQuery, 150);
+  const lastEmittedRef = useRef(searchQuery);
+
+  useEffect(() => {
+    if (searchQuery !== lastEmittedRef.current) {
+      lastEmittedRef.current = searchQuery;
+      setLocalQuery(searchQuery);
+    }
+  }, [searchQuery]);
+
+  useEffect(() => {
+    if (debouncedQuery !== lastEmittedRef.current) {
+      lastEmittedRef.current = debouncedQuery;
+      onSearchChange(debouncedQuery);
+    }
+  }, [debouncedQuery, onSearchChange]);
+
   return (
     <div className="mb-6 p-3.5 liquid-glass-card rounded-2xl flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center flex-wrap gap-3">
@@ -84,8 +103,8 @@ const ListControls: React.FC<ListControlsProps> = ({
           <input
             type="text"
             placeholder="Filter list…"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
+            value={localQuery}
+            onChange={(e) => setLocalQuery(e.target.value)}
             className="block w-full sm:w-56 rounded-xl border border-[#27272a] bg-[#09090b] py-2 pl-9 pr-3 text-sm text-[#f4f4f5] placeholder:text-[#a1a1aa]/50 focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
             aria-label="Filter applications in list"
           />

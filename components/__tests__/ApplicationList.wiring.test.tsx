@@ -164,4 +164,34 @@ describe('ApplicationList wiring', () => {
     expect(screen.getByText('Test Program')).toBeInTheDocument();
     expect(screen.getByText('Physics')).toBeInTheDocument();
   });
+
+  it('automatically enables virtual scrolling when more than 50 applications load after mount and allows disabling it', () => {
+    const { rerender } = render(<ApplicationList {...baseProps} applications={[]} />);
+    expect(screen.queryByText(/Virtual scrolling enabled/i)).not.toBeInTheDocument();
+
+    const manyApps = Array.from({ length: 60 }, (_, idx) => ({
+      ...makeApp(),
+      id: `app-${idx + 1}`,
+      universityName: `University ${idx + 1}`,
+      programName: `Program ${idx + 1}`,
+    }));
+
+    rerender(<ApplicationList {...baseProps} applications={manyApps} />);
+    expect(screen.getByText('Virtual scrolling enabled (60 items)')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
+    expect(screen.queryByText(/Virtual scrolling enabled/i)).not.toBeInTheDocument();
+    expect(screen.getByText('University 60')).toBeInTheDocument();
+  });
+
+  it('keeps virtual scrolling disabled when grouping by university', () => {
+    const manyApps = Array.from({ length: 55 }, (_, idx) => ({
+      ...makeApp(),
+      id: `app-${idx + 1}`,
+      universityName: `University ${idx + 1}`,
+    }));
+
+    render(<ApplicationList {...baseProps} groupByUniversity applications={manyApps} />);
+    expect(screen.queryByText(/Virtual scrolling enabled/i)).not.toBeInTheDocument();
+  });
 });

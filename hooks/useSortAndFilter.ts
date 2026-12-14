@@ -41,21 +41,39 @@ export const useSortAndFilter = (applications: Application[]) => {
     setSortConfig({ key, direction });
   };
 
-  const filteredAndSortedApplications = useMemo(() => {
-    const query = searchQuery.toLowerCase();
+  const searchTextById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const app of applications) {
+      const parts: string[] = [
+        app.universityName,
+        app.programName,
+        app.department,
+        app.location,
+        app.notes,
+      ];
+      if (app.tags && app.tags.length > 0) {
+        parts.push(...app.tags);
+      }
+      if (app.facultyContacts && app.facultyContacts.length > 0) {
+        for (const f of app.facultyContacts) {
+          parts.push(f.name);
+          if (f.researchArea) {
+            parts.push(f.researchArea);
+          }
+        }
+      }
+      map.set(app.id, parts.filter(Boolean).join('\0').toLowerCase());
+    }
+    return map;
+  }, [applications]);
 
-    // Enhanced search: includes faculty names, notes, location
+  const filteredAndSortedApplications = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+
+    // Enhanced search: includes university, program, department, location, notes, tags, and faculty
     const filtered = applications.filter(app => {
       // Text search
-      const textMatch = !query ||
-        app.universityName.toLowerCase().includes(query) ||
-        app.programName.toLowerCase().includes(query) ||
-        app.location?.toLowerCase().includes(query) ||
-        app.notes?.toLowerCase().includes(query) ||
-        app.facultyContacts?.some(f =>
-          f.name.toLowerCase().includes(query) ||
-          f.researchArea?.toLowerCase().includes(query)
-        );
+      const textMatch = !query || (searchTextById.get(app.id)?.includes(query) ?? false);
 
       if (!textMatch) return false;
 
@@ -115,7 +133,7 @@ export const useSortAndFilter = (applications: Application[]) => {
       });
     }
     return sortableItems;
-  }, [applications, sortConfig, searchQuery, filters]);
+  }, [applications, searchTextById, sortConfig, searchQuery, filters]);
 
   const hasActiveFilters = filters.status !== 'all' ||
     filters.programType !== 'all' ||

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { lazy, Suspense, useMemo, useEffect, useCallback } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { useApplications } from './hooks/useApplications';
 import { useAppModals } from './hooks/useAppModals';
@@ -21,7 +21,6 @@ import { useThemeCustomization } from './hooks/useThemeCustomization';
 import { ProgramType, Application, FacultyContact, ApplicationStatus } from './types';
 import { DropResult } from '@hello-pangea/dnd';
 import { exportToCSV, parseCSV } from './utils';
-import { ApplicationSearchIndexWrapper } from './utils/searchIndexWrapper';
 import { DESKTOP_BRIDGE_READY_EVENT, isDesktopRuntime } from './lib/desktopBridge';
 import { planUniversityRename, planUniversityStatus, universityKey } from './utils/universityBatch';
 import { STATUS_LABELS, TAG_REMOVE_PREFIX } from './constants';
@@ -139,10 +138,14 @@ const App: React.FC = () => {
   // Use advanced filter if active, otherwise use basic filter
   const applicationsToFilter = activeFilter ? advancedFilteredApplications : applications;
 
-  // Use advanced search results if available, otherwise use all applications
-  const applicationsForFilter = advancedSearchState.active
-    ? advancedSearchState.results
-    : applicationsToFilter;
+  // Intersect header advanced search results with active advanced filter results
+  const applicationsForFilter = useMemo(() => {
+    if (!advancedSearchState.active) {
+      return applicationsToFilter;
+    }
+    const matchingIds = new Set(advancedSearchState.results.map(app => app.id));
+    return applicationsToFilter.filter(app => matchingIds.has(app.id));
+  }, [advancedSearchState, applicationsToFilter]);
 
   const {
     searchQuery,
@@ -151,57 +154,6 @@ const App: React.FC = () => {
     requestSort,
     filteredAndSortedApplications,
   } = useSortAndFilter(applicationsForFilter);
-
-  // Search Index (using Web Worker when available)
-  const searchIndexRef = useRef<ApplicationSearchIndexWrapper | null>(null);
-  if (!searchIndexRef.current) {
-    searchIndexRef.current = new ApplicationSearchIndexWrapper();
-  }
-  const searchIndex = searchIndexRef.current;
-  const [searchResults, setSearchResults] = React.useState<Application[]>([]);
-
-  // Enhanced search with index (async with worker)
-  useEffect(() => {
-    searchIndex.updateApplications(applications).catch((error) => {
-      console.error('Failed to update search index:', error);
-    });
-  }, [applications, searchIndex]);
-
-  useEffect(() => {
-    if (!searchQuery.trim() || searchQuery.length < 2) {
-      setSearchResults([]);
-      return;
-    }
-    let cancelled = false;
-    searchIndex.search(searchQuery)
-      .then(results => {
-        if (!cancelled) {
-          setSearchResults(results);
-        }
-      })
-      .catch(error => {
-        if (!cancelled) {
-          console.error('Search error:', error);
-          setSearchResults([]);
-        }
-      });
-    return () => { cancelled = true; };
-  }, [searchIndex, searchQuery]);
-
-  useEffect(() => {
-    return () => {
-      searchIndex.destroy();
-    };
-  }, [searchIndex]);
-
-  const finalFilteredApplications = useMemo(() => {
-    if (searchQuery.trim() && searchQuery.length >= 2 && searchResults.length > 0) {
-      // Merge with current filter results
-      const indexedIds = new Set(searchResults.map(app => app.id));
-      return filteredAndSortedApplications.filter(app => indexedIds.has(app.id));
-    }
-    return filteredAndSortedApplications;
-  }, [filteredAndSortedApplications, searchQuery, searchResults]);
 
   const [defaultProgramType, setDefaultProgramType] = useLocalStorage<ProgramType>('default-program-type', ProgramType.PhD);
   const [viewMode, setViewMode] = useLocalStorage<ViewMode>('view-mode', 'list');
@@ -764,7 +716,7 @@ const App: React.FC = () => {
           onOpenSettings={openSettings}
           onQuickCapture={handleQuickCapture}
           onOpenAI={handleOpenAI}
-          applications={applications}
+          applications={applicationsToFilter}
           onSearch={handleAdvancedSearch}
         />
 
@@ -786,7 +738,7 @@ const App: React.FC = () => {
             <MainContent
               viewMode={viewMode}
               applications={applications}
-              filteredAndSortedApplications={finalFilteredApplications}
+              filteredAndSortedApplications={filteredAndSortedApplications}
               sortConfig={sortConfig}
               requestSort={requestSort}
               searchQuery={searchQuery}
@@ -916,7 +868,7 @@ const App: React.FC = () => {
         <ExportConfigModal
           isOpen={true}
           onClose={handleCloseExportConfig}
-          applications={selectedCount > 0 ? getSelectedApplications() : finalFilteredApplications}
+          applications={selectedCount > 0 ? getSelectedApplications() : filteredAndSortedApplications}
           onExport={(format, selectedFields) => {
             const mappedFormat = format === 'markdown' ? 'md' : format;
             handleExport(mappedFormat, selectedFields);
