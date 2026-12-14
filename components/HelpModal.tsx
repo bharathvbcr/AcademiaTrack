@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { useEscapeKey } from '../hooks/useEscapeKey';
-import { MaterialIcon, formCardClass } from './ApplicationFormUI';
+import { MaterialIcon, formCardClass, type IconName } from './ApplicationFormUI';
+import appLogoUrl from '../src/assets/logo';
 
 interface HelpModalProps {
     isOpen: boolean;
@@ -16,7 +17,7 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
     useEscapeKey(isOpen, onClose);
     const [activeTab, setActiveTab] = useState<TabId>('getting-started');
 
-    const tabs: { id: TabId; label: string; icon: string }[] = [
+    const tabs: { id: TabId; label: string; icon: IconName }[] = [
         { id: 'getting-started', label: 'Getting Started', icon: 'rocket_launch' },
         { id: 'features', label: 'Features', icon: 'auto_awesome' },
         { id: 'shortcuts', label: 'Shortcuts', icon: 'keyboard' },
@@ -101,7 +102,7 @@ const TabContent: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     </motion.div>
 );
 
-const Section: React.FC<{ title: string; icon: string; children: React.ReactNode }> = ({ title, icon, children }) => (
+const Section: React.FC<{ title: string; icon: IconName; children: React.ReactNode }> = ({ title, icon, children }) => (
     <div className={`${formCardClass} p-5`}>
         <h3 className="text-lg font-semibold text-[#f4f4f5] mb-3 flex items-center gap-2">
             <MaterialIcon name={icon} className="text-[#dc2626]" />
@@ -115,7 +116,7 @@ const GettingStartedTab = () => (
     <TabContent>
         <div className="text-[#a1a1aa]">
             <div className="flex items-center gap-3 mb-4">
-                <img src="./AcademiaTrack.png" alt="AcademiaTrack" className="w-12 h-12 object-contain" />
+                <img src={appLogoUrl} alt="AcademiaTrack" className="w-12 h-12 object-contain" />
                 <p className="text-lg">Welcome to <strong className="text-[#f4f4f5]">AcademiaTrack</strong>! This application helps you manage your graduate school applications in one place.</p>
             </div>
         </div>

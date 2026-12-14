@@ -1,6 +1,7 @@
 import { ApplicationStatus, ApplicationFeeWaiverStatus, TestStatus, FacultyContactStatus, ProgramType, DocumentStatus, RecommenderStatus, ScholarshipStatus } from './types';
 import { Application } from './types';
 import { getDaysUntil } from './utils/dateUtils';
+import type { IconName } from './components/icons';
 
 export const PROGRAM_TYPE_OPTIONS: ProgramType[] = [
   ProgramType.PhD,
@@ -231,7 +232,7 @@ export interface TagPreset {
   name: string;
   color: string;
   bgClass: string;
-  icon?: string;
+  icon?: IconName;
 }
 
 export const TAG_PRESETS: TagPreset[] = [

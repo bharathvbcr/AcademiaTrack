@@ -148,7 +148,7 @@ const RecommendersView: React.FC<RecommendersViewProps> = ({ applications, updat
         }
     };
 
-    const getSortIcon = (field: typeof sortBy) => {
+    const getSortIcon = (field: typeof sortBy): 'unfold_more' | 'arrow_upward' | 'arrow_downward' => {
         if (sortBy !== field) return 'unfold_more';
         return sortOrder === 'asc' ? 'arrow_upward' : 'arrow_downward';
     };

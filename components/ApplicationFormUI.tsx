@@ -1,14 +1,31 @@
 import React from 'react';
+import { ICON_PATHS, type IconName } from './icons';
+
+export type { IconName };
 
 export interface MaterialIconProps {
-    name: string;
+    name: IconName;
     className?: string;
     'aria-hidden'?: boolean | 'true' | 'false';
 }
 
-export const MaterialIcon: React.FC<MaterialIconProps> = ({ name, className, 'aria-hidden': ariaHidden }) => (
-    <span className={`material-symbols-outlined ${className ?? ''}`} aria-hidden={ariaHidden}>{name}</span>
-);
+export const MaterialIcon: React.FC<MaterialIconProps> = ({ name, className, 'aria-hidden': ariaHidden = true }) => {
+    const isBlock = className ? /\bblock\b/.test(className) : false;
+    const displayClass = isBlock ? '' : 'inline-block';
+    return (
+        <svg
+            viewBox="0 0 24 24"
+            width="1em"
+            height="1em"
+            fill="currentColor"
+            style={{ verticalAlign: 'bottom' }}
+            className={`${displayClass} shrink-0 ${className ?? ''}`.trim()}
+            aria-hidden={ariaHidden}
+        >
+            <path d={ICON_PATHS[name]} />
+        </svg>
+    );
+};
 
 export const FieldSet: React.FC<{ legend: string; children: React.ReactNode; }> = ({ legend, children }) => (
     <fieldset>

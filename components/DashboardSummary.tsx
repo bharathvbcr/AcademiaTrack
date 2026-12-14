@@ -6,6 +6,7 @@ import { format, parseISO, isValid } from 'date-fns';
 import { getDaysUntil } from '../utils/dateUtils';
 import { ViewMode } from '../hooks/useViewState';
 import EmptyState from './EmptyState';
+import { MaterialIcon, type IconName } from './ApplicationFormUI';
 
 interface DashboardSummaryProps {
   applications: Application[];
@@ -161,9 +162,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
           onClick={() => setUserPreference(!showAnalytics)}
           className="flex items-center gap-2 text-sm font-medium text-[#a1a1aa] hover:text-[#f4f4f5] transition-colors"
         >
-          <span className="material-symbols-outlined text-lg">
-            {showAnalytics ? 'expand_less' : 'expand_more'}
-          </span>
+          <MaterialIcon name={showAnalytics ? 'expand_less' : 'expand_more'} className="text-lg" />
           {showAnalytics ? 'Hide Analytics' : 'Show Analytics'}
         </button>
       </div>
@@ -229,7 +228,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
               {upcomingInterviews.map(({ app, contact }) => (
                 <div key={`${app.id}-${contact.id}`} className="p-4 rounded-xl border border-[#27272a] bg-[#18181b] flex items-center gap-4">
                   <div className="h-12 w-12 rounded-full bg-[#27272a] flex items-center justify-center text-[#dc2626]">
-                    <span className="material-symbols-outlined">video_camera_front</span>
+                    <MaterialIcon name="video_camera_front" />
                   </div>
                   <div>
                     <p className="font-bold text-[#f4f4f5]">{app.universityName}</p>
@@ -251,7 +250,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
 const SummaryCard: React.FC<{
   title: string;
   value: number | string;
-  icon: string;
+  icon: IconName;
   color: string;
   bgColor?: string;
   highlight?: boolean;
@@ -262,7 +261,7 @@ const SummaryCard: React.FC<{
       : 'border-[#27272a] bg-[#18181b] hover:border-[#3f3f46]'
   }`}>
     <div className={`h-10 w-10 rounded-lg ${bgColor} flex items-center justify-center shrink-0`}>
-      <span className={`material-symbols-outlined text-xl ${color}`} aria-hidden="true">{icon}</span>
+      <MaterialIcon name={icon} className={`text-xl ${color}`} aria-hidden="true" />
     </div>
     <div className="min-w-0">
       <p className="text-[10px] font-medium text-[#a1a1aa] uppercase tracking-wider leading-tight line-clamp-2" title={title}>{title}</p>

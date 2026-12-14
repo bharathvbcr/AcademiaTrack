@@ -6,7 +6,8 @@ import Tooltip from './Tooltip';
 import { useClickOutside } from '../hooks/useClickOutside';
 import AdvancedSearchBar from './AdvancedSearchBar';
 import { ViewMode } from '../hooks/useViewState';
-import { MaterialIcon } from './ApplicationFormUI';
+import { MaterialIcon, type IconName } from './ApplicationFormUI';
+import appLogoUrl from '../src/assets/logo';
 
 type ViewSection = 'apps' | 'schedule' | 'resources';
 
@@ -29,7 +30,7 @@ interface HeaderProps {
 
 interface ViewIconButtonProps {
   mode: ViewMode;
-  icon: string;
+  icon: IconName;
   label: string;
   viewMode: ViewMode;
   onPointerDown: (event: React.PointerEvent<HTMLButtonElement>, mode: ViewMode) => void;
@@ -196,7 +197,7 @@ const Header: React.FC<HeaderProps> = ({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-3">
         <div className="flex items-center gap-3">
           <img
-            src="./AcademiaTrack.png"
+            src={appLogoUrl}
             alt="AcademiaTrack"
             className="w-10 h-10 object-contain"
           />
@@ -411,7 +412,9 @@ const Header: React.FC<HeaderProps> = ({
           )}
           <Tooltip content="Add New Faculty Contact">
             <button
+              type="button"
               onClick={onAddFaculty}
+              aria-label="Add New Faculty Contact"
               className="flex items-center gap-2 px-3 py-2 border border-[#dc2626]/20 bg-[rgba(220,38,38,0.1)] rounded-xl text-sm font-medium text-[#f4f4f5] hover:bg-[rgba(220,38,38,0.2)] transition-colors"
             >
               <MaterialIcon name="person_add" className="text-lg text-[#a1a1aa]" />

@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { MaterialIcon } from './ApplicationFormUI';
 import {
     format,
     startOfMonth,
@@ -64,7 +65,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({ applications, onEdit }) => 
                         aria-label="Previous month"
                         className="p-2 rounded-full hover:bg-[#27272a] text-[#a1a1aa] hover:text-[#f4f4f5] transition-colors"
                     >
-                        <span className="material-symbols-outlined" aria-hidden="true">chevron_left</span>
+                        <MaterialIcon name="chevron_left" aria-hidden="true" />
                     </button>
                     <button
                         onClick={goToToday}
@@ -77,7 +78,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({ applications, onEdit }) => 
                         aria-label="Next month"
                         className="p-2 rounded-full hover:bg-[#27272a] text-[#a1a1aa] hover:text-[#f4f4f5] transition-colors"
                     >
-                        <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+                        <MaterialIcon name="chevron_right" aria-hidden="true" />
                     </button>
                 </div>
             </div>
