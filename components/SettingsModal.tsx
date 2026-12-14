@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import Tooltip from './Tooltip';
+import ConfirmationModal from './ConfirmationModal';
 import { useEnhancedKeyboardShortcuts, KeyboardShortcut } from '../hooks/useEnhancedKeyboardShortcuts';
 import { useViewState } from '../hooks/useViewState';
 import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
@@ -42,7 +43,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   ai,
 }) => {
   useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
+  const [pendingBackupAction, setPendingBackupAction] = useState<{
+    type: 'restore' | 'delete';
+    backup: BackupInfo;
+  } | null>(null);
+  useEscapeKey(isOpen && !pendingBackupAction, onClose);
   const { shortcuts, updateShortcut, resetShortcuts, enabled, setEnabled } = useEnhancedKeyboardShortcuts({}, { listen: false });
   const {
     customThemes,
@@ -152,8 +157,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     try {
       const result = await window.desktop.restoreBackup(backup.path);
       if (result.success) {
-        setBackupStatus('Backup restored. Reloading data...');
-        window.location.reload();
+        setBackupStatus('Backup restored');
+        await loadBackups();
         return;
       }
       setBackupStatus(result.error || 'Restore failed');
@@ -172,6 +177,27 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       await loadBackups();
     } finally {
       setIsMaintenanceBusy(false);
+    }
+  };
+
+  const handleConfirmBackupAction = () => {
+    if (!pendingBackupAction) return;
+    const { type, backup } = pendingBackupAction;
+    if (type === 'restore') {
+      void restoreBackup(backup);
+    } else {
+      void deleteBackup(backup);
+    }
+  };
+
+  const formatBackupCategory = (category?: BackupInfo['category']) => {
+    switch (category) {
+      case 'auto':
+        return { label: 'Automatic', className: 'bg-sky-500/15 text-sky-300 border-sky-500/30' };
+      case 'pre-restore':
+        return { label: 'Pre-restore', className: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
+      default:
+        return { label: 'Manual', className: 'bg-zinc-700/40 text-zinc-200 border-zinc-600/40' };
     }
   };
 
@@ -470,25 +496,32 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 {backupStatus && <p className="mt-2 text-sm text-[#a1a1aa]">{backupStatus}</p>}
                 <div className="mt-4 space-y-2">
                   {backups.length === 0 ? (
-                    <p className="text-sm text-[#a1a1aa]">No manual backups found.</p>
-                  ) : backups.map(backup => (
+                    <p className="text-sm text-[#a1a1aa]">No backups found.</p>
+                  ) : backups.map(backup => {
+                    const badge = formatBackupCategory(backup.category);
+                    return (
                     <div key={backup.path} className="flex items-center justify-between gap-3 rounded-lg border border-[#27272a] bg-[#18181b] p-3">
-                      <div>
-                        <div className="text-sm font-medium">{backup.filename}</div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-medium truncate">{backup.filename}</span>
+                          <span className={`px-1.5 py-0.5 text-[11px] font-medium rounded border ${badge.className}`}>
+                            {badge.label}
+                          </span>
+                        </div>
                         <div className="text-xs text-[#a1a1aa]">
                           {new Date(backup.timestamp).toLocaleString()} · {Math.ceil(backup.size / 1024)} KB
                         </div>
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex gap-2 shrink-0">
                         <button
-                          onClick={() => restoreBackup(backup)}
+                          onClick={() => setPendingBackupAction({ type: 'restore', backup })}
                           disabled={isMaintenanceBusy}
                           className="px-2 py-1 text-xs border border-[#27272a] rounded hover:bg-[#27272a] disabled:opacity-50"
                         >
                           Restore
                         </button>
                         <button
-                          onClick={() => deleteBackup(backup)}
+                          onClick={() => setPendingBackupAction({ type: 'delete', backup })}
                           disabled={isMaintenanceBusy}
                           className="px-2 py-1 text-xs border border-red-500/40 text-red-300 rounded hover:bg-red-500/10 disabled:opacity-50"
                         >
@@ -496,7 +529,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         </button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
               <div className="border-t border-[#27272a] pt-6">
@@ -797,6 +831,20 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
       </div>
+
+      <ConfirmationModal
+        isOpen={pendingBackupAction !== null}
+        onClose={() => setPendingBackupAction(null)}
+        onConfirm={handleConfirmBackupAction}
+        title={pendingBackupAction?.type === 'delete' ? 'Delete Backup' : 'Restore Backup'}
+        message={
+          pendingBackupAction?.type === 'delete'
+            ? `Permanently delete backup "${pendingBackupAction.backup.filename}"? This action cannot be undone.`
+            : `Restore data from "${pendingBackupAction?.backup.filename ?? ''}"? A pre-restore snapshot of your current data will be saved automatically.`
+        }
+        confirmLabel={pendingBackupAction?.type === 'delete' ? 'Delete Backup' : 'Restore Backup'}
+        isDanger={pendingBackupAction?.type === 'delete'}
+      />
     </div>
   );
 };

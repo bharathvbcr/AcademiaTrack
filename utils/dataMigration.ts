@@ -5,6 +5,7 @@ export const CURRENT_DATA_VERSION = 3;
 
 export interface DataSchema {
     version: number;
+    revision?: number;
     applications: Application[];
     lastUpdated: string;
 }

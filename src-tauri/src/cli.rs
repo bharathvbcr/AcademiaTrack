@@ -257,7 +257,15 @@ fn dispatch(store: &Store, parsed: &Parsed) -> Result<(String, Value), Failure> 
     ("backup", "list") => store.list_backups().map(|entries| {
       let backups: Vec<Value> = entries
         .into_iter()
-        .map(|entry| json!({ "filename": entry.filename, "timestamp": entry.timestamp, "size": entry.size }))
+        .map(|entry| {
+          json!({
+            "filename": entry.filename,
+            "category": entry.category.as_str(),
+            "timestamp": entry.timestamp,
+            "size": entry.size,
+            "checksum": entry.checksum,
+          })
+        })
         .collect();
       ("backup.list".to_string(), json!({ "count": backups.len(), "backups": backups }))
     }),

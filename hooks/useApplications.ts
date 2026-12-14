@@ -8,11 +8,28 @@ import { getStorageItem, readJsonFromStorage, writeJsonToStorageOrThrow } from '
 import { getDaysUntil } from '../utils/dateUtils';
 import { ToastType } from './useToast';
 
+const extractRevision = (raw: unknown): number | undefined => {
+  if (raw && typeof raw === 'object' && 'revision' in raw) {
+    const rev = (raw as { revision?: unknown }).revision;
+    if (typeof rev === 'number' && Number.isInteger(rev) && rev >= 0) {
+      return rev;
+    }
+  }
+  return undefined;
+};
+
+const isStaleRevisionError = (error: unknown): boolean => {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return message.includes('Stale revision');
+};
+
 export const useApplications = (showToast?: (type: ToastType, message: string, title?: string) => void) => {
   const { state: applications, setState: setApplications, undo, redo, canUndo, canRedo, reset } = useUndoRedo<Application[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [canPersist, setCanPersist] = useState(false);
   const debouncedApplications = useDebounce(applications, 1000);
+  const revisionRef = React.useRef<number | undefined>(undefined);
+  const skipSaveAppsRef = React.useRef<Application[] | null>(null);
 
   // Load data on mount
   useEffect(() => {
@@ -23,11 +40,16 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
         try {
           if (window.desktop) {
             const rawData = await window.desktop.loadData();
-            if (rawData && isMounted) {
-              // Migrate data from any version to current version, then normalize
-              // so legacy/partial records can't crash the UI on first render.
-              const migratedData = migrateData(rawData);
-              reset(migratedData.applications.map(ensureApplicationDefaults));
+            if (isMounted) {
+              revisionRef.current = extractRevision(rawData) ?? 0;
+              if (rawData) {
+                // Migrate data from any version to current version, then normalize
+                // so legacy/partial records can't crash the UI on first render.
+                const migratedData = migrateData(rawData);
+                const normalized = migratedData.applications.map(ensureApplicationDefaults);
+                skipSaveAppsRef.current = normalized;
+                reset(normalized);
+              }
             }
           } else {
             // Fallback for web-only dev
@@ -35,7 +57,9 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
             if (saved !== null && isMounted) {
               // Migrate data from any version to current version, then normalize.
               const migratedData = migrateData(saved);
-              reset(migratedData.applications.map(ensureApplicationDefaults));
+              const normalized = migratedData.applications.map(ensureApplicationDefaults);
+              skipSaveAppsRef.current = normalized;
+              reset(normalized);
             }
           }
           if (isMounted) {
@@ -60,15 +84,41 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     return () => { isMounted = false; };
   }, []);
 
+  // Replace in-memory state and revision when the backend restores a backup
+  useEffect(() => {
+    const unsubscribe = window.desktop?.onDataRestored?.((restoredRaw) => {
+      const migratedData = migrateData(restoredRaw);
+      const normalized = migratedData.applications.map(ensureApplicationDefaults);
+      const restoredRevision = extractRevision(restoredRaw);
+      if (restoredRevision !== undefined) {
+        revisionRef.current = restoredRevision;
+      }
+      skipSaveAppsRef.current = normalized;
+      setCanPersist(true);
+      setIsLoaded(true);
+      reset(normalized);
+    });
+
+    return () => {
+      unsubscribe?.();
+    };
+  }, [reset]);
+
   // Save data whenever debounced applications change
   useEffect(() => {
     if (!isLoaded) return;
     if (!canPersist) return;
     if (debouncedApplications !== applications) return;
+    if (skipSaveAppsRef.current === debouncedApplications) {
+      skipSaveAppsRef.current = null;
+      return;
+    }
 
     let retryTimeoutId: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
 
     const saveData = async () => {
+      const expectedRevision = revisionRef.current;
       try {
         if (getStorageItem('auto-save-enabled') === 'false') {
           return;
@@ -78,10 +128,15 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
         const dataToSave = wrapInSchema(debouncedApplications);
 
         if (window.desktop) {
-          await window.desktop.saveData(dataToSave);
-          await window.desktop.autoBackup().catch(e => {
-            console.error('Automatic backup failed:', e);
-          });
+          const nextRevision = await window.desktop.saveData(dataToSave, expectedRevision);
+          if (!cancelled && typeof nextRevision === 'number') {
+            revisionRef.current = nextRevision;
+          }
+          if (!cancelled) {
+            await window.desktop.autoBackup().catch(e => {
+              console.error('Automatic backup failed:', e);
+            });
+          }
         } else {
           try {
             writeJsonToStorageOrThrow('phd-applications', dataToSave);
@@ -94,17 +149,36 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
           }
         }
       } catch (error) {
+        if (cancelled) return;
+        if (isStaleRevisionError(error)) {
+          console.warn('Discarded stale save after backend revision advanced:', error);
+          return;
+        }
         console.error('Failed to save applications:', error);
         // Retry once after a short delay
         retryTimeoutId = setTimeout(() => {
+          if (cancelled || revisionRef.current !== expectedRevision) {
+            return;
+          }
           try {
             const dataToSave = wrapInSchema(debouncedApplications);
             if (window.desktop) {
-              window.desktop.saveData(dataToSave)
-                .then(() => window.desktop?.autoBackup().catch(e => {
-                  console.error('Retry automatic backup failed:', e);
-                }))
+              window.desktop.saveData(dataToSave, expectedRevision)
+                .then((nextRevision) => {
+                  if (!cancelled && typeof nextRevision === 'number') {
+                    revisionRef.current = nextRevision;
+                  }
+                  if (!cancelled) {
+                    return window.desktop?.autoBackup().catch(e => {
+                      console.error('Retry automatic backup failed:', e);
+                    });
+                  }
+                })
                 .catch(e => {
+                  if (isStaleRevisionError(e)) {
+                    console.warn('Discarded stale retry save after backend revision advanced:', e);
+                    return;
+                  }
                   console.error('Retry save also failed:', e);
                 });
             } else {
@@ -130,6 +204,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     // Clear a pending retry if deps change or the component unmounts, so the
     // retry can't fire against stale data after this effect is torn down.
     return () => {
+      cancelled = true;
       if (retryTimeoutId !== undefined) clearTimeout(retryTimeoutId);
     };
   }, [applications, canPersist, debouncedApplications, isLoaded, showToast]);
