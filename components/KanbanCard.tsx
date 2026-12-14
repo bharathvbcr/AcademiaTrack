@@ -3,6 +3,7 @@ import { Draggable } from '@hello-pangea/dnd';
 import { Application } from '../types';
 import { getDeadlineInfo } from '../constants';
 import { useUniversityLogo } from '../hooks/useUniversityLogo';
+import InteractiveCard, { InteractiveCardPrimaryButton } from './InteractiveCard';
 
 const DeadlineBadge: React.FC<{ deadline: string | null }> = ({ deadline }) => {
   const info = getDeadlineInfo(deadline);
@@ -37,19 +38,17 @@ const KanbanCard: React.FC<KanbanCardProps> = React.memo(({ application, index, 
   }, [application, onUpdate]);
 
   return (
-    <Draggable draggableId={application.id} index={index}>
+    <Draggable draggableId={application.id} index={index} disableInteractiveElementBlocking>
       {(provided, snapshot) => (
-        <div
+        <InteractiveCard
           ref={provided.innerRef}
           {...provided.draggableProps}
-          {...provided.dragHandleProps}
-          className={`group liquid-glass-card p-3 rounded-xl mb-3 transition-all ${snapshot.isDragging ? 'shadow-lg ring-2 ring-[#dc2626] rotate-2' : ''
+          className={`liquid-glass-card p-3 rounded-xl mb-3 transition-all ${snapshot.isDragging ? 'shadow-lg ring-2 ring-[#dc2626] rotate-2' : ''
             } ${application.isPinned ? 'border-[#27272a]' : ''}`}
-          onClick={() => onEdit(application)}
           style={provided.draggableProps.style}
         >
-          <div className="flex items-start justify-between">
-            <h4 className="font-bold text-[#f4f4f5] text-sm truncate flex-1 flex items-center gap-2 min-w-0">
+          <div className="flex items-start justify-between gap-1">
+            <h4 className="font-bold text-[#f4f4f5] text-sm flex-1 flex items-center gap-2 min-w-0">
               {logoUrl && (
                 <img
                   src={logoUrl}
@@ -61,47 +60,57 @@ const KanbanCard: React.FC<KanbanCardProps> = React.memo(({ application, index, 
                 />
               )}
               {application.isPinned && (
-                <span className="text-[#a1a1aa] mr-1 inline-block align-text-bottom shrink-0">
+                <span className="text-[#a1a1aa] mr-1 inline-block align-text-bottom shrink-0" aria-hidden="true">
                   <span className="material-symbols-outlined text-sm">push_pin</span>
                 </span>
               )}
-              <span className="truncate">{application.universityName}</span>
+              <InteractiveCardPrimaryButton
+                onClick={() => onEdit(application)}
+                className="min-w-0 flex-1 rounded-sm"
+              >
+                <span className="block truncate">{application.universityName}</span>
+                {application.programName && (
+                  <span className="sr-only">, {application.programName}</span>
+                )}
+              </InteractiveCardPrimaryButton>
             </h4>
-            <div className="flex items-center gap-1">
+            <div className="relative z-10 flex items-center gap-1 shrink-0">
               {onDelete && (
                 <button
                   type="button"
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => { e.stopPropagation(); onDelete(application.id); }}
-                  className="p-1 rounded-full text-[#a1a1aa] hover:text-red-400 hover:bg-red-500/10"
+                  className="p-1 rounded-full text-[#a1a1aa] hover:text-red-400 hover:bg-red-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626]"
                   title="Delete"
                   aria-label={`Delete ${application.universityName}`}
                 >
-                  <span className="material-symbols-outlined text-sm">delete</span>
+                  <span className="material-symbols-outlined text-sm" aria-hidden="true">delete</span>
                 </button>
               )}
               <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100 transition-opacity">
               {onDuplicate && (
                 <button
+                  type="button"
                   onClick={(e) => { e.stopPropagation(); onDuplicate(application.id); }}
-                  className="p-1 rounded-full text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]"
+                  className="p-1 rounded-full text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626]"
                   title="Duplicate"
                   aria-label="Duplicate application"
                 >
-                  <span className="material-symbols-outlined text-sm">content_copy</span>
+                  <span className="material-symbols-outlined text-sm" aria-hidden="true">content_copy</span>
                 </button>
               )}
               {onUpdate && (
                 <button
+                  type="button"
                   onClick={handlePinClick}
-                  className={`p-1 rounded-full transition-colors ${application.isPinned
+                  className={`p-1 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626] ${application.isPinned
                     ? 'text-[#a1a1aa] opacity-100'
                     : 'text-[#a1a1aa]/60 hover:text-[#a1a1aa] hover:bg-[#27272a]'
                     }`}
                   title={application.isPinned ? 'Unpin' : 'Pin to top'}
                   aria-label={application.isPinned ? 'Unpin' : 'Pin to top'}
                 >
-                  <span className="material-symbols-outlined text-sm">push_pin</span>
+                  <span className="material-symbols-outlined text-sm" aria-hidden="true">push_pin</span>
                 </button>
               )}
               </div>
@@ -114,7 +123,7 @@ const KanbanCard: React.FC<KanbanCardProps> = React.memo(({ application, index, 
           <div className="flex justify-between items-center text-xs gap-1">
             {application.tags && application.tags.length > 0 && (
               <span className="text-xs text-[#f4f4f5]" title={application.tags.join(', ')}>
-                <span className="material-symbols-outlined text-xs">sell</span>
+                <span className="material-symbols-outlined text-xs" aria-hidden="true">sell</span>
               </span>
             )}
             {deadlineDate ? (
@@ -122,9 +131,17 @@ const KanbanCard: React.FC<KanbanCardProps> = React.memo(({ application, index, 
             ) : (
               <span></span>
             )}
-            <span className="material-symbols-outlined text-[#a1a1aa]/60 text-sm ml-auto">drag_indicator</span>
+            <button
+              type="button"
+              {...provided.dragHandleProps}
+              className="relative z-10 ml-auto p-1 rounded-md text-[#a1a1aa]/60 hover:text-[#f4f4f5] hover:bg-[#27272a] cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626]"
+              title={`Drag ${application.universityName}`}
+              aria-label={`Drag ${application.universityName}`}
+            >
+              <span className="material-symbols-outlined text-sm block" aria-hidden="true">drag_indicator</span>
+            </button>
           </div>
-        </div>
+        </InteractiveCard>
       )}
     </Draggable>
   );
