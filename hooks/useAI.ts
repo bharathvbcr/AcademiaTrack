@@ -118,6 +118,7 @@ export function useAI() {
                     messages,
                     signal: controller.signal,
                     onToken,
+                    semanticStatus,
                 });
             } finally {
                 if (abortRef.current === controller) {
@@ -127,7 +128,7 @@ export function useAI() {
                 }
             }
         },
-        [provider, settings],
+        [provider, settings, semanticStatus],
     );
 
     const isConfigured = settings.enabled && Boolean(settings.baseUrl) && Boolean(settings.model);
