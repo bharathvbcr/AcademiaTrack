@@ -1,18 +1,106 @@
-import React, { useState, useEffect } from 'react';
-import { Application, FacultyContact, ApplicationStatus, ApplicationFeeWaiverStatus, TestStatus, ProgramType, DocumentStatus } from '../types';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  Application,
+  FacultyContact,
+  ApplicationStatus,
+  ApplicationFeeWaiverStatus,
+  TestStatus,
+  ProgramType,
+  DocumentStatus,
+  DocumentLoadStatus,
+  RecoverySnapshot,
+  LoadDocumentResult,
+} from '../types';
 import { useDebounce } from './useDebounce';
-import { migrateData, wrapInSchema } from '../utils/dataMigration';
+import { CURRENT_DATA_VERSION } from '../utils/dataMigration';
 import { ensureApplicationDefaults } from '../utils/applicationDefaults';
 import { useUndoRedo } from './useUndoRedo';
-import { getStorageItem, readJsonFromStorage, writeJsonToStorageOrThrow } from '../utils/browserStorage';
+import { getStorageItem } from '../utils/browserStorage';
+import { getStorageAdapter } from '../utils/storageAdapter';
 import { getDaysUntil } from '../utils/dateUtils';
 import { ToastType } from './useToast';
+
+export interface StorageRecoveryState {
+  status: DocumentLoadStatus | null;
+  isQuarantined: boolean;
+  isRecoveryModalOpen: boolean;
+  error: string | null;
+  quarantinedSnapshot: RecoverySnapshot | null;
+  snapshots: RecoverySnapshot[];
+  loadedVersion: number;
+  currentVersion: number;
+  isNewerVersion: boolean;
+  isBusy: boolean;
+  restoreSnapshot: (snapshotId: string) => Promise<void>;
+  exportSnapshot: (snapshotId: string) => Promise<void>;
+  startFresh: () => Promise<void>;
+  openRecoveryModal: () => void;
+  dismissRecoveryModal: () => void;
+  reloadDocument: () => Promise<void>;
+}
+
+const isNonRetryableSaveError = (error: unknown): boolean => {
+  if (error instanceof DOMException && error.name === 'QuotaExceededError') {
+    return true;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return /stale fingerprint|Conflict:|Version downgrade|Refusing to overwrite corrupt/i.test(message);
+};
 
 export const useApplications = (showToast?: (type: ToastType, message: string, title?: string) => void) => {
   const { state: applications, setState: setApplications, undo, redo, canUndo, canRedo, reset } = useUndoRedo<Application[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [canPersist, setCanPersist] = useState(false);
+  const [loadStatus, setLoadStatus] = useState<DocumentLoadStatus | null>(null);
+  const [loadedVersion, setLoadedVersion] = useState<number>(CURRENT_DATA_VERSION);
+  const [quarantineError, setQuarantineError] = useState<string | null>(null);
+  const [quarantinedSnapshot, setQuarantinedSnapshot] = useState<RecoverySnapshot | null>(null);
+  const [recoverySnapshots, setRecoverySnapshots] = useState<RecoverySnapshot[]>([]);
+  const [isRecoveryModalOpen, setIsRecoveryModalOpen] = useState(false);
+  const [isRecoveryBusy, setIsRecoveryBusy] = useState(false);
+
+  const fingerprintRef = useRef<string>('absent');
+  const envelopeRef = useRef<Record<string, unknown> | null>(null);
+  const loadedVersionRef = useRef<number>(CURRENT_DATA_VERSION);
+  const isQuarantinedRef = useRef<boolean>(false);
+  const hasUserMutatedRef = useRef<boolean>(false);
+  const lastSavedApplicationsRef = useRef<Application[]>(applications);
+
   const debouncedApplications = useDebounce(applications, 1000);
+
+  const applyLoadedResult = useCallback(
+    (result: LoadDocumentResult) => {
+      fingerprintRef.current = result.fingerprint;
+      envelopeRef.current = result.envelope;
+      loadedVersionRef.current = result.loadedVersion;
+      setLoadStatus(result.status);
+      setLoadedVersion(result.loadedVersion);
+
+      if (result.status === 'quarantined') {
+        isQuarantinedRef.current = true;
+        setCanPersist(false);
+        setQuarantineError(result.error ?? 'Stored application data could not be loaded.');
+        setQuarantinedSnapshot(result.quarantinedSnapshot ?? null);
+        setRecoverySnapshots(result.recoverySnapshots ?? []);
+        setIsRecoveryModalOpen(true);
+        return;
+      }
+
+      isQuarantinedRef.current = false;
+      setQuarantineError(null);
+      setQuarantinedSnapshot(null);
+      setRecoverySnapshots([]);
+      setIsRecoveryModalOpen(false);
+
+      if (result.document && (result.status !== 'empty' || !hasUserMutatedRef.current)) {
+        const normalized = result.document.applications.map(ensureApplicationDefaults);
+        lastSavedApplicationsRef.current = normalized;
+        reset(normalized);
+      }
+      setCanPersist(true);
+    },
+    [reset]
+  );
 
   // Load data on mount
   useEffect(() => {
@@ -21,28 +109,13 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
       let retries = 3;
       while (retries > 0) {
         try {
-          if (window.desktop) {
-            const rawData = await window.desktop.loadData();
-            if (rawData && isMounted) {
-              // Migrate data from any version to current version, then normalize
-              // so legacy/partial records can't crash the UI on first render.
-              const migratedData = migrateData(rawData);
-              reset(migratedData.applications.map(ensureApplicationDefaults));
-            }
-          } else {
-            // Fallback for web-only dev
-            const saved = readJsonFromStorage<unknown>('phd-applications');
-            if (saved !== null && isMounted) {
-              // Migrate data from any version to current version, then normalize.
-              const migratedData = migrateData(saved);
-              reset(migratedData.applications.map(ensureApplicationDefaults));
-            }
-          }
+          const adapter = getStorageAdapter();
+          const result = await adapter.loadDocument();
           if (isMounted) {
-            setCanPersist(true);
+            applyLoadedResult(result);
             setIsLoaded(true);
           }
-          return; // Success, exit retry loop
+          return;
         } catch (e) {
           console.error(`Failed to load applications (${4 - retries}/3):`, e);
           retries--;
@@ -51,88 +124,175 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
             if (isMounted) setIsLoaded(true);
             return;
           }
-          // Wait before retry (exponential backoff)
           await new Promise(resolve => setTimeout(resolve, 1000 * (4 - retries)));
         }
       }
     };
     loadApplications();
     return () => { isMounted = false; };
-  }, []);
+  }, [applyLoadedResult]);
 
   // Save data whenever debounced applications change
   useEffect(() => {
     if (!isLoaded) return;
     if (!canPersist) return;
+    if (isQuarantinedRef.current) return;
     if (debouncedApplications !== applications) return;
+    if (!hasUserMutatedRef.current && debouncedApplications === lastSavedApplicationsRef.current) return;
 
     let retryTimeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const performSave = async () => {
+      const adapter = getStorageAdapter();
+      const result = await adapter.saveDocument({
+        applications: debouncedApplications,
+        envelope: envelopeRef.current,
+        expectedFingerprint: fingerprintRef.current,
+        loadedVersion: loadedVersionRef.current,
+      });
+      fingerprintRef.current = result.fingerprint;
+      envelopeRef.current = result.envelope;
+      loadedVersionRef.current = result.version;
+      lastSavedApplicationsRef.current = debouncedApplications;
+      setLoadedVersion(result.version);
+    };
+
+    const handleSaveError = (error: unknown) => {
+      if (error instanceof DOMException && error.name === 'QuotaExceededError') {
+        showToast?.('error', 'Storage is full. Your changes could not be saved. Consider exporting your data.', 'Storage Full');
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      if (/stale fingerprint|Conflict:/i.test(message)) {
+        showToast?.('error', 'Your data file was modified externally. Reload to avoid overwriting external changes.', 'Save Conflict');
+        return;
+      }
+      if (/Version downgrade/i.test(message)) {
+        showToast?.('error', message, 'Version Conflict');
+        return;
+      }
+      console.error('Failed to save applications:', error);
+    };
 
     const saveData = async () => {
       try {
         if (getStorageItem('auto-save-enabled') === 'false') {
           return;
         }
-
-        // Wrap applications in versioned schema before saving
-        const dataToSave = wrapInSchema(debouncedApplications);
-
-        if (window.desktop) {
-          await window.desktop.saveData(dataToSave);
-          await window.desktop.autoBackup().catch(e => {
-            console.error('Automatic backup failed:', e);
-          });
-        } else {
-          try {
-            writeJsonToStorageOrThrow('phd-applications', dataToSave);
-          } catch (e) {
-            if (e instanceof DOMException && e.name === 'QuotaExceededError') {
-              showToast?.('error', 'Storage is full. Your changes could not be saved. Consider exporting your data.', 'Storage Full');
-              return;
-            }
-            throw e;
-          }
-        }
+        await performSave();
       } catch (error) {
+        if (isNonRetryableSaveError(error)) {
+          handleSaveError(error);
+          return;
+        }
         console.error('Failed to save applications:', error);
-        // Retry once after a short delay
         retryTimeoutId = setTimeout(() => {
-          try {
-            const dataToSave = wrapInSchema(debouncedApplications);
-            if (window.desktop) {
-              window.desktop.saveData(dataToSave)
-                .then(() => window.desktop?.autoBackup().catch(e => {
-                  console.error('Retry automatic backup failed:', e);
-                }))
-                .catch(e => {
-                  console.error('Retry save also failed:', e);
-                });
-            } else {
-              try {
-                writeJsonToStorageOrThrow('phd-applications', dataToSave);
-              } catch (e) {
-                if (e instanceof DOMException && e.name === 'QuotaExceededError') {
-                  showToast?.('error', 'Storage is full. Your changes could not be saved. Consider exporting your data.', 'Storage Full');
-                  return;
-                }
-                throw e;
-              }
-            }
-          } catch (retryError) {
-            console.error('Retry save failed:', retryError);
-          }
+          if (isQuarantinedRef.current) return;
+          performSave().catch(retryError => {
+            handleSaveError(retryError);
+          });
         }, 1000);
       }
     };
 
     saveData();
 
-    // Clear a pending retry if deps change or the component unmounts, so the
-    // retry can't fire against stale data after this effect is torn down.
     return () => {
       if (retryTimeoutId !== undefined) clearTimeout(retryTimeoutId);
     };
   }, [applications, canPersist, debouncedApplications, isLoaded, showToast]);
+
+  const enablePersistenceIfAllowed = useCallback(() => {
+    hasUserMutatedRef.current = true;
+    if (!isQuarantinedRef.current) {
+      setCanPersist(true);
+    }
+  }, []);
+
+  const restoreSnapshot = useCallback(
+    async (snapshotId: string) => {
+      setIsRecoveryBusy(true);
+      try {
+        const adapter = getStorageAdapter();
+        const result = await adapter.restoreRecoverySnapshot(snapshotId);
+        hasUserMutatedRef.current = false;
+        applyLoadedResult(result);
+        showToast?.('success', 'Backup restored successfully.', 'Recovery Complete');
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        showToast?.('error', message, 'Restore Failed');
+        throw error;
+      } finally {
+        setIsRecoveryBusy(false);
+      }
+    },
+    [applyLoadedResult, showToast]
+  );
+
+  const exportSnapshot = useCallback(
+    async (snapshotId: string) => {
+      try {
+        const adapter = getStorageAdapter();
+        const raw = await adapter.readRecoverySnapshot(snapshotId);
+        const blob = new Blob([raw], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = snapshotId.endsWith('.json') ? snapshotId : `${snapshotId}.json`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        showToast?.('success', `Exported ${link.download}`, 'Snapshot Exported');
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        showToast?.('error', message, 'Export Failed');
+        throw error;
+      }
+    },
+    [showToast]
+  );
+
+  const startFresh = useCallback(async () => {
+    setIsRecoveryBusy(true);
+    try {
+      const adapter = getStorageAdapter();
+      const result = await adapter.startFresh(fingerprintRef.current);
+      hasUserMutatedRef.current = false;
+      applyLoadedResult(result);
+      showToast?.('info', 'Started with a fresh empty workspace. Quarantined files remain preserved.', 'Workspace Reset');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      showToast?.('error', message, 'Reset Failed');
+      throw error;
+    } finally {
+      setIsRecoveryBusy(false);
+    }
+  }, [applyLoadedResult, showToast]);
+
+  const reloadDocument = useCallback(async () => {
+    setIsRecoveryBusy(true);
+    try {
+      const adapter = getStorageAdapter();
+      const result = await adapter.loadDocument();
+      hasUserMutatedRef.current = false;
+      applyLoadedResult(result);
+    } finally {
+      setIsRecoveryBusy(false);
+    }
+  }, [applyLoadedResult]);
+
+  const openRecoveryModal = useCallback(() => {
+    setIsRecoveryModalOpen(true);
+    getStorageAdapter()
+      .listRecoverySnapshots()
+      .then(setRecoverySnapshots)
+      .catch(error => console.error('Failed to refresh recovery snapshots:', error));
+  }, []);
+
+  const dismissRecoveryModal = useCallback(() => {
+    setIsRecoveryModalOpen(false);
+  }, []);
 
   // Periodic deadline check
   // Keep a ref to applications for the interval to access the latest state without resetting
@@ -188,7 +348,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
   const addApplication = (app: Omit<Application, 'id'>) => {
     try {
-      setCanPersist(true);
+      enablePersistenceIfAllowed();
       const newApplication = { ...app, id: crypto.randomUUID() };
       setApplications(apps => [...apps, newApplication]);
     } catch (error) {
@@ -199,7 +359,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
   const updateApplication = (updatedApp: Application) => {
     try {
-      setCanPersist(true);
+      enablePersistenceIfAllowed();
       setApplications(apps => {
         const index = apps.findIndex(app => app.id === updatedApp.id);
         if (index === -1) {
@@ -224,7 +384,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
         }
         return 0;
       }
-      setCanPersist(true);
+      enablePersistenceIfAllowed();
       // One history entry so undo restores the whole set, including a university.
       setApplications(apps => {
         const next = apps.filter(app => !idSet.has(app.id));
@@ -248,7 +408,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
       return next !== undefined && next !== app;
     }).length;
     if (changed === 0) return 0;
-    setCanPersist(true);
+    enablePersistenceIfAllowed();
     // One history entry so undo restores every program in the batch.
     setApplications(apps => {
       let didChange = false;
@@ -270,7 +430,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     // Deep copy to avoid reference issues. Defaults first so a sparse row has documents.
     const newApp = ensureApplicationDefaults(JSON.parse(JSON.stringify(appToDuplicate)));
 
-    setCanPersist(true);
+    enablePersistenceIfAllowed();
     newApp.id = crypto.randomUUID();
     newApp.universityName = `${newApp.universityName} (Copy)`;
     newApp.status = ApplicationStatus.NotStarted;
@@ -289,7 +449,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
   };
 
   const addFacultyContact = (contact: FacultyContact, universityName: string, isNewUniversity: boolean, defaultProgramType: ProgramType) => {
-    setCanPersist(true);
+    enablePersistenceIfAllowed();
     if (isNewUniversity) {
       const newApplication: Application = {
         id: crypto.randomUUID(),
@@ -349,7 +509,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
   const importApplications = (newApps: Application[]) => {
     try {
-      setCanPersist(true);
+      enablePersistenceIfAllowed();
       // Validate imported data
       if (!Array.isArray(newApps)) {
         throw new Error('Imported data must be an array of applications');
@@ -376,7 +536,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
   const mergeApplications = (newApps: Application[]) => {
     try {
-      setCanPersist(true);
+      enablePersistenceIfAllowed();
       if (!Array.isArray(newApps)) {
         throw new Error('Merged data must be an array of applications');
       }
@@ -402,6 +562,25 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     }
   };
 
+  const storageRecovery: StorageRecoveryState = {
+    status: loadStatus,
+    isQuarantined: loadStatus === 'quarantined',
+    isRecoveryModalOpen,
+    error: quarantineError,
+    quarantinedSnapshot,
+    snapshots: recoverySnapshots,
+    loadedVersion,
+    currentVersion: CURRENT_DATA_VERSION,
+    isNewerVersion: loadedVersion > CURRENT_DATA_VERSION,
+    isBusy: isRecoveryBusy,
+    restoreSnapshot,
+    exportSnapshot,
+    startFresh,
+    openRecoveryModal,
+    dismissRecoveryModal,
+    reloadDocument,
+  };
+
   return {
     applications,
     addApplication,
@@ -417,5 +596,6 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     redo,
     canUndo,
     canRedo,
+    storageRecovery,
   };
 };

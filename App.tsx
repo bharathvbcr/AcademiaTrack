@@ -33,6 +33,7 @@ import UniversityNameDialog from './components/UniversityNameDialog';
 import MainContent from './components/MainContent';
 import CommandPalette from './components/CommandPalette';
 import LoadingSpinner from './components/LoadingSpinner';
+import StorageRecoveryModal from './components/StorageRecoveryModal';
 import { ToastContainer } from './components/Toast';
 import { BulkSelectionProvider } from './contexts/BulkSelectionContext';
 import { ApplicationActionsProvider } from './contexts/ApplicationActionsContext';
@@ -73,7 +74,9 @@ const App: React.FC = () => {
     redo,
     canUndo,
     canRedo,
+    storageRecovery,
   } = useApplications(showToast);
+  const [compatibilityBannerDismissed, setCompatibilityBannerDismissed] = React.useState(false);
   useAcceptanceConfetti(applications);
 
   const {
@@ -768,6 +771,58 @@ const App: React.FC = () => {
           onSearch={handleAdvancedSearch}
         />
 
+        {storageRecovery.isQuarantined && !storageRecovery.isRecoveryModalOpen && (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 text-sm text-red-200">
+              <span className="material-symbols-outlined text-red-400 text-[20px] shrink-0 mt-0.5">warning</span>
+              <div>
+                <span className="font-semibold">Auto-save is paused until data recovery is resolved.</span>{' '}
+                <span className="text-red-200/80">
+                  {storageRecovery.error || 'The stored application file was quarantined.'}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={storageRecovery.openRecoveryModal}
+              className="px-3.5 py-1.5 rounded-lg bg-[#dc2626] hover:bg-[#b91c1c] text-white text-xs font-medium shrink-0 transition-colors"
+            >
+              Open Recovery
+            </button>
+          </div>
+        )}
+
+        {storageRecovery.isNewerVersion && !compatibilityBannerDismissed && (
+          <div
+            role="status"
+            aria-label="Schema compatibility notice"
+            className="mb-4 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 flex items-start sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 text-sm text-amber-100">
+              <span className="material-symbols-outlined text-amber-400 text-[20px] shrink-0 mt-0.5">info</span>
+              <div>
+                <span className="font-semibold">
+                  Newer workspace format detected (v{storageRecovery.loadedVersion}).
+                </span>{' '}
+                <span className="text-amber-200/85">
+                  This client supports up to v{storageRecovery.currentVersion}. You can continue editing safely — saving will preserve v{storageRecovery.loadedVersion} and any newer fields.
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCompatibilityBannerDismissed(true)}
+              className="p-1 rounded-lg text-amber-300/80 hover:text-amber-100 hover:bg-amber-500/20 transition-colors shrink-0"
+              aria-label="Dismiss compatibility warning"
+            >
+              <span className="material-symbols-outlined text-[18px]">close</span>
+            </button>
+          </div>
+        )}
+
         <BulkSelectionProvider value={{
           isSelectionMode,
           selectedIds,
@@ -1006,6 +1061,17 @@ const App: React.FC = () => {
       </Suspense>
 
       <ToastContainer toasts={toasts} onRemove={removeToast} />
+      <StorageRecoveryModal
+        isOpen={storageRecovery.isRecoveryModalOpen}
+        error={storageRecovery.error}
+        quarantinedSnapshot={storageRecovery.quarantinedSnapshot}
+        snapshots={storageRecovery.snapshots}
+        isBusy={storageRecovery.isBusy}
+        onRestore={storageRecovery.restoreSnapshot}
+        onExport={storageRecovery.exportSnapshot}
+        onStartFresh={storageRecovery.startFresh}
+        onClose={storageRecovery.dismissRecoveryModal}
+      />
       </div>
     </MotionConfig>
   );

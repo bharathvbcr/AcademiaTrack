@@ -46,6 +46,13 @@ const installTauriBridge = () => {
   const desktopApi: DesktopAPI = {
     selectFile: () => invoke<string | null>("select_file"),
     openFile: (filePath: string) => invoke("open_file", { filePath }),
+    loadDocument: () => invoke("load_document"),
+    saveDocument: (request) => invoke("save_document", { request }),
+    startFreshDocument: (expectedFingerprint: string) =>
+      invoke("start_fresh_document", { expectedFingerprint }),
+    listRecoverySnapshots: () => invoke("list_recovery_snapshots"),
+    readRecoverySnapshot: (filename: string) =>
+      invoke("read_recovery_snapshot", { filename }),
     loadData: () => invoke("load_data"),
     saveData: async (data: unknown) => {
       await invoke("save_data", { data });
