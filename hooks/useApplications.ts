@@ -12,6 +12,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
   const { state: applications, setState: setApplications, undo, redo, canUndo, canRedo, reset } = useUndoRedo<Application[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [canPersist, setCanPersist] = useState(false);
+  const hasUserMutationRef = React.useRef(false);
   const debouncedApplications = useDebounce(applications, 1000);
 
   // Load data on mount
@@ -64,6 +65,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
   useEffect(() => {
     if (!isLoaded) return;
     if (!canPersist) return;
+    if (!hasUserMutationRef.current) return;
     if (debouncedApplications !== applications) return;
 
     let retryTimeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -79,9 +81,6 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
         if (window.desktop) {
           await window.desktop.saveData(dataToSave);
-          await window.desktop.autoBackup().catch(e => {
-            console.error('Automatic backup failed:', e);
-          });
         } else {
           try {
             writeJsonToStorageOrThrow('phd-applications', dataToSave);
@@ -100,13 +99,9 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
           try {
             const dataToSave = wrapInSchema(debouncedApplications);
             if (window.desktop) {
-              window.desktop.saveData(dataToSave)
-                .then(() => window.desktop?.autoBackup().catch(e => {
-                  console.error('Retry automatic backup failed:', e);
-                }))
-                .catch(e => {
-                  console.error('Retry save also failed:', e);
-                });
+              window.desktop.saveData(dataToSave).catch(e => {
+                console.error('Retry save also failed:', e);
+              });
             } else {
               try {
                 writeJsonToStorageOrThrow('phd-applications', dataToSave);
@@ -188,6 +183,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
   const addApplication = (app: Omit<Application, 'id'>) => {
     try {
+      hasUserMutationRef.current = true;
       setCanPersist(true);
       const newApplication = { ...app, id: crypto.randomUUID() };
       setApplications(apps => [...apps, newApplication]);
@@ -199,6 +195,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
   const updateApplication = (updatedApp: Application) => {
     try {
+      hasUserMutationRef.current = true;
       setCanPersist(true);
       setApplications(apps => {
         const index = apps.findIndex(app => app.id === updatedApp.id);
@@ -224,6 +221,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
         }
         return 0;
       }
+      hasUserMutationRef.current = true;
       setCanPersist(true);
       // One history entry so undo restores the whole set, including a university.
       setApplications(apps => {
@@ -248,6 +246,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
       return next !== undefined && next !== app;
     }).length;
     if (changed === 0) return 0;
+    hasUserMutationRef.current = true;
     setCanPersist(true);
     // One history entry so undo restores every program in the batch.
     setApplications(apps => {
@@ -270,6 +269,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     // Deep copy to avoid reference issues. Defaults first so a sparse row has documents.
     const newApp = ensureApplicationDefaults(JSON.parse(JSON.stringify(appToDuplicate)));
 
+    hasUserMutationRef.current = true;
     setCanPersist(true);
     newApp.id = crypto.randomUUID();
     newApp.universityName = `${newApp.universityName} (Copy)`;
@@ -289,6 +289,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
   };
 
   const addFacultyContact = (contact: FacultyContact, universityName: string, isNewUniversity: boolean, defaultProgramType: ProgramType) => {
+    hasUserMutationRef.current = true;
     setCanPersist(true);
     if (isNewUniversity) {
       const newApplication: Application = {
@@ -349,6 +350,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
   const importApplications = (newApps: Application[]) => {
     try {
+      hasUserMutationRef.current = true;
       setCanPersist(true);
       // Validate imported data
       if (!Array.isArray(newApps)) {
@@ -376,6 +378,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
   const mergeApplications = (newApps: Application[]) => {
     try {
+      hasUserMutationRef.current = true;
       setCanPersist(true);
       if (!Array.isArray(newApps)) {
         throw new Error('Merged data must be an array of applications');
@@ -402,6 +405,18 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     }
   };
 
+  const handleUndo = React.useCallback(() => {
+    hasUserMutationRef.current = true;
+    setCanPersist(true);
+    undo();
+  }, [undo]);
+
+  const handleRedo = React.useCallback(() => {
+    hasUserMutationRef.current = true;
+    setCanPersist(true);
+    redo();
+  }, [redo]);
+
   return {
     applications,
     addApplication,
@@ -413,8 +428,8 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     addFacultyContact,
     importApplications,
     mergeApplications,
-    undo,
-    redo,
+    undo: handleUndo,
+    redo: handleRedo,
     canUndo,
     canRedo,
   };

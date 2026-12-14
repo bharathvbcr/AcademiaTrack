@@ -1,9 +1,14 @@
 mod cli;
+mod persistence_worker;
 mod semantic_sidecar;
 mod store;
 
 pub use cli::cli_main;
 
+use persistence_worker::{
+  PersistenceWorker, PersistenceWorkerState, DEFAULT_AUTO_BACKUP_INTERVAL,
+  DEFAULT_SHUTDOWN_TIMEOUT,
+};
 use semantic_sidecar::{
   get_semantic_sidecar_status, init as init_semantic_sidecar, shutdown as shutdown_semantic_sidecar,
   start_semantic_sidecar, stop_semantic_sidecar, SemanticSidecarState,
@@ -13,7 +18,7 @@ use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tauri::{AppHandle, Manager, RunEvent};
+use tauri::{AppHandle, Manager, RunEvent, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
 
@@ -76,10 +81,6 @@ fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
   app.path().app_data_dir().map_err(|error| error.to_string())
 }
 
-fn open_store(app: &AppHandle) -> Result<store::Store, String> {
-  store::Store::open(app_data_dir(app)?)
-}
-
 fn ensure_dirs(app: &AppHandle) -> Result<(PathBuf, PathBuf, PathBuf), String> {
   let user_data_path = app_data_dir(app)?;
   let documents_dir = user_data_path.join("documents");
@@ -116,13 +117,13 @@ fn backup_result_error(error: impl ToString) -> BackupResult {
 }
 
 #[tauri::command]
-fn load_data(app: AppHandle) -> Result<Option<Value>, String> {
-  open_store(&app)?.load_raw()
+async fn load_data(state: State<'_, PersistenceWorkerState>) -> Result<Option<Value>, String> {
+  state.worker()?.load_data().await
 }
 
 #[tauri::command]
-fn save_data(app: AppHandle, data: Value) -> Result<bool, String> {
-  open_store(&app)?.save_raw(&data)?;
+async fn save_data(state: State<'_, PersistenceWorkerState>, data: Value) -> Result<bool, String> {
+  state.worker()?.save_data(data).await?;
   Ok(true)
 }
 
@@ -159,9 +160,15 @@ async fn select_file(app: AppHandle) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-fn open_file(app: AppHandle, file_path: String) -> Result<(), String> {
+async fn open_file(app: AppHandle, file_path: String) -> Result<(), String> {
+  tauri::async_runtime::spawn_blocking(move || open_file_impl(&app, &file_path))
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn open_file_impl(app: &AppHandle, file_path: &str) -> Result<(), String> {
   let allowed_extensions = ["pdf", "doc", "docx", "txt"];
-  let path = PathBuf::from(&file_path);
+  let path = PathBuf::from(file_path);
   let ext = path
     .extension()
     .and_then(|e| e.to_str())
@@ -170,7 +177,7 @@ fn open_file(app: AppHandle, file_path: String) -> Result<(), String> {
   if !allowed_extensions.contains(&ext.as_str()) {
     return Err("File type not allowed".to_string());
   }
-  let base = app_data_dir(&app)?.join("documents");
+  let base = app_data_dir(app)?.join("documents");
   // Canonicalize both sides so symlinks/`..` resolve consistently.
   let canonical_base = std::fs::canonicalize(&base).map_err(|e| e.to_string())?;
   let canonical = std::fs::canonicalize(&path).map_err(|_| "File not found".to_string())?;
@@ -215,15 +222,25 @@ fn open_file(app: AppHandle, file_path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn copy_document(app: AppHandle, source_path: String, app_id: String, doc_type: String) -> BackupResult {
-  match copy_document_impl(&app, &source_path, &app_id, &doc_type) {
-    Ok(path) => BackupResult {
+async fn copy_document(
+  app: AppHandle,
+  source_path: String,
+  app_id: String,
+  doc_type: String,
+) -> BackupResult {
+  match tauri::async_runtime::spawn_blocking(move || {
+    copy_document_impl(&app, &source_path, &app_id, &doc_type)
+  })
+  .await
+  {
+    Ok(Ok(path)) => BackupResult {
       success: true,
       error: None,
       path: Some(path_to_string(&path)),
       timestamp: None,
       data: None,
     },
+    Ok(Err(error)) => backup_result_error(error),
     Err(error) => backup_result_error(error),
   }
 }
@@ -279,15 +296,24 @@ fn copy_document_impl(
 }
 
 #[tauri::command]
-fn delete_document(app: AppHandle, file_path: String) -> BackupResult {
-  let path = PathBuf::from(&file_path);
-  if let Err(e) = assert_within_app_data(&app, &path) {
-    return backup_result_error(e);
+async fn delete_document(app: AppHandle, file_path: String) -> BackupResult {
+  match tauri::async_runtime::spawn_blocking(move || {
+    let path = PathBuf::from(&file_path);
+    assert_within_app_data(&app, &path)?;
+    delete_document_impl(&file_path)
+  })
+  .await
+  {
+    Ok(Ok(())) => BackupResult {
+      success: true,
+      error: None,
+      path: None,
+      timestamp: None,
+      data: None,
+    },
+    Ok(Err(error)) => backup_result_error(error),
+    Err(error) => backup_result_error(error),
   }
-  if let Err(error) = delete_document_impl(&file_path) {
-    return backup_result_error(error);
-  }
-  BackupResult { success: true, error: None, path: None, timestamp: None, data: None }
 }
 
 fn delete_document_impl(file_path: &str) -> Result<(), String> {
@@ -299,12 +325,12 @@ fn delete_document_impl(file_path: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn create_backup(app: AppHandle) -> BackupResult {
-  let store = match open_store(&app) {
-    Ok(store) => store,
-    Err(error) => return backup_result_error(error),
+async fn create_backup(state: State<'_, PersistenceWorkerState>) -> Result<BackupResult, String> {
+  let worker = match state.worker() {
+    Ok(worker) => worker,
+    Err(error) => return Ok(backup_result_error(error)),
   };
-  match store.create_backup() {
+  Ok(match worker.create_backup().await {
     Ok((path, timestamp)) => BackupResult {
       success: true,
       error: None,
@@ -313,18 +339,18 @@ fn create_backup(app: AppHandle) -> BackupResult {
       data: None,
     },
     Err(error) => backup_result_error(error),
-  }
+  })
 }
 
 #[tauri::command]
-fn list_backups(app: AppHandle) -> Vec<BackupInfo> {
-  let store = match open_store(&app) {
-    Ok(store) => store,
-    Err(_) => return Vec::new(),
+async fn list_backups(state: State<'_, PersistenceWorkerState>) -> Result<Vec<BackupInfo>, String> {
+  let worker = match state.worker() {
+    Ok(worker) => worker,
+    Err(_) => return Ok(Vec::new()),
   };
-  let entries = match store.list_backups() {
+  let entries = match worker.list_backups().await {
     Ok(entries) => entries,
-    Err(_) => return Vec::new(),
+    Err(_) => return Ok(Vec::new()),
   };
   let mut backups: Vec<BackupInfo> = entries
     .into_iter()
@@ -336,16 +362,19 @@ fn list_backups(app: AppHandle) -> Vec<BackupInfo> {
     })
     .collect();
   backups.sort_by(|left, right| right.timestamp.cmp(&left.timestamp));
-  backups
+  Ok(backups)
 }
 
 #[tauri::command]
-fn restore_backup(app: AppHandle, filename: String) -> BackupResult {
-  let store = match open_store(&app) {
-    Ok(store) => store,
-    Err(error) => return backup_result_error(error),
+async fn restore_backup(
+  state: State<'_, PersistenceWorkerState>,
+  filename: String,
+) -> Result<BackupResult, String> {
+  let worker = match state.worker() {
+    Ok(worker) => worker,
+    Err(error) => return Ok(backup_result_error(error)),
   };
-  match store.restore_backup(&filename) {
+  Ok(match worker.restore_backup(filename).await {
     Ok(data) => BackupResult {
       success: true,
       error: None,
@@ -354,31 +383,46 @@ fn restore_backup(app: AppHandle, filename: String) -> BackupResult {
       data: Some(data),
     },
     Err(error) => backup_result_error(error),
-  }
+  })
 }
 
 #[tauri::command]
-fn delete_backup(app: AppHandle, filename: String) -> BackupResult {
-  let store = match open_store(&app) {
-    Ok(store) => store,
-    Err(error) => return backup_result_error(error),
+async fn delete_backup(
+  state: State<'_, PersistenceWorkerState>,
+  filename: String,
+) -> Result<BackupResult, String> {
+  let worker = match state.worker() {
+    Ok(worker) => worker,
+    Err(error) => return Ok(backup_result_error(error)),
   };
-  match store.delete_backup(&filename) {
-    Ok(()) => BackupResult { success: true, error: None, path: None, timestamp: None, data: None },
+  Ok(match worker.delete_backup(filename).await {
+    Ok(()) => BackupResult {
+      success: true,
+      error: None,
+      path: None,
+      timestamp: None,
+      data: None,
+    },
     Err(error) => backup_result_error(error),
-  }
+  })
 }
 
 #[tauri::command]
-fn auto_backup(app: AppHandle) -> BackupResult {
-  let store = match open_store(&app) {
-    Ok(store) => store,
-    Err(error) => return backup_result_error(error),
+async fn auto_backup(state: State<'_, PersistenceWorkerState>) -> Result<BackupResult, String> {
+  let worker = match state.worker() {
+    Ok(worker) => worker,
+    Err(error) => return Ok(backup_result_error(error)),
   };
-  match store.auto_backup() {
-    Ok(()) => BackupResult { success: true, error: None, path: None, timestamp: None, data: None },
+  Ok(match worker.auto_backup().await {
+    Ok(()) => BackupResult {
+      success: true,
+      error: None,
+      path: None,
+      timestamp: None,
+      data: None,
+    },
     Err(error) => backup_result_error(error),
-  }
+  })
 }
 
 #[tauri::command]
@@ -427,17 +471,32 @@ pub fn run() {
       }
 
       init_semantic_sidecar(app.handle());
-      match app.path().app_data_dir() {
+      let worker_state = match app.path().app_data_dir() {
         Ok(dir) => match store::Store::open(dir) {
           Ok(store) => {
             if let Err(error) = store.acquire_desktop_session() {
               eprintln!("AcademiaTrack could not write desktop.lock: {error}");
             }
+            match PersistenceWorker::new(store, DEFAULT_AUTO_BACKUP_INTERVAL) {
+              Ok(worker) => PersistenceWorkerState::ready(worker),
+              Err(error) => {
+                eprintln!("AcademiaTrack could not start persistence worker: {error}");
+                PersistenceWorkerState::failed(error)
+              }
+            }
           }
-          Err(error) => eprintln!("AcademiaTrack could not open its data directory: {error}"),
+          Err(error) => {
+            eprintln!("AcademiaTrack could not open its data directory: {error}");
+            PersistenceWorkerState::failed(error)
+          }
         },
-        Err(error) => eprintln!("AcademiaTrack could not resolve its data directory: {error}"),
-      }
+        Err(error) => {
+          let message = error.to_string();
+          eprintln!("AcademiaTrack could not resolve its data directory: {message}");
+          PersistenceWorkerState::failed(message)
+        }
+      };
+      app.manage(worker_state);
 
       // The window is created hidden (`"visible": false`) so we can finish
       // styling it before the first paint, avoiding a flash of the wrong frame.
@@ -483,9 +542,18 @@ pub fn run() {
         if let Some(state) = app_handle.try_state::<SemanticSidecarState>() {
           shutdown_semantic_sidecar(&state);
         }
-        if let Ok(dir) = app_handle.path().app_data_dir() {
-          if let Ok(store) = store::Store::open(dir) {
-            store.release_desktop_session();
+        let mut released_by_worker = false;
+        if let Some(state) = app_handle.try_state::<PersistenceWorkerState>() {
+          match state.shutdown(DEFAULT_SHUTDOWN_TIMEOUT) {
+            Ok(()) => released_by_worker = true,
+            Err(error) => eprintln!("AcademiaTrack persistence shutdown warning: {error}"),
+          }
+        }
+        if !released_by_worker {
+          if let Ok(dir) = app_handle.path().app_data_dir() {
+            if let Ok(store) = store::Store::open(dir) {
+              store.release_desktop_session();
+            }
           }
         }
       }
