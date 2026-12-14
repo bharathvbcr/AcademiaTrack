@@ -14,22 +14,31 @@ export interface SearchIndexInterface {
 }
 
 /**
- * Wrapper that uses Web Worker when available, falls back to synchronous implementation
+ * Wrapper that uses Web Worker when available, falls back to synchronous implementation.
+ * Buffers operations until worker initialization settles so startup builds the index once
+ * on the active backend without redundant fallback rebuilds.
  */
 export class ApplicationSearchIndexWrapper implements SearchIndexInterface {
   private worker: ApplicationSearchIndexWorker | null = null;
   private fallback: ApplicationSearchIndex;
-  private useWorker: boolean = false;
-  private latestApplications: Application[] = [];
-  private initPromise: Promise<void> | null = null;
+  private useWorker = false;
+  private initSettled = false;
+  private initPromise: Promise<void>;
+  private pendingWritePromise: Promise<void> = Promise.resolve();
+  private updateVersion = 0;
   private destroyed = false;
 
   constructor() {
     this.fallback = new ApplicationSearchIndex();
-    this.initPromise = this.initWorker();
+    if (typeof Worker === 'undefined') {
+      this.initSettled = true;
+      this.initPromise = Promise.resolve();
+    } else {
+      this.initPromise = this.initWorker();
+    }
   }
 
-  private async initWorker() {
+  private async initWorker(): Promise<void> {
     try {
       if (typeof Worker !== 'undefined') {
         const workerInstance = new ApplicationSearchIndexWorker();
@@ -39,52 +48,71 @@ export class ApplicationSearchIndexWrapper implements SearchIndexInterface {
             workerInstance.destroy();
             return;
           }
-          if (this.latestApplications.length > 0) {
-            await workerInstance.rebuild(this.latestApplications);
-          }
           this.worker = workerInstance;
           this.useWorker = true;
-          console.log('Search index using Web Worker for better performance');
         } catch (error) {
           console.warn('Web Worker not available, using fallback:', error);
           workerInstance.destroy();
+          this.worker = null;
+          this.useWorker = false;
         }
       }
     } catch (error) {
       console.warn('Failed to initialize Web Worker, using fallback:', error);
+      this.worker = null;
+      this.useWorker = false;
+    } finally {
+      this.initSettled = true;
     }
+  }
+
+  private async waitForReady(): Promise<boolean> {
+    if (!this.initSettled) {
+      await this.initPromise;
+    }
+    return !this.destroyed;
+  }
+
+  private enqueueWrite(task: () => Promise<void> | void): Promise<void> {
+    const next = this.pendingWritePromise.then(async () => {
+      if (!(await this.waitForReady())) return;
+      await task();
+    });
+    this.pendingWritePromise = next.catch(() => {});
+    return next;
   }
 
   async indexApplication(app: Application): Promise<void> {
-    this.latestApplications = [
-      ...this.latestApplications.filter(existing => existing.id !== app.id),
-      app,
-    ];
-    if (this.useWorker && this.worker) {
-      return this.worker.indexApplication(app);
-    }
-    this.fallback.indexApplication(app);
+    return this.enqueueWrite(() => {
+      if (this.useWorker && this.worker) {
+        return this.worker.indexApplication(app);
+      }
+      this.fallback.indexApplication(app);
+    });
   }
 
   async indexApplicationsBatch(apps: Application[]): Promise<void> {
-    const nextById = new Map(this.latestApplications.map(app => [app.id, app]));
-    apps.forEach(app => nextById.set(app.id, app));
-    this.latestApplications = Array.from(nextById.values());
-    if (this.useWorker && this.worker) {
-      return this.worker.indexApplicationsBatch(apps);
-    }
-    this.fallback.indexApplicationsBatch(apps);
+    return this.enqueueWrite(() => {
+      if (this.useWorker && this.worker) {
+        return this.worker.indexApplicationsBatch(apps);
+      }
+      this.fallback.indexApplicationsBatch(apps);
+    });
   }
 
   async removeApplication(id: string): Promise<void> {
-    this.latestApplications = this.latestApplications.filter(app => app.id !== id);
-    if (this.useWorker && this.worker) {
-      return this.worker.removeApplication(id);
-    }
-    this.fallback.removeApplication(id);
+    return this.enqueueWrite(() => {
+      if (this.useWorker && this.worker) {
+        return this.worker.removeApplication(id);
+      }
+      this.fallback.removeApplication(id);
+    });
   }
 
   async search(query: string): Promise<Application[]> {
+    if (!(await this.waitForReady())) return [];
+    await this.pendingWritePromise;
+    if (this.destroyed) return [];
     if (this.useWorker && this.worker) {
       return this.worker.search(query);
     }
@@ -92,22 +120,32 @@ export class ApplicationSearchIndexWrapper implements SearchIndexInterface {
   }
 
   async rebuild(applications: Application[]): Promise<void> {
-    this.latestApplications = applications;
-    if (this.useWorker && this.worker) {
-      return this.worker.rebuild(applications);
-    }
-    this.fallback.rebuild(applications);
+    const version = ++this.updateVersion;
+    return this.enqueueWrite(() => {
+      if (version !== this.updateVersion) return;
+      if (this.useWorker && this.worker) {
+        return this.worker.rebuild(applications);
+      }
+      this.fallback.rebuild(applications);
+    });
   }
 
   async updateApplications(applications: Application[]): Promise<void> {
-    this.latestApplications = applications;
-    if (this.useWorker && this.worker) {
-      return this.worker.updateApplications(applications);
-    }
-    this.fallback.updateApplications(applications);
+    const version = ++this.updateVersion;
+    return this.enqueueWrite(() => {
+      if (version !== this.updateVersion) return;
+      if (this.useWorker && this.worker) {
+        return this.worker.updateApplications(applications);
+      }
+      this.fallback.updateApplications(applications);
+    });
   }
 
   async getStats(): Promise<IndexStats> {
+    if (!(await this.waitForReady())) {
+      return this.fallback.getStats();
+    }
+    await this.pendingWritePromise;
     if (this.useWorker && this.worker) {
       return this.worker.getStats();
     }
@@ -115,15 +153,20 @@ export class ApplicationSearchIndexWrapper implements SearchIndexInterface {
   }
 
   async clear(): Promise<void> {
-    if (this.useWorker && this.worker) {
-      return this.worker.clear();
-    }
-    this.fallback.clear();
+    const version = ++this.updateVersion;
+    return this.enqueueWrite(() => {
+      if (version !== this.updateVersion) return;
+      if (this.useWorker && this.worker) {
+        return this.worker.clear();
+      }
+      this.fallback.clear();
+    });
   }
 
-  destroy() {
+  destroy(): void {
     this.destroyed = true;
     this.worker?.destroy();
     this.worker = null;
+    this.useWorker = false;
   }
 }

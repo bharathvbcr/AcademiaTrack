@@ -166,6 +166,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/UniversitySearchInput.tsx` — Renderer-UI + Search/Index
 - `components/ViewPresetModal.tsx` — Renderer-UI
 - `components/VirtualizedList.tsx` — Renderer-UI
+- `components/__tests__/App.search-and-filter.test.tsx` — Testing
 - `components/__tests__/App.view-switching.test.tsx` — Testing
 - `components/__tests__/CommandPalette.test.tsx` — Testing
 - `components/__tests__/AdvancedSearchBar.test.tsx` — Testing
@@ -176,6 +177,8 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing
+- `components/__tests__/SortControls.test.tsx` — Testing
+- `components/__tests__/Virtualization.test.tsx` — Testing
 
 ## Contexts
 
@@ -320,6 +323,8 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/__tests__/dateUtils.test.ts` — Testing
 - `utils/__tests__/getDeadlineInfo.test.ts` — Testing
 - `utils/__tests__/parseCSV.test.ts` — Testing
+- `utils/__tests__/searchIndexCore.test.ts` — Testing
+- `utils/__tests__/searchIndexWrapper.test.ts` — Testing
 - `utils/__tests__/universityBatch.test.ts` — Testing
 - `utils/browserStorage.ts` — Persistence
 - `utils/calendarExport.ts` — Data/Model
@@ -332,6 +337,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/locationService.ts` — Data/Model
 - `utils/searchIndex.ts` — Search/Index
 - `utils/searchIndex.worker.ts` — Search/Index
+- `utils/searchIndexCore.ts` — Search/Index
 - `utils/searchIndexWorker.ts` — Search/Index
 - `utils/searchIndexWrapper.ts` — Search/Index
 - `utils/universityBatch.ts` — Data/Model
