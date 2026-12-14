@@ -54,7 +54,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     setFontSize,
     setFontFamily,
     setDensity: setViewDensity,
-    applyActiveTheme,
   } = useThemeCustomization();
   const { templates, deleteTemplate } = useTemplates();
 
@@ -81,10 +80,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       setActiveTab(initialTab);
     }
   }, [initialTab]);
-
-  React.useEffect(() => {
-    applyActiveTheme();
-  }, [activeThemeId, fontSize, fontFamily, viewDensity, applyActiveTheme]);
 
   const loadBackups = React.useCallback(async () => {
     if (!window.desktop) {
