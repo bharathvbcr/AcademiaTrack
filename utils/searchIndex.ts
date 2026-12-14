@@ -13,10 +13,9 @@ export interface IndexStats {
 }
 
 export class ApplicationSearchIndex {
-  private index: SearchIndex = {};
+  private index: Map<string, Set<string>> = new Map();
+  private appTerms: Map<string, Set<string>> = new Map();
   private applications: Map<string, Application> = new Map();
-  private updateTimer: number | null = null;
-  private readonly BATCH_UPDATE_DELAY = 100; // ms
   private lastRebuildTime: number = Date.now();
 
   constructor() {
@@ -26,7 +25,6 @@ export class ApplicationSearchIndex {
     this.applications.set(app.id, app);
     this.removeFromIndex(app.id);
     this.addToIndex(app);
-    this.scheduleBatchUpdate();
   }
 
   indexApplicationsBatch(apps: Application[]) {
@@ -35,45 +33,45 @@ export class ApplicationSearchIndex {
       this.removeFromIndex(app.id);
       this.addToIndex(app);
     });
-    this.scheduleBatchUpdate();
   }
 
   removeApplication(id: string) {
     this.removeFromIndex(id);
     this.applications.delete(id);
-    this.scheduleBatchUpdate();
-  }
-
-  private scheduleBatchUpdate() {
-    if (this.updateTimer !== null) {
-      clearTimeout(this.updateTimer);
-    }
-    this.updateTimer = window.setTimeout(() => {
-      this.updateTimer = null;
-    }, this.BATCH_UPDATE_DELAY);
   }
 
   private addToIndex(app: Application) {
-    const terms = this.extractTerms(app);
+    const terms = new Set(this.extractTerms(app));
+    this.appTerms.set(app.id, terms);
     terms.forEach(term => {
-      if (!this.index[term]) {
-        this.index[term] = new Set();
+      let ids = this.index.get(term);
+      if (!ids) {
+        ids = new Set();
+        this.index.set(term, ids);
       }
-      this.index[term].add(app.id);
+      ids.add(app.id);
     });
   }
 
   private removeFromIndex(id: string) {
-    Object.keys(this.index).forEach(term => {
-      this.index[term].delete(id);
-      if (this.index[term].size === 0) {
-        delete this.index[term];
+    const terms = this.appTerms.get(id);
+    if (!terms) {
+      return;
+    }
+    terms.forEach(term => {
+      const ids = this.index.get(term);
+      if (ids) {
+        ids.delete(id);
+        if (ids.size === 0) {
+          this.index.delete(term);
+        }
       }
     });
+    this.appTerms.delete(id);
   }
 
   // Incremental update: only update changed applications
-  updateApplications(applications: Application[]) {
+  updateApplications(applications: Application[]): { updated: number; removed: number } {
     const currentIds = new Set(this.applications.keys());
     const newIds = new Set(applications.map(app => app.id));
     
@@ -99,6 +97,13 @@ export class ApplicationSearchIndex {
       }
     });
 
+    // If too many changes, rebuild directly without running incremental updates first
+    const changeRatio = (toAddOrUpdate.length + toRemove.length) / Math.max(applications.length, 1);
+    if (changeRatio > 0.5) {
+      this.rebuild(applications);
+      return { updated: toAddOrUpdate.length, removed: toRemove.length };
+    }
+
     // Batch process changes
     if (toRemove.length > 0) {
       toRemove.forEach(id => this.removeApplication(id));
@@ -108,11 +113,7 @@ export class ApplicationSearchIndex {
       this.indexApplicationsBatch(toAddOrUpdate);
     }
 
-    // If too many changes, rebuild for efficiency
-    const changeRatio = (toAddOrUpdate.length + toRemove.length) / Math.max(applications.length, 1);
-    if (changeRatio > 0.5) {
-      this.rebuild(applications);
-    }
+    return { updated: toAddOrUpdate.length, removed: toRemove.length };
   }
 
   private hasApplicationChanged(oldApp: Application, newApp: Application): boolean {
@@ -169,15 +170,16 @@ export class ApplicationSearchIndex {
   }
 
   private tokenize(text: string): string[] {
-    const normalized = text.toLowerCase();
+    const normalized = text.toLowerCase().trim();
+    if (!normalized) {
+      return [];
+    }
     const words = normalized.split(/\s+/);
     const terms: string[] = [];
     
-    // Add individual words
+    // Add individual words and prefixes for prefix matching
     words.forEach(word => {
       if (word.length >= 2) {
-        terms.push(word);
-        // Add prefixes for fuzzy matching
         for (let i = 2; i <= word.length; i++) {
           terms.push(word.substring(0, i));
         }
@@ -192,8 +194,29 @@ export class ApplicationSearchIndex {
     return terms;
   }
 
+  private tokenizeQuery(query: string): string[] {
+    const normalized = query.toLowerCase().trim();
+    if (!normalized) {
+      return [];
+    }
+    const words = normalized.split(/\s+/);
+    const terms = new Set<string>();
+
+    words.forEach(word => {
+      if (word.length >= 2) {
+        terms.add(word);
+      }
+    });
+
+    if (normalized.length >= 3) {
+      terms.add(normalized);
+    }
+
+    return Array.from(terms);
+  }
+
   search(query: string): Application[] {
-    const queryTerms = this.tokenize(query);
+    const queryTerms = this.tokenizeQuery(query);
     if (queryTerms.length === 0) {
       return Array.from(this.applications.values());
     }
@@ -201,13 +224,12 @@ export class ApplicationSearchIndex {
     const matchingIds = new Map<string, number>(); // ID -> score
     
     queryTerms.forEach(term => {
-      Object.keys(this.index).forEach(indexedTerm => {
-        if (indexedTerm.includes(term) || term.includes(indexedTerm)) {
-          this.index[indexedTerm].forEach(id => {
-            matchingIds.set(id, (matchingIds.get(id) || 0) + 1);
-          });
-        }
-      });
+      const ids = this.index.get(term);
+      if (ids) {
+        ids.forEach(id => {
+          matchingIds.set(id, (matchingIds.get(id) || 0) + 1);
+        });
+      }
     });
 
     // Sort by relevance score
@@ -221,7 +243,8 @@ export class ApplicationSearchIndex {
   }
 
   rebuild(applications: Application[]) {
-    this.index = {};
+    this.index.clear();
+    this.appTerms.clear();
     this.applications.clear();
     applications.forEach(app => {
       this.applications.set(app.id, app);
@@ -235,8 +258,11 @@ export class ApplicationSearchIndex {
     
     // Determine health status
     const indexedApplications = this.applications.size;
-    const indexTerms = Object.keys(this.index).length;
-    const totalIndexEntries = Object.values(this.index).reduce((sum, set) => sum + set.size, 0);
+    const indexTerms = this.index.size;
+    let totalIndexEntries = 0;
+    for (const set of this.index.values()) {
+      totalIndexEntries += set.size;
+    }
     
     if (indexedApplications === 0 && indexTerms === 0) {
       health = 'needs_rebuild';
@@ -257,7 +283,8 @@ export class ApplicationSearchIndex {
 
   // Clear index (useful for debugging or reset)
   clear() {
-    this.index = {};
+    this.index.clear();
+    this.appTerms.clear();
     this.applications.clear();
   }
 }
