@@ -36,12 +36,12 @@ const MarkdownEditor: React.FC<MarkdownEditorProps> = ({ value, onChange, label,
                     <textarea
                         value={value}
                         onChange={(e) => onChange(e.target.value)}
-                        className="w-full h-full min-h-[150px] p-3 bg-transparent border-none resize-y focus:ring-0 text-sm text-[#f4f4f5] placeholder:text-[#a1a1aa]/50"
+                        className="w-full h-full min-h-[150px] p-3 bg-transparent border-none resize-y focus:ring-0 text-sm text-[#f4f4f5] placeholder:text-text-muted"
                         placeholder="Type your notes here... (Markdown supported)"
                     />
                 )}
             </div>
-            <p className="text-xs text-[#a1a1aa]/50">
+            <p className="text-xs text-text-muted">
                 Supports Markdown: **bold**, *italic*, - lists, [links](url)
             </p>
         </div>

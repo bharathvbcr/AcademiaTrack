@@ -248,7 +248,7 @@ const AdvancedSearchBar: React.FC<AdvancedSearchBarProps> = ({
                       className="p-1 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-red-500/20 rounded"
                       aria-label={`Delete saved search ${saved.name}`}
                     >
-                      <MaterialIcon name="delete" className="text-sm text-[#dc2626]" />
+                      <MaterialIcon name="delete" className="text-sm text-accent-text" />
                     </button>
                   </Tooltip>
                 </div>

@@ -68,7 +68,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
           <ul className="text-sm text-[#a1a1aa] space-y-2 max-w-md mx-auto text-left">
             {tips.map((tip, index) => (
               <li key={index} className="flex items-start gap-2">
-                <span className="material-symbols-outlined text-[#dc2626] text-sm mt-0.5">lightbulb</span>
+                <span className="material-symbols-outlined text-accent-text text-sm mt-0.5">lightbulb</span>
                 <span>{tip}</span>
               </li>
             ))}

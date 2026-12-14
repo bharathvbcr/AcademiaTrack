@@ -127,7 +127,7 @@ const ProgramDetailsSection: React.FC<ProgramDetailsSectionProps> = ({
                                 className="w-full text-left px-4 py-2 text-sm text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
                             >
                                 <div className="font-medium">{loc.city}</div>
-                                <div className="text-xs text-[#a1a1aa]/70">
+                                <div className="text-xs text-text-muted">
                                     {[loc.state, loc.country].filter(Boolean).join(', ')}
                                 </div>
                             </button>

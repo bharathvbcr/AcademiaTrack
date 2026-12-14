@@ -126,7 +126,7 @@ const UniversitySearchInput: React.FC<UniversitySearchInputProps> = ({
                             onClick={() => handleSelect(uni)}
                         >
                             <div className="font-medium text-[#f4f4f5]">{uni.name}</div>
-                            <div className="text-xs text-[#a1a1aa]/70">
+                            <div className="text-xs text-text-muted">
                                 {[uni['state-province'], uni.country].filter(Boolean).join(', ')}
                             </div>
                         </div>

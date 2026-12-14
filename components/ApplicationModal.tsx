@@ -12,7 +12,7 @@ import { useTemplates } from '../hooks/useTemplates';
 import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useFocusManagement } from '../hooks/useFocusManagement';
-import { MaterialIcon } from './ApplicationFormUI';
+import { MaterialIcon, formHintTextClass } from './ApplicationFormUI';
 import Tooltip from './Tooltip';
 import ProgramDetailsSection from './ProgramDetailsSection';
 import RankingsStatusSection from './RankingsStatusSection';
@@ -438,7 +438,7 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
                       Delete
                     </button>
                   )}
-                  <div className="text-xs text-[#a1a1aa]/70" aria-label="Keyboard shortcut">
+                  <div className={formHintTextClass} aria-label="Keyboard shortcut">
                     <kbd className="px-1.5 py-0.5 bg-[#27272a] rounded text-xs text-[#a1a1aa]" aria-label="Command key">⌘</kbd> + <kbd className="px-1.5 py-0.5 bg-[#27272a] rounded text-xs text-[#a1a1aa]" aria-label="Enter key">Enter</kbd> to save
                   </div>
                 </div>

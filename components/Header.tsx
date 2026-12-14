@@ -541,7 +541,7 @@ const Header: React.FC<HeaderProps> = ({
                       }, 300);
                     }}
                     placeholder="Quick add: MIT, PhD CS, Dec 15"
-                    className="w-full px-4 py-2 pr-10 border border-[#27272a] bg-[#18181b] rounded-xl text-sm text-[#f4f4f5] placeholder:text-[#a1a1aa]/50 focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:border-transparent"
+                    className="w-full px-4 py-2 pr-10 border border-[#27272a] bg-[#18181b] rounded-xl text-sm text-[#f4f4f5] placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:border-transparent"
                   />
                   <MaterialIcon
                     name="bolt"

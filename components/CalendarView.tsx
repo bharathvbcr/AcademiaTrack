@@ -109,7 +109,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({ applications, onEdit }) => 
                 ${isTodayDate ? 'ring-2 ring-[#dc2626] ring-offset-2' : ''}
               `}
                         >
-                            <span className={`text-sm font-semibold mb-1 ${isTodayDate ? 'text-[#dc2626]' : 'text-[#f4f4f5]'}`}>
+                            <span className={`text-sm font-semibold mb-1 ${isTodayDate ? 'text-accent-text' : 'text-[#f4f4f5]'}`}>
                                 {format(day, 'd')}
                             </span>
 

@@ -92,23 +92,23 @@ const BudgetView: React.FC<BudgetViewProps> = ({ applications }) => {
             {/* Summary Cards */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div className="liquid-glass-card p-6 rounded-2xl">
-                    <h3 className="text-sm font-medium text-[#a1a1aa]/70 uppercase tracking-wider">Total Expenses</h3>
+                    <h3 className="text-sm font-medium text-text-muted uppercase tracking-wider">Total Expenses</h3>
                     <p className="text-3xl font-bold text-[#f4f4f5] mt-2">${totalCost.toLocaleString()}</p>
                 </div>
                 <div className="liquid-glass-card p-6 rounded-2xl">
-                    <h3 className="text-sm font-medium text-[#a1a1aa]/70 uppercase tracking-wider">Avg. Cost per App</h3>
+                    <h3 className="text-sm font-medium text-text-muted uppercase tracking-wider">Avg. Cost per App</h3>
                     <p className="text-3xl font-bold text-[#f4f4f5] mt-2">
                         ${applications.length > 0 ? Math.round(totalCost / applications.length).toLocaleString() : 0}
                     </p>
                 </div>
                 <div className="liquid-glass-card p-6 rounded-2xl">
-                    <h3 className="text-sm font-medium text-[#a1a1aa]/70 uppercase tracking-wider">Potential Income</h3>
+                    <h3 className="text-sm font-medium text-text-muted uppercase tracking-wider">Potential Income</h3>
                     <p className="text-3xl font-bold text-[#10b981] mt-2">${totalStipendPotential.toLocaleString()}</p>
-                    <p className="text-xs text-[#a1a1aa]/50 mt-1">Annualized Stipends</p>
+                    <p className="text-xs text-text-muted mt-1">Annualized Stipends</p>
                 </div>
                 <div className="liquid-glass-card p-6 rounded-2xl">
-                    <h3 className="text-sm font-medium text-[#a1a1aa]/70 uppercase tracking-wider">Net Value</h3>
-                    <p className={`text-3xl font-bold mt-2 ${totalStipendPotential - totalCost >= 0 ? 'text-[#10b981]' : 'text-[#dc2626]'}`}>
+                    <h3 className="text-sm font-medium text-text-muted uppercase tracking-wider">Net Value</h3>
+                    <p className={`text-3xl font-bold mt-2 ${totalStipendPotential - totalCost >= 0 ? 'text-[#10b981]' : 'text-accent-text'}`}>
                         ${(totalStipendPotential - totalCost).toLocaleString()}
                     </p>
                 </div>
@@ -143,7 +143,7 @@ const BudgetView: React.FC<BudgetViewProps> = ({ applications }) => {
                                 </PieChart>
                             </ResponsiveContainer>
                         ) : (
-                            <div className="h-full flex items-center justify-center text-[#a1a1aa]/60 text-sm">
+                            <div className="h-full flex items-center justify-center text-text-muted text-sm">
                                 No expenses tracked yet
                             </div>
                         )}
@@ -163,17 +163,17 @@ const BudgetView: React.FC<BudgetViewProps> = ({ applications }) => {
                             <div key={index} className="p-4 rounded-xl liquid-glass">
                                 <div className="flex justify-between items-start mb-2">
                                     <h4 className="font-medium text-[#f4f4f5] truncate pr-2" title={sch.name}>{sch.name}</h4>
-                                    <span className={`text-xs px-2 py-0.5 rounded-full ${sch.status === 'Awarded' ? 'bg-[rgba(16,185,129,0.2)] text-[#10b981]' : 'bg-[#dc2626]/10 text-[#dc2626]'}`}>
+                                    <span className={`text-xs px-2 py-0.5 rounded-full ${sch.status === 'Awarded' ? 'bg-[rgba(16,185,129,0.2)] text-[#10b981]' : 'bg-[#dc2626]/10 text-accent-text'}`}>
                                         {sch.status}
                                     </span>
                                 </div>
-                                <p className="text-sm text-[#a1a1aa]/70 mb-1">{sch.university}</p>
+                                <p className="text-sm text-text-muted mb-1">{sch.university}</p>
                                 <p className="text-lg font-bold text-[#f4f4f5]">${sch.amount.toLocaleString()}</p>
                             </div>
                         ))}
                     </div>
                 ) : (
-                    <div className="text-center py-8 text-[#a1a1aa]/70">
+                    <div className="text-center py-8 text-text-muted">
                         No scholarships tracked.
                     </div>
                 )}
@@ -183,7 +183,7 @@ const BudgetView: React.FC<BudgetViewProps> = ({ applications }) => {
             {costPerChance.length > 0 && (
                 <div className="liquid-glass-card p-6 rounded-3xl">
                     <h3 className="text-lg font-semibold text-[#f4f4f5] mb-2">Cost per Admission Chance</h3>
-                    <p className="text-sm text-[#a1a1aa]/70 mb-6">
+                    <p className="text-sm text-text-muted mb-6">
                         Lower cost per 1% admission chance = better ROI. Add admission chance estimates to your applications to see this analysis.
                     </p>
                     <div className="h-80">
@@ -221,10 +221,10 @@ const BudgetView: React.FC<BudgetViewProps> = ({ applications }) => {
                                 </div>
                                 <p className="font-medium text-[#f4f4f5] truncate" title={app.name}>{app.name}</p>
                                 <div className="flex justify-between text-sm mt-1">
-                                    <span className="text-[#a1a1aa]/70">Fee: ${app.fee}</span>
-                                    <span className="text-[#a1a1aa]/70">Chance: {app.chance}%</span>
+                                    <span className="text-text-muted">Fee: ${app.fee}</span>
+                                    <span className="text-text-muted">Chance: {app.chance}%</span>
                                 </div>
-                                <p className="text-lg font-bold text-[#dc2626]">${app.costPerPercent.toFixed(2)}/1%</p>
+                                <p className="text-lg font-bold text-accent-text">${app.costPerPercent.toFixed(2)}/1%</p>
                             </div>
                         ))}
                     </div>

@@ -206,7 +206,7 @@ const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplicati
             {/* Faculty Table */}
             {filteredFaculty.length === 0 ? (
                 <div className="text-center py-12 liquid-glass-card rounded-2xl">
-                    <MaterialIcon name="person_search" className="text-6xl text-[#a1a1aa]/50" />
+                    <MaterialIcon name="person_search" className="text-6xl text-text-muted" />
                     <p className="mt-4 text-[#a1a1aa]">
                         {allFaculty.length === 0
                             ? 'No faculty contacts yet. Add faculty contacts to your applications to see them here.'

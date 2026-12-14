@@ -190,7 +190,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
                     }))}
                   />
                 ) : (
-                  <div className="h-64 flex items-center justify-center text-[#a1a1aa]/50">No data available</div>
+                  <div className="h-64 flex items-center justify-center text-text-muted">No data available</div>
                 )}
               </div>
 
@@ -205,7 +205,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
                     }))}
                   />
                 ) : (
-                  <div className="h-64 flex items-center justify-center text-[#a1a1aa]/50">No faculty contacts logged</div>
+                  <div className="h-64 flex items-center justify-center text-text-muted">No faculty contacts logged</div>
                 )}
               </div>
             </div>
@@ -228,13 +228,13 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {upcomingInterviews.map(({ app, contact }) => (
                 <div key={`${app.id}-${contact.id}`} className="p-4 rounded-xl border border-[#27272a] bg-[#18181b] flex items-center gap-4">
-                  <div className="h-12 w-12 rounded-full bg-[#27272a] flex items-center justify-center text-[#dc2626]">
+                  <div className="h-12 w-12 rounded-full bg-[#27272a] flex items-center justify-center text-accent-text">
                     <span className="material-symbols-outlined">video_camera_front</span>
                   </div>
                   <div>
                     <p className="font-bold text-[#f4f4f5]">{app.universityName}</p>
                     <p className="text-sm text-[#a1a1aa]">{contact.name}</p>
-                    <p className="text-xs text-[#a1a1aa]/50 mt-1">
+                    <p className="text-xs text-text-muted mt-1">
                       {new Date(contact.interviewDate! + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
                     </p>
                   </div>

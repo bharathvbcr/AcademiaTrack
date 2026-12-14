@@ -225,9 +225,9 @@ const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                             {/* Header */}
                             <div className="px-6 pt-5 pb-3 flex items-center justify-between">
                                 <h3 className="text-lg font-semibold text-[#f4f4f5] flex items-center gap-2">
-                                    <MaterialIcon name="neurology" className="text-[#dc2626]" />
+                                    <MaterialIcon name="neurology" className="text-accent-text" />
                                     AI Assistant
-                                    <span className="text-xs font-normal text-[#a1a1aa]/60 ml-1">
+                                    <span className="text-xs font-normal text-text-muted ml-1">
                                         {settings.provider === 'ollama' ? 'Ollama' : 'Local model'}
                                         {settings.model ? ` · ${settings.model}` : ''}
                                     </span>
@@ -269,7 +269,7 @@ const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
 
                             {/* Context bar */}
                             <div className="px-6 pb-3 flex flex-wrap items-center gap-2 border-b border-[#27272a]">
-                                <label className="text-xs text-[#a1a1aa]/70">Context:</label>
+                                <label className="text-xs text-text-muted">Context:</label>
                                 <select
                                     value={contextAppId}
                                     onChange={(e) => {
@@ -321,8 +321,8 @@ const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                             {/* Transcript */}
                             <div ref={scrollRef} className="flex-1 overflow-y-auto px-6 py-4 space-y-4 min-h-[180px] custom-scrollbar">
                                 {messages.length === 0 && (
-                                    <div className="h-full flex flex-col items-center justify-center text-center text-[#a1a1aa]/60 py-8">
-                                        <MaterialIcon name="auto_awesome" className="text-3xl mb-2 text-[#dc2626]" />
+                                    <div className="h-full flex flex-col items-center justify-center text-center text-text-muted py-8">
+                                        <MaterialIcon name="auto_awesome" className="text-3xl mb-2 text-accent-text" />
                                         <p className="text-sm max-w-sm">
                                             Ask anything about your applications, or use a quick action above. Select an
                                             application as context for grounded, specific answers.
@@ -353,7 +353,7 @@ const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                                                         {!(isGenerating && i === messages.length - 1) && (
                                                             <button
                                                                 onClick={() => handleCopy(m.content, i)}
-                                                                className="mt-2 inline-flex items-center gap-1 text-[11px] text-[#a1a1aa]/70 hover:text-[#f4f4f5] transition-colors"
+                                                                className="mt-2 inline-flex items-center gap-1 text-[11px] text-text-muted hover:text-[#f4f4f5] transition-colors"
                                                                 aria-label="Copy response"
                                                             >
                                                                 <MaterialIcon name={copiedIndex === i ? 'check' : 'content_copy'} className="text-xs" />
@@ -362,7 +362,7 @@ const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                                                         )}
                                                     </>
                                                 ) : (
-                                                    <span className="inline-flex items-center gap-2 text-[#a1a1aa]/70 text-sm">
+                                                    <span className="inline-flex items-center gap-2 text-text-muted text-sm">
                                                         <span className="material-symbols-outlined animate-spin text-sm">progress_activity</span>
                                                         Thinking…
                                                     </span>
@@ -415,7 +415,7 @@ const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                                         </button>
                                     )}
                                 </div>
-                                <p className="mt-2 text-[10px] text-[#a1a1aa]/50 flex items-center gap-1">
+                                <p className="mt-2 text-[10px] text-text-muted flex items-center gap-1">
                                     <MaterialIcon name="lock" className="text-xs" />
                                     Runs on your configured local model — your data stays on your machine.
                                 </p>
