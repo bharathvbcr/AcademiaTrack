@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
     Application, ApplicationStatus, ApplicationFeeWaiverStatus,
     DocumentStatus, FacultyContactStatus, ProgramType, TestStatus,
@@ -57,82 +57,231 @@ export const emptyApplication: Application = {
     customFields: {}
 };
 
+export const getApplicationDraftKey = (id?: string): string =>
+    `academiatrack:draft:app:${id || 'new'}`;
+
+export const clearApplicationDraft = (id?: string): void => {
+    try {
+        window.sessionStorage.removeItem(getApplicationDraftKey(id));
+    } catch {
+        // Ignore storage errors in restricted environments
+    }
+};
+
+const readApplicationDraft = (key: string): Partial<Application> | null => {
+    try {
+        const raw = window.sessionStorage.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            window.sessionStorage.removeItem(key);
+            return null;
+        }
+        return parsed as Partial<Application>;
+    } catch {
+        return null;
+    }
+};
+
+const writeApplicationDraft = (key: string, data: Application): void => {
+    try {
+        window.sessionStorage.setItem(key, JSON.stringify(data));
+    } catch {
+        // Ignore quota or restricted storage errors so editing is never blocked
+    }
+};
+
+const removeApplicationDraftByKey = (key: string): void => {
+    try {
+        window.sessionStorage.removeItem(key);
+    } catch {
+        // Ignore storage errors
+    }
+};
+
+const normalizeApplication = (applicationToEdit?: Application): Application => {
+    if (!applicationToEdit) {
+        return emptyApplication;
+    }
+
+    const migratedFaculty = (applicationToEdit.facultyContacts || []).map(f => ({
+        ...f,
+        contactStatus: f.contactStatus || FacultyContactStatus.NotContacted,
+        contactDate: f.contactDate || null
+    }));
+
+    const normalizedDocs: Application['documents'] = { ...emptyApplication.documents };
+    if (applicationToEdit.documents) {
+        const today = new Date().toISOString().split('T')[0];
+        for (const key in normalizedDocs) {
+            const docKey = key as keyof typeof normalizedDocs;
+            const oldDocValue = (applicationToEdit.documents as any)[docKey];
+
+            if (typeof oldDocValue === 'object' && oldDocValue !== null) {
+                const hasStatus = 'status' in oldDocValue;
+                const submittedDate = oldDocValue.submitted || null;
+
+                normalizedDocs[docKey] = {
+                    required: oldDocValue.required ?? true,
+                    status: hasStatus ? oldDocValue.status : (submittedDate ? DocumentStatus.Submitted : DocumentStatus.NotStarted),
+                    submitted: submittedDate,
+                    filePath: oldDocValue.filePath
+                };
+            } else {
+                normalizedDocs[docKey] = {
+                    required: true,
+                    status: oldDocValue ? DocumentStatus.Submitted : DocumentStatus.NotStarted,
+                    submitted: oldDocValue ? (typeof oldDocValue === 'string' ? oldDocValue : today) : null
+                };
+            }
+        }
+    }
+
+    const { gre, admissionTerm, admissionYear, ...rest } = applicationToEdit;
+
+    return {
+        ...emptyApplication,
+        ...rest,
+        programType: applicationToEdit.programType || ProgramType.PhD,
+        customProgramType: applicationToEdit.customProgramType || '',
+        facultyContacts: migratedFaculty,
+        documents: normalizedDocs,
+        gre: {
+            status: (gre as { status?: TestStatus } | undefined)?.status ?? TestStatus.NotApplicable,
+            cost: (gre as { cost?: number } | undefined)?.cost
+        },
+        englishTest: (applicationToEdit as { englishTest?: Application['englishTest'] }).englishTest
+            ?? { type: 'Not Required', status: TestStatus.NotApplicable },
+        recommenders: applicationToEdit.recommenders || [],
+        reminders: applicationToEdit.reminders || [],
+        admissionTerm: admissionTerm || null,
+        admissionYear: admissionYear || null,
+        customFields: applicationToEdit.customFields || {}
+    };
+};
+
 export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Application) => {
     const [appData, setAppData] = useState<Application>(emptyApplication);
     const [isFacultyOpen, setIsFacultyOpen] = useState<boolean[]>([]);
     const [isRecommenderOpen, setIsRecommenderOpen] = useState<boolean[]>([]);
     const [isScholarshipOpen, setIsScholarshipOpen] = useState<boolean[]>([]);
+    const [initialSnapshot, setInitialSnapshot] = useState<string>(() => JSON.stringify(emptyApplication));
+    const [hasDraft, setHasDraft] = useState<boolean>(false);
+    const [activeDraftKey, setActiveDraftKey] = useState<string | null>(null);
 
-    // Initialize form data
+    const initialAppRef = useRef<Application>(emptyApplication);
+    const suppressDraftPersistRef = useRef<boolean>(false);
+    const draftKey = getApplicationDraftKey(applicationToEdit?.id);
+
+    // Initialize form data and restore any saved sessionStorage draft
     useEffect(() => {
-        if (isOpen) {
-            if (applicationToEdit) {
-                const migratedFaculty = (applicationToEdit.facultyContacts || []).map(f => ({
-                    ...f,
-                    contactStatus: f.contactStatus || FacultyContactStatus.NotContacted,
-                    contactDate: f.contactDate || null
-                }));
-
-                const normalizedDocs: Application['documents'] = { ...emptyApplication.documents };
-                if (applicationToEdit.documents) {
-                    const today = new Date().toISOString().split('T')[0];
-                    for (const key in normalizedDocs) {
-                        const docKey = key as keyof typeof normalizedDocs;
-                        const oldDocValue = (applicationToEdit.documents as any)[docKey];
-
-                        if (typeof oldDocValue === 'object' && oldDocValue !== null) {
-                            const hasStatus = 'status' in oldDocValue;
-                            const submittedDate = oldDocValue.submitted || null;
-
-                            normalizedDocs[docKey] = {
-                                required: oldDocValue.required ?? true,
-                                status: hasStatus ? oldDocValue.status : (submittedDate ? DocumentStatus.Submitted : DocumentStatus.NotStarted),
-                                submitted: submittedDate,
-                                filePath: oldDocValue.filePath
-                            };
-                        } else {
-                            normalizedDocs[docKey] = {
-                                required: true,
-                                status: oldDocValue ? DocumentStatus.Submitted : DocumentStatus.NotStarted,
-                                submitted: oldDocValue ? (typeof oldDocValue === 'string' ? oldDocValue : today) : null
-                            };
-                        }
-                    }
-                }
-
-                const { gre, admissionTerm, admissionYear, ...rest } = applicationToEdit;
-
-                setAppData({
-                    ...emptyApplication,
-                    ...rest,
-                    programType: applicationToEdit.programType || ProgramType.PhD,
-                    customProgramType: applicationToEdit.customProgramType || '',
-                    facultyContacts: migratedFaculty,
-                    documents: normalizedDocs,
-                    gre: {
-                        status: (gre as { status?: TestStatus } | undefined)?.status ?? TestStatus.NotApplicable,
-                        cost: (gre as { cost?: number } | undefined)?.cost
-                    },
-                    englishTest: (applicationToEdit as { englishTest?: Application['englishTest'] }).englishTest
-                        ?? { type: 'Not Required', status: TestStatus.NotApplicable },
-                    recommenders: applicationToEdit.recommenders || [],
-                    reminders: applicationToEdit.reminders || [],
-                    admissionTerm: admissionTerm || null,
-                    admissionYear: admissionYear || null,
-                    customFields: applicationToEdit.customFields || {}
-                });
-
-                setIsFacultyOpen(new Array(migratedFaculty.length).fill(false));
-                setIsRecommenderOpen(new Array(applicationToEdit.recommenders?.length || 0).fill(false));
-                setIsScholarshipOpen(new Array(applicationToEdit.scholarships?.length || 0).fill(false));
-            } else {
-                setAppData(emptyApplication);
-                setIsFacultyOpen([]);
-                setIsRecommenderOpen([]);
-                setIsScholarshipOpen([]);
-            }
+        if (!isOpen) {
+            setActiveDraftKey(null);
+            setHasDraft(false);
+            suppressDraftPersistRef.current = false;
+            return;
         }
-    }, [isOpen, applicationToEdit]);
+
+        suppressDraftPersistRef.current = false;
+        const normalizedInitial = normalizeApplication(applicationToEdit);
+        const snapshot = JSON.stringify(normalizedInitial);
+        initialAppRef.current = normalizedInitial;
+        setInitialSnapshot(snapshot);
+
+        const savedDraft = readApplicationDraft(draftKey);
+        if (savedDraft) {
+            const restored: Application = {
+                ...normalizedInitial,
+                ...savedDraft,
+                documents: {
+                    ...normalizedInitial.documents,
+                    ...(savedDraft.documents || {})
+                },
+                gre: {
+                    ...normalizedInitial.gre,
+                    ...(savedDraft.gre || {})
+                },
+                englishTest: {
+                    ...normalizedInitial.englishTest,
+                    ...(savedDraft.englishTest || {})
+                },
+                financialOffer: normalizedInitial.financialOffer
+                    ? {
+                        ...normalizedInitial.financialOffer,
+                        ...(savedDraft.financialOffer || {})
+                    }
+                    : savedDraft.financialOffer,
+                facultyContacts: Array.isArray(savedDraft.facultyContacts)
+                    ? savedDraft.facultyContacts
+                    : normalizedInitial.facultyContacts,
+                recommenders: Array.isArray(savedDraft.recommenders)
+                    ? savedDraft.recommenders
+                    : normalizedInitial.recommenders,
+                reminders: Array.isArray(savedDraft.reminders)
+                    ? savedDraft.reminders
+                    : normalizedInitial.reminders,
+                scholarships: Array.isArray(savedDraft.scholarships)
+                    ? savedDraft.scholarships
+                    : normalizedInitial.scholarships,
+                customFields: savedDraft.customFields && typeof savedDraft.customFields === 'object'
+                    ? savedDraft.customFields
+                    : normalizedInitial.customFields
+            };
+
+            const restoredSnapshot = JSON.stringify(restored);
+            if (restoredSnapshot !== snapshot) {
+                setAppData(restored);
+                setHasDraft(true);
+                setIsFacultyOpen(new Array(restored.facultyContacts.length).fill(false));
+                setIsRecommenderOpen(new Array(restored.recommenders?.length || 0).fill(false));
+                setIsScholarshipOpen(new Array(restored.scholarships?.length || 0).fill(false));
+                setActiveDraftKey(draftKey);
+                return;
+            }
+            removeApplicationDraftByKey(draftKey);
+        }
+
+        setAppData(normalizedInitial);
+        setHasDraft(false);
+        setIsFacultyOpen(new Array(normalizedInitial.facultyContacts.length).fill(false));
+        setIsRecommenderOpen(new Array(normalizedInitial.recommenders?.length || 0).fill(false));
+        setIsScholarshipOpen(new Array(normalizedInitial.scholarships?.length || 0).fill(false));
+        setActiveDraftKey(draftKey);
+    }, [isOpen, applicationToEdit, draftKey]);
+
+    const isDirty = useMemo(
+        () => isOpen && activeDraftKey === draftKey && JSON.stringify(appData) !== initialSnapshot,
+        [isOpen, activeDraftKey, draftKey, appData, initialSnapshot]
+    );
+
+    // Persist dirty changes to sessionStorage; clear when edits return to clean
+    useEffect(() => {
+        if (!isOpen || activeDraftKey !== draftKey || suppressDraftPersistRef.current) {
+            return;
+        }
+        if (isDirty) {
+            writeApplicationDraft(draftKey, appData);
+        } else {
+            removeApplicationDraftByKey(draftKey);
+            setHasDraft(false);
+        }
+    }, [isOpen, activeDraftKey, draftKey, isDirty, appData]);
+
+    const clearDraft = useCallback(() => {
+        suppressDraftPersistRef.current = true;
+        removeApplicationDraftByKey(draftKey);
+        setHasDraft(false);
+    }, [draftKey]);
+
+    const discardDraft = useCallback(() => {
+        const baseline = initialAppRef.current;
+        removeApplicationDraftByKey(draftKey);
+        setHasDraft(false);
+        setAppData(baseline);
+        setIsFacultyOpen(new Array(baseline.facultyContacts.length).fill(false));
+        setIsRecommenderOpen(new Array(baseline.recommenders?.length || 0).fill(false));
+        setIsScholarshipOpen(new Array(baseline.scholarships?.length || 0).fill(false));
+    }, [draftKey]);
 
     const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
@@ -653,6 +802,10 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
     return {
         appData,
         setAppData,
+        isDirty,
+        hasDraft,
+        discardDraft,
+        clearDraft,
         isFacultyOpen,
         setIsFacultyOpen,
         isRecommenderOpen,
