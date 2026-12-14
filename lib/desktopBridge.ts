@@ -1,8 +1,11 @@
-import type { DesktopAPI } from "../types/interfaces";
+import type { DesktopAPI, PersistenceErrorEvent, PersistenceStatusEvent } from "../types/interfaces";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 export const DESKTOP_BRIDGE_READY_EVENT = "academiatrack:desktop-bridge-ready";
+export const PERSISTENCE_STATUS_EVENT = "persistence:status";
+export const PERSISTENCE_ERROR_EVENT = "persistence:error";
 
 declare global {
   interface Window {
@@ -28,6 +31,38 @@ const announceDesktopBridgeReady = () => {
   window.dispatchEvent(new Event(DESKTOP_BRIDGE_READY_EVENT));
 };
 
+const subscribeTauriEvent = <T,>(
+  eventName: string,
+  callback: (payload: T) => void,
+): (() => void) => {
+  let disposed = false;
+  let unlisten: (() => void) | null = null;
+
+  void listen<T>(eventName, event => {
+    if (!disposed) {
+      callback(event.payload);
+    }
+  })
+    .then(fn => {
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    })
+    .catch(error => {
+      console.error(`Failed to subscribe to Tauri event "${eventName}":`, error);
+    });
+
+  return () => {
+    disposed = true;
+    if (unlisten) {
+      unlisten();
+      unlisten = null;
+    }
+  };
+};
+
 const installTauriBridge = () => {
   const appWindow = getCurrentWindow();
   const maximizeListeners = new Set<(isMaximized: boolean) => void>();
@@ -47,9 +82,16 @@ const installTauriBridge = () => {
     selectFile: () => invoke<string | null>("select_file"),
     openFile: (filePath: string) => invoke("open_file", { filePath }),
     loadData: () => invoke("load_data"),
-    saveData: async (data: unknown) => {
-      await invoke("save_data", { data });
+    saveData: async (data: unknown, revision?: number) => {
+      const payload = revision === undefined ? { data } : { data, revision };
+      return invoke<number>("save_data", payload);
     },
+    flushPersistence: () => invoke<void>("flush_persistence"),
+    retryPersistence: () => invoke<boolean>("retry_persistence"),
+    onPersistenceStatus: (callback: (event: PersistenceStatusEvent) => void) =>
+      subscribeTauriEvent<PersistenceStatusEvent>(PERSISTENCE_STATUS_EVENT, callback),
+    onPersistenceError: (callback: (event: PersistenceErrorEvent) => void) =>
+      subscribeTauriEvent<PersistenceErrorEvent>(PERSISTENCE_ERROR_EVENT, callback),
     showNotification: (title: string, body: string) => {
       void invoke("show_notification", { title, body }).catch(error => {
         console.error("Failed to show Tauri notification:", error);
@@ -86,6 +128,38 @@ const installTauriBridge = () => {
         void appWindow.isMaximized().then(callback);
         return () => {
           maximizeListeners.delete(callback);
+        };
+      },
+      onCloseRequested: (callback: () => boolean | Promise<boolean>) => {
+        if (typeof appWindow.onCloseRequested !== "function") {
+          return () => {};
+        }
+        let disposed = false;
+        let unlisten: (() => void) | null = null;
+        void appWindow
+          .onCloseRequested(async event => {
+            if (disposed) return;
+            const shouldPrevent = await callback();
+            if (shouldPrevent) {
+              event.preventDefault();
+            }
+          })
+          .then(fn => {
+            if (disposed) {
+              fn();
+            } else {
+              unlisten = fn;
+            }
+          })
+          .catch(error => {
+            console.error("Failed to attach window close listener:", error);
+          });
+        return () => {
+          disposed = true;
+          if (unlisten) {
+            unlisten();
+            unlisten = null;
+          }
         };
       },
     },

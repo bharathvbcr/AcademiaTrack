@@ -575,8 +575,10 @@ impl Store {
       if !data_path.exists() {
         return Err("No data to backup".to_string());
       }
+      let bytes = fs::read(&data_path).map_err(|error| error.to_string())?;
       let destination = self.root.join(".backup").join("auto-backup.json");
-      fs::copy(&data_path, destination).map(|_| ()).map_err(|error| error.to_string())
+      let temp = self.root.join(".backup").join("auto-backup.json.tmp");
+      write_atomic_synced(&destination, &temp, &bytes)
     })
   }
 
@@ -833,12 +835,47 @@ impl Store {
     }
     let path = self.data_path();
     let temp = path.with_extension("json.tmp");
-    fs::write(&temp, bytes).map_err(|error| error.to_string())?;
-    fs::rename(&temp, &path).map_err(|error| {
-      let _ = fs::remove_file(&temp);
-      error.to_string()
-    })
+    write_atomic_synced(&path, &temp, bytes)
   }
+}
+
+fn write_atomic_synced(target: &Path, temp: &Path, bytes: &[u8]) -> Result<(), String> {
+  {
+    let mut file = OpenOptions::new()
+      .write(true)
+      .create(true)
+      .truncate(true)
+      .open(temp)
+      .map_err(|error| error.to_string())?;
+    file.write_all(bytes).map_err(|error| {
+      let _ = fs::remove_file(temp);
+      error.to_string()
+    })?;
+    file.sync_all().map_err(|error| {
+      let _ = fs::remove_file(temp);
+      error.to_string()
+    })?;
+  }
+  fs::rename(temp, target).map_err(|error| {
+    let _ = fs::remove_file(temp);
+    error.to_string()
+  })?;
+  sync_parent_dir(target)?;
+  Ok(())
+}
+
+#[cfg(unix)]
+fn sync_parent_dir(path: &Path) -> Result<(), String> {
+  if let Some(parent) = path.parent() {
+    let dir = fs::File::open(parent).map_err(|error| error.to_string())?;
+    dir.sync_all().map_err(|error| error.to_string())?;
+  }
+  Ok(())
+}
+
+#[cfg(not(unix))]
+fn sync_parent_dir(_path: &Path) -> Result<(), String> {
+  Ok(())
 }
 
 pub fn canonical_status(value: &str) -> Result<String, String> {
@@ -2003,5 +2040,28 @@ mod tests {
     assert_eq!(updated["admissionChance"], 40);
     assert_eq!(updated["documents"]["cv"]["status"], "Ready to Submit");
     assert_eq!(updated["documents"]["cv"]["required"], true);
+  }
+
+  #[test]
+  fn save_raw_and_auto_backup_write_atomically_with_sync_and_no_temp_artifacts() {
+    let dir = TempDir::new();
+    let store = dir.store();
+    let payload = json!({
+      "version": CURRENT_DATA_VERSION,
+      "applications": [{"id": "sync-1", "universityName": "MIT", "programName": "CS"}],
+      "lastUpdated": "2026-12-14T12:00:00Z"
+    });
+    store.save_raw(&payload).unwrap();
+    assert!(store.data_path().exists());
+    assert!(!store.data_path().with_extension("json.tmp").exists());
+
+    store.auto_backup().unwrap();
+    let auto_backup_path = store.root().join(".backup").join("auto-backup.json");
+    assert!(auto_backup_path.exists());
+    assert!(!store.root().join(".backup").join("auto-backup.json.tmp").exists());
+    assert_eq!(
+      fs::read(store.data_path()).unwrap(),
+      fs::read(&auto_backup_path).unwrap()
+    );
   }
 }

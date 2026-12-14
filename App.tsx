@@ -73,6 +73,12 @@ const App: React.FC = () => {
     redo,
     canUndo,
     canRedo,
+    persistenceStatus,
+    persistenceError,
+    hasUnsavedChanges,
+    autoSaveEnabled,
+    saveNow,
+    retrySave,
   } = useApplications(showToast);
   useAcceptanceConfetti(applications);
 
@@ -689,6 +695,13 @@ const App: React.FC = () => {
   }, [enhancedDragDrop]);
 
   const [desktopRuntime, setDesktopRuntime] = React.useState(() => isDesktopRuntime());
+  const [isClosePromptOpen, setIsClosePromptOpen] = React.useState(false);
+  const bypassClosePromptRef = useRef(false);
+  const dirtyManualCloseRef = useRef(false);
+
+  useEffect(() => {
+    dirtyManualCloseRef.current = !autoSaveEnabled && hasUnsavedChanges;
+  }, [autoSaveEnabled, hasUnsavedChanges]);
 
   useEffect(() => {
     const refreshDesktopRuntime = () => {
@@ -699,6 +712,46 @@ const App: React.FC = () => {
     return () => {
       window.removeEventListener(DESKTOP_BRIDGE_READY_EVENT, refreshDesktopRuntime);
     };
+  }, []);
+
+  useEffect(() => {
+    let unsubClose: (() => void) | undefined;
+
+    const attachCloseGuard = () => {
+      unsubClose?.();
+      unsubClose = window.desktop?.windowControls?.onCloseRequested?.(() => {
+        if (bypassClosePromptRef.current) {
+          return false;
+        }
+        if (dirtyManualCloseRef.current) {
+          setIsClosePromptOpen(true);
+          return true;
+        }
+        return false;
+      });
+    };
+
+    attachCloseGuard();
+    window.addEventListener(DESKTOP_BRIDGE_READY_EVENT, attachCloseGuard);
+    return () => {
+      window.removeEventListener(DESKTOP_BRIDGE_READY_EVENT, attachCloseGuard);
+      unsubClose?.();
+    };
+  }, []);
+
+  const handleSaveAndClose = useCallback(async () => {
+    const ok = await saveNow();
+    if (ok) {
+      bypassClosePromptRef.current = true;
+      setIsClosePromptOpen(false);
+      void window.desktop?.windowControls?.close();
+    }
+  }, [saveNow]);
+
+  const handleDiscardAndClose = useCallback(() => {
+    bypassClosePromptRef.current = true;
+    setIsClosePromptOpen(false);
+    void window.desktop?.windowControls?.close();
   }, []);
 
   const currentViewState = viewState.getViewState();
@@ -766,6 +819,12 @@ const App: React.FC = () => {
           onOpenAI={handleOpenAI}
           applications={applications}
           onSearch={handleAdvancedSearch}
+          persistenceStatus={persistenceStatus}
+          persistenceError={persistenceError}
+          hasUnsavedChanges={hasUnsavedChanges}
+          autoSaveEnabled={autoSaveEnabled}
+          onSaveNow={saveNow}
+          onRetrySave={retrySave}
         />
 
         <BulkSelectionProvider value={{
@@ -1004,6 +1063,49 @@ const App: React.FC = () => {
         </div>
       )}
       </Suspense>
+
+      {isClosePromptOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="unsaved-close-title">
+          <div
+            onClick={() => setIsClosePromptOpen(false)}
+            className="fixed inset-0 liquid-glass-modal"
+            aria-hidden="true"
+          />
+          <div className="relative liquid-glass-modal-content rounded-2xl w-full max-w-md overflow-hidden">
+            <div className="p-6">
+              <h3 id="unsaved-close-title" className="text-lg font-semibold text-[#f4f4f5] mb-2">
+                Unsaved Changes
+              </h3>
+              <p className="text-sm text-[#a1a1aa]">
+                Auto-save is turned off and you have unsaved changes. Save your changes before closing, or discard them?
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 p-4 border-t border-[#27272a]">
+              <button
+                type="button"
+                onClick={() => setIsClosePromptOpen(false)}
+                className="px-3 py-1.5 text-sm border border-[#27272a] rounded-lg hover:bg-[#27272a] text-[#f4f4f5] transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDiscardAndClose}
+                className="px-3 py-1.5 text-sm border border-red-500/40 text-red-300 rounded-lg hover:bg-red-500/10 transition-colors"
+              >
+                Discard &amp; Close
+              </button>
+              <button
+                type="button"
+                onClick={() => { void handleSaveAndClose(); }}
+                className="px-3 py-1.5 text-sm bg-[#dc2626] text-white rounded-lg hover:bg-[#b91c1c] transition-colors"
+              >
+                Save &amp; Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ToastContainer toasts={toasts} onRemove={removeToast} />
       </div>

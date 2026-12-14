@@ -112,4 +112,57 @@ describe('Header view switching', () => {
     expect(screen.getByTestId('active-view')).toHaveTextContent('recommenders');
     expect(screen.getByRole('button', { name: 'Recommenders' })).toHaveAttribute('aria-pressed', 'true');
   });
+
+  it('renders unsaved badge and Save button in manual save mode', () => {
+    const onSaveNow = vi.fn();
+
+    render(
+      <Header
+        onAddNew={vi.fn()}
+        onAddFaculty={vi.fn()}
+        defaultProgramType={ProgramType.PhD}
+        onSetDefaultProgramType={vi.fn()}
+        onExport={vi.fn()}
+        onImport={vi.fn()}
+        viewMode="list"
+        onViewChange={vi.fn()}
+        applications={[]}
+        onSearch={vi.fn()}
+        autoSaveEnabled={false}
+        hasUnsavedChanges={true}
+        persistenceStatus="dirty"
+        onSaveNow={onSaveNow}
+      />
+    );
+
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Save/i }));
+    expect(onSaveNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders error pill and Retry button when persistence fails', () => {
+    const onRetrySave = vi.fn();
+
+    render(
+      <Header
+        onAddNew={vi.fn()}
+        onAddFaculty={vi.fn()}
+        defaultProgramType={ProgramType.PhD}
+        onSetDefaultProgramType={vi.fn()}
+        onExport={vi.fn()}
+        onImport={vi.fn()}
+        viewMode="list"
+        onViewChange={vi.fn()}
+        applications={[]}
+        onSearch={vi.fn()}
+        persistenceStatus="error"
+        persistenceError="Disk full"
+        onRetrySave={onRetrySave}
+      />
+    );
+
+    expect(screen.getByText('Save failed')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetrySave).toHaveBeenCalledTimes(1);
+  });
 });
