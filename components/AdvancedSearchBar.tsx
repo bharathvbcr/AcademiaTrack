@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useId, useState, useRef, useEffect } from 'react';
+import NativeDialog from './NativeDialog';
 import { useAdvancedSearch } from '../hooks/useAdvancedSearch';
 import { useDebounce } from '../hooks/useDebounce';
 import { Application } from '../types';
@@ -16,6 +17,7 @@ const AdvancedSearchBar: React.FC<AdvancedSearchBarProps> = ({
   onSearch,
   placeholder = 'Search... (use field:value, -exclude, "exact", ~fuzzy)',
 }) => {
+  const saveSearchTitleId = useId();
   const { search, savedSearches, searchHistory, saveSearch, loadSearch, deleteSearch } = useAdvancedSearch(applications);
   const [query, setQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -259,40 +261,42 @@ const AdvancedSearchBar: React.FC<AdvancedSearchBarProps> = ({
       )}
 
       {/* Save Dialog */}
-      {saveDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center liquid-glass-modal">
-          <div className="liquid-glass-modal-content rounded-lg p-6 max-w-md w-full mx-4">
-            <h3 className="text-lg font-semibold mb-4 text-[#f4f4f5]">Save Search</h3>
-            <input
-              type="text"
-              value={saveName}
-              onChange={(e) => setSaveName(e.target.value)}
-              placeholder="Search name"
-              className={`${formInputClass} mb-4`}
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleSave();
-                if (e.key === 'Escape') setSaveDialogOpen(false);
-              }}
-            />
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => setSaveDialogOpen(false)}
-                className={formSecondaryBtnClass}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={!saveName.trim()}
-                className={formPrimaryBtnClass}
-              >
-                Save
-              </button>
-            </div>
-          </div>
+      <NativeDialog
+        isOpen={saveDialogOpen}
+        onClose={() => setSaveDialogOpen(false)}
+        aria-labelledby={saveSearchTitleId}
+        panelClassName="liquid-glass-modal-content rounded-lg p-6 max-w-md w-full"
+      >
+        <h3 id={saveSearchTitleId} className="text-lg font-semibold mb-4 text-[#f4f4f5]">Save Search</h3>
+        <input
+          type="text"
+          value={saveName}
+          onChange={(e) => setSaveName(e.target.value)}
+          placeholder="Search name"
+          className={`${formInputClass} mb-4`}
+          autoFocus
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') handleSave();
+          }}
+        />
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={() => setSaveDialogOpen(false)}
+            className={formSecondaryBtnClass}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={!saveName.trim()}
+            className={formPrimaryBtnClass}
+          >
+            Save
+          </button>
         </div>
-      )}
+      </NativeDialog>
 
       {/* Search Help - Compact tooltip style */}
       {query && (

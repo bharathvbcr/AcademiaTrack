@@ -1,8 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import React, { useId, useState, useMemo } from 'react';
+import NativeDialog from './NativeDialog';
 import { Application } from '../types';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { MaterialIcon, formInputSmClass, formSecondaryBtnClass, formPrimaryBtnClass, formIconBtnClass, formMutedTextClass, formCheckboxClass } from './ApplicationFormUI';
@@ -52,8 +49,7 @@ const EXPORT_FIELDS = [
 ];
 
 const ExportConfigModal: React.FC<ExportConfigModalProps> = ({ isOpen, onClose, applications, onExport }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
+  const titleId = useId();
   const [selectedFields, setSelectedFields] = useState<string[]>(
     EXPORT_FIELDS.filter(f => f.defaultSelected).map(f => f.id)
   );
@@ -122,31 +118,16 @@ const ExportConfigModal: React.FC<ExportConfigModalProps> = ({ isOpen, onClose, 
     onClose();
   };
 
-  if (!isOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-        <motion.div
-          onClick={onClose}
-          className="fixed inset-0 liquid-glass-modal"
-          variants={backdropVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-        />
-
-        <motion.div
-          className="relative liquid-glass-modal-content rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
-          variants={modalVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          onClick={(e) => e.stopPropagation()}
-        >
+    <NativeDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      aria-labelledby={titleId}
+      panelClassName="liquid-glass-modal-content rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+    >
           <div className="p-6 border-b border-[#27272a]">
             <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Export Configuration</h2>
+              <h2 id={titleId} className="text-2xl font-bold text-[#f4f4f5]">Export Configuration</h2>
               <button
                 onClick={onClose}
                 className={formIconBtnClass}
@@ -310,9 +291,7 @@ const ExportConfigModal: React.FC<ExportConfigModalProps> = ({ isOpen, onClose, 
               Export ({selectedFields.length} fields)
             </button>
           </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+    </NativeDialog>
   );
 };
 

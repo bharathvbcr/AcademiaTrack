@@ -1,8 +1,5 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import React, { useId, useState } from 'react';
+import NativeDialog from './NativeDialog';
 import { useViewState, ViewPreset, ViewMode } from '../hooks/useViewState';
 import { useConfirmation } from '../hooks/useConfirmation';
 import ConfirmationModal from './ConfirmationModal';
@@ -16,8 +13,7 @@ interface ViewPresetModalProps {
 }
 
 const ViewPresetModal: React.FC<ViewPresetModalProps> = ({ isOpen, onClose, viewMode, currentState }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
+  const titleId = useId();
   const { savePreset, loadPreset, deletePreset, updatePreset, getPresetsForView } = useViewState(viewMode);
   const { confirmation, showConfirmation, closeConfirmation } = useConfirmation();
   const [presetName, setPresetName] = useState('');
@@ -70,28 +66,15 @@ const ViewPresetModal: React.FC<ViewPresetModalProps> = ({ isOpen, onClose, view
       message={confirmation.message}
       isDanger={confirmation.isDanger}
     />
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-        <motion.div
-          onClick={onClose}
-          className="fixed inset-0 liquid-glass-modal"
-          variants={backdropVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-        />
-
-        <motion.div
-          className="relative liquid-glass-modal-content rounded-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden flex flex-col"
-          variants={modalVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          onClick={(e) => e.stopPropagation()}
-        >
+    <NativeDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      aria-labelledby={titleId}
+      panelClassName="liquid-glass-modal-content rounded-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden flex flex-col"
+    >
           <div className="p-6 border-b border-[#27272a]">
             <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">View Presets</h2>
+              <h2 id={titleId} className="text-2xl font-bold text-[#f4f4f5]">View Presets</h2>
               <button
                 onClick={onClose}
                 className="p-2 rounded-lg text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:ring-offset-2 focus:ring-offset-[#09090b]"
@@ -220,9 +203,7 @@ const ViewPresetModal: React.FC<ViewPresetModalProps> = ({ isOpen, onClose, view
               )}
             </div>
           </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+    </NativeDialog>
     </>
   );
 };

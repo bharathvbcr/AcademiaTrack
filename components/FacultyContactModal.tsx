@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import React, { useId, useState } from 'react';
+import NativeDialog from './NativeDialog';
 import { Application, FacultyContact, FacultyContactStatus, UniversityResult } from '../types';
 import { FACULTY_CONTACT_STATUS_OPTIONS } from '../constants';
 import { Input, Select, TextArea } from './ApplicationFormUI';
@@ -14,8 +13,7 @@ interface FacultyContactModalProps {
 }
 
 const FacultyContactModal: React.FC<FacultyContactModalProps> = ({ isOpen, onClose, onSave, applications }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
+  const titleId = useId();
   const [name, setName] = useState('');
   const [website, setWebsite] = useState('');
   const [email, setEmail] = useState('');
@@ -74,12 +72,14 @@ const FacultyContactModal: React.FC<FacultyContactModalProps> = ({ isOpen, onClo
     if (errors.university) setErrors(prev => ({ ...prev, university: undefined }));
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 liquid-glass-modal z-50 flex justify-center items-center p-4">
-      <div className="liquid-glass-modal-content p-6 rounded-2xl w-full max-w-md">
-        <h2 className="text-xl font-bold mb-4 text-[#f4f4f5]">Add Faculty Contact</h2>
+    <NativeDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      aria-labelledby={titleId}
+      panelClassName="liquid-glass-modal-content p-6 rounded-2xl w-full max-w-md"
+    >
+      <h2 id={titleId} className="text-xl font-bold mb-4 text-[#f4f4f5]">Add Faculty Contact</h2>
         <form onSubmit={handleSubmit} autoComplete="off">
           <div className="grid grid-cols-1 gap-4">
             <Input
@@ -157,8 +157,7 @@ const FacultyContactModal: React.FC<FacultyContactModalProps> = ({ isOpen, onClo
             <button type="submit" className="px-6 py-2 text-sm font-medium text-white bg-[#dc2626] rounded-full shadow-sm hover:bg-[#b91c1c] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#dc2626]">Save</button>
           </div>
         </form>
-      </div>
-    </div>
+    </NativeDialog>
   );
 };
 

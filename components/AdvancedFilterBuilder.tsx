@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import NativeDialog from './NativeDialog';
 import { FilterGroup, FilterCondition, FilterField, FilterOperator, SavedFilter } from '../hooks/useAdvancedFilter';
 import { ApplicationStatus, ProgramType, DocumentStatus } from '../types';
 import { STATUS_OPTIONS, PROGRAM_TYPE_OPTIONS, DOCUMENT_STATUS_OPTIONS } from '../constants';
@@ -21,6 +22,7 @@ const AdvancedFilterBuilder: React.FC<AdvancedFilterBuilderProps> = ({
   onLoadFilter,
   onDeleteFilter,
 }) => {
+  const saveTitleId = useId();
   const [filterName, setFilterName] = useState('');
   const [showSaveDialog, setShowSaveDialog] = useState(false);
 
@@ -450,44 +452,45 @@ const AdvancedFilterBuilder: React.FC<AdvancedFilterBuilderProps> = ({
       )}
 
       {/* Save Dialog */}
-      {showSaveDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" aria-hidden="true">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="save-filter-title"
-            className="bg-[#18181b] rounded-lg p-6 max-w-md w-full mx-4"
+      <NativeDialog
+        isOpen={showSaveDialog}
+        onClose={() => {
+          setShowSaveDialog(false);
+          setFilterName('');
+        }}
+        aria-labelledby={saveTitleId}
+        panelClassName="liquid-glass-modal-content rounded-lg p-6 max-w-md w-full"
+      >
+        <h3 id={saveTitleId} className="text-lg font-semibold mb-4 text-[#f4f4f5]">Save Filter</h3>
+        <input
+          type="text"
+          value={filterName}
+          onChange={(e) => setFilterName(e.target.value)}
+          placeholder="Filter name"
+          className={`${formInputClass} mb-4`}
+          autoFocus
+        />
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              setShowSaveDialog(false);
+              setFilterName('');
+            }}
+            className={formSecondaryBtnClass}
           >
-            <h3 id="save-filter-title" className="text-lg font-semibold mb-4">Save Filter</h3>
-            <input
-              type="text"
-              value={filterName}
-              onChange={(e) => setFilterName(e.target.value)}
-              placeholder="Filter name"
-              className={`${formInputClass} mb-4`}
-              autoFocus
-            />
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => {
-                  setShowSaveDialog(false);
-                  setFilterName('');
-                }}
-                className={formSecondaryBtnClass}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={!filterName.trim()}
-                className={formPrimaryBtnClass}
-              >
-                Save
-              </button>
-            </div>
-          </div>
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={!filterName.trim()}
+            className={formPrimaryBtnClass}
+          >
+            Save
+          </button>
         </div>
-      )}
+      </NativeDialog>
     </div>
   );
 };

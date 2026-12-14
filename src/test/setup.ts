@@ -2,6 +2,52 @@ import '@testing-library/jest-dom';
 import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
 
+const openModalDialogs: HTMLDialogElement[] = [];
+
+if (typeof HTMLDialogElement !== 'undefined') {
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+        if (!this.hasAttribute('open')) {
+            this.setAttribute('open', '');
+        }
+        const existingIndex = openModalDialogs.indexOf(this);
+        if (existingIndex !== -1) {
+            openModalDialogs.splice(existingIndex, 1);
+        }
+        openModalDialogs.push(this);
+    };
+
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement, returnValue?: string) {
+        if (typeof returnValue === 'string') {
+            this.returnValue = returnValue;
+        }
+        this.removeAttribute('open');
+        const existingIndex = openModalDialogs.indexOf(this);
+        if (existingIndex !== -1) {
+            openModalDialogs.splice(existingIndex, 1);
+        }
+        this.dispatchEvent(new Event('close'));
+    };
+
+    if (typeof document !== 'undefined') {
+        document.addEventListener('keydown', (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            for (let i = openModalDialogs.length - 1; i >= 0; i--) {
+                const dialog = openModalDialogs[i];
+                if (!dialog.isConnected || !dialog.hasAttribute('open')) {
+                    openModalDialogs.splice(i, 1);
+                    continue;
+                }
+                const cancelEvent = new Event('cancel', { bubbles: false, cancelable: true });
+                dialog.dispatchEvent(cancelEvent);
+                if (!cancelEvent.defaultPrevented) {
+                    dialog.close();
+                }
+                break;
+            }
+        });
+    }
+}
+
 const createStorage = (): Storage => {
     const store = new Map<string, string>();
 
@@ -37,6 +83,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 
 // Cleanup after each test case (e.g. clearing jsdom)
 afterEach(() => {
+    openModalDialogs.length = 0;
     localStorageMock.clear();
     cleanup();
 });

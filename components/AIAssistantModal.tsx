@@ -1,10 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import NativeDialog from './NativeDialog';
 import { Application } from '../types';
 import { UseAIReturn } from '../hooks/useAI';
 import {
@@ -44,8 +41,7 @@ const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
     ai,
     onOpenSettings,
 }) => {
-    useLockBodyScroll(isOpen);
-    useEscapeKey(isOpen, onClose);
+    const titleId = useId();
 
     const [messages, setMessages] = useState<UIMessage[]>([]);
     const [input, setInput] = useState('');
@@ -200,32 +196,19 @@ const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
         'flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border border-[#27272a] text-[#f4f4f5] hover:bg-[#27272a] disabled:opacity-40 disabled:cursor-not-allowed transition-colors';
 
     return (
-        <AnimatePresence>
-            {isOpen && (
-                <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-                    <motion.div
-                        onClick={onClose}
-                        className="fixed inset-0 liquid-glass-modal"
-                        variants={backdropVariants}
-                        initial="hidden"
-                        animate="visible"
-                        exit="exit"
-                    />
-
-                    <motion.div
-                        className="relative w-full max-w-3xl"
-                        variants={modalVariants}
-                        initial="hidden"
-                        animate="visible"
-                        exit="exit"
-                    >
+        <NativeDialog
+            isOpen={isOpen}
+            onClose={onClose}
+            aria-labelledby={titleId}
+            panelClassName="w-full max-w-3xl"
+        >
                         <div className="liquid-glass-modal-content rounded-2xl overflow-hidden flex flex-col max-h-[85vh]">
                             <div className="p-1 bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500" />
 
                             {/* Header */}
                             <div className="px-6 pt-5 pb-3 flex items-center justify-between">
-                                <h3 className="text-lg font-semibold text-[#f4f4f5] flex items-center gap-2">
-                                    <MaterialIcon name="neurology" className="text-[#dc2626]" />
+                                <h3 id={titleId} className="text-lg font-semibold text-[#f4f4f5] flex items-center gap-2">
+                                    <MaterialIcon name="neurology" className="text-[#dc2626]" aria-hidden="true" />
                                     AI Assistant
                                     <span className="text-xs font-normal text-[#a1a1aa]/60 ml-1">
                                         {settings.provider === 'ollama' ? 'Ollama' : 'Local model'}
@@ -421,10 +404,7 @@ const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
                                 </p>
                             </div>
                         </div>
-                    </motion.div>
-                </div>
-            )}
-        </AnimatePresence>
+        </NativeDialog>
     );
 };
 

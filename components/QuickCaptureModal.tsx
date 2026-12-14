@@ -1,8 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import React, { useState, useEffect, useId, useRef } from 'react';
+import NativeDialog from './NativeDialog';
 import { Application, ProgramType, ApplicationStatus } from '../types';
 import { emptyApplication } from '../hooks/useApplicationForm';
 import { searchLocation } from '../utils/locationService';
@@ -16,8 +13,7 @@ interface QuickCaptureModalProps {
 }
 
 const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ isOpen, onClose, onSave, initialText }) => {
-    useLockBodyScroll(isOpen);
-    useEscapeKey(isOpen, onClose);
+    const titleId = useId();
     const [input, setInput] = useState('');
     const [isProcessing, setIsProcessing] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -173,34 +169,21 @@ const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ isOpen, onClose, 
             e.preventDefault();
             parseAndSubmit();
         }
-        // Escape is handled globally by useEscapeKey.
+        // Escape is handled by NativeDialog via the native cancel event.
     };
 
     return (
-        <AnimatePresence>
-            {isOpen && (
-                <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-                    <motion.div
-                        onClick={onClose}
-                        className="fixed inset-0 liquid-glass-modal"
-                        variants={backdropVariants}
-                        initial="hidden"
-                        animate="visible"
-                        exit="exit"
-                    />
-
-                    <motion.div
-                        className="relative w-full max-w-2xl"
-                        variants={modalVariants}
-                        initial="hidden"
-                        animate="visible"
-                        exit="exit"
-                    >
+        <NativeDialog
+            isOpen={isOpen}
+            onClose={onClose}
+            aria-labelledby={titleId}
+            panelClassName="w-full max-w-2xl"
+        >
                         <div className="liquid-glass-modal-content rounded-2xl overflow-hidden">
                             <div className="p-1 bg-gradient-to-r from-[#dc2626] via-[#b91c1c] to-[#991b1b]"></div>
                             <div className="p-6">
-                                <h3 className="text-lg font-semibold text-[#f4f4f5] mb-4 flex items-center gap-2">
-                                    <MaterialIcon name="bolt" className="text-[#dc2626]" />
+                                <h3 id={titleId} className="text-lg font-semibold text-[#f4f4f5] mb-4 flex items-center gap-2">
+                                    <MaterialIcon name="bolt" className="text-[#dc2626]" aria-hidden="true" />
                                     Quick Capture
                                 </h3>
 
@@ -231,10 +214,7 @@ const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ isOpen, onClose, 
                                 </div>
                             </div>
                         </div>
-                    </motion.div>
-                </div>
-            )}
-        </AnimatePresence>
+        </NativeDialog>
     );
 };
 

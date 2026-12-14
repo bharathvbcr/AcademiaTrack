@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import React, { useId, useState } from 'react';
+import NativeDialog from './NativeDialog';
 import { Application, ApplicationStatus, DocumentStatus, ApplicationFeeWaiverStatus, ProgramType, FinancialOffer } from '../types';
 import { STATUS_OPTIONS, DOCUMENT_STATUS_OPTIONS, FEE_WAIVER_STATUS_OPTIONS, TAG_PRESETS, PROGRAM_TYPE_OPTIONS, ADMISSION_TERM_OPTIONS, TAG_REMOVE_PREFIX } from '../constants';
 import { useCustomFields } from '../hooks/useCustomFields';
@@ -45,8 +44,7 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
   selectedApplications,
   onUpdate,
 }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
+  const titleId = useId();
   const [activeTab, setActiveTab] = useState<'status' | 'fields' | 'documents' | 'tags' | 'dates' | 'recommenders' | 'ranking' | 'location' | 'program' | 'custom' | 'reminders' | 'faculty' | 'financial'>('status');
   const [updates, setUpdates] = useState<Omit<Partial<Application>, 'documents'> & { documents?: Partial<Application['documents']> }>({});
 
@@ -171,13 +169,17 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center liquid-glass-modal">
-      <div className="liquid-glass-modal-content rounded-2xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-hidden flex flex-col">
+    <NativeDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      aria-labelledby={titleId}
+      panelClassName="liquid-glass-modal-content rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+    >
         {/* Header */}
         <div className="p-6 border-b border-[#27272a]">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Bulk Operations</h2>
+              <h2 id={titleId} className="text-2xl font-bold text-[#f4f4f5]">Bulk Operations</h2>
               <p className="text-sm text-[#a1a1aa] mt-1">
                 Updating {selectedApplications.length} application{selectedApplications.length !== 1 ? 's' : ''}
               </p>
@@ -827,8 +829,7 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
             Apply to {selectedApplications.length} Application{selectedApplications.length !== 1 ? 's' : ''}
           </button>
         </div>
-      </div>
-    </div>
+    </NativeDialog>
   );
 };
 
