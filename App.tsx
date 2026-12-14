@@ -24,6 +24,7 @@ import { exportToCSV, parseCSV } from './utils';
 import { ApplicationSearchIndexWrapper } from './utils/searchIndexWrapper';
 import { DESKTOP_BRIDGE_READY_EVENT, isDesktopRuntime } from './lib/desktopBridge';
 import { planUniversityRename, planUniversityStatus, universityKey } from './utils/universityBatch';
+import { todayLocalDateString } from './utils/dateUtils';
 import { STATUS_LABELS, TAG_REMOVE_PREFIX } from './constants';
 
 import Header from './components/Header';
@@ -301,7 +302,7 @@ const App: React.FC = () => {
       const { exportToJSON } = await import('./utils/exportFormats');
       const dataStr = exportToJSON(appsToExport);
       const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
-      const exportFileDefaultName = `applications-${new Date().toISOString().split('T')[0]}.json`;
+      const exportFileDefaultName = `applications-${todayLocalDateString()}.json`;
 
       const linkElement = document.createElement('a');
       linkElement.setAttribute('href', dataUri);

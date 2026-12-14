@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Application, FacultyContact, FacultyContactStatus } from '../types';
 import { FACULTY_CONTACT_STATUS_OPTIONS, FACULTY_CONTACT_STATUS_COLORS } from '../constants';
 import { sanitizeURL } from '../utils';
+import { formatLocalDate } from '../utils/dateUtils';
 import { MaterialIcon, formInputClass, formActionBtnClass } from './ApplicationFormUI';
 import { useConfirmation } from '../hooks/useConfirmation';
 import ConfirmationModal from './ConfirmationModal';
@@ -306,9 +307,7 @@ const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplicati
                                             </select>
                                         </td>
                                         <td className="px-4 py-3 text-sm text-[#a1a1aa]">
-                                            {faculty.contactDate
-                                                ? new Date(faculty.contactDate).toLocaleDateString()
-                                                : '-'}
+                                            {formatLocalDate(faculty.contactDate)}
                                         </td>
                                         <td className="px-4 py-3 text-right">
                                             <div className="flex items-center justify-end gap-1">

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Application, ApplicationStatus } from '../types';
 import { STATUS_COLORS } from '../constants';
+import { formatLocalDate, parseLocalDate } from '../utils/dateUtils';
 
 interface TimelineViewProps {
     applications: Application[];
@@ -39,8 +40,8 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
 
         // Find min/max dates from deadlines
         const dates = applications
-            .map(app => app.deadline ? new Date(app.deadline + 'T00:00:00') : null)
-            .filter((d): d is Date => d !== null && !isNaN(d.getTime()));
+            .map(app => parseLocalDate(app.deadline))
+            .filter((d): d is Date => d !== null);
 
         if (dates.length === 0) {
             // Default view if apps exist but no deadlines
@@ -85,11 +86,12 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
     const sortedApplications = useMemo(() => {
         return [...applications].sort((a, b) => {
             // Put no-deadline apps at the bottom
-            if (!a.deadline) return 1;
-            if (!b.deadline) return -1;
-            const dateA = new Date(a.deadline + 'T00:00:00').getTime();
-            const dateB = new Date(b.deadline + 'T00:00:00').getTime();
-            return dateA - dateB;
+            const dateA = parseLocalDate(a.deadline);
+            const dateB = parseLocalDate(b.deadline);
+            if (!dateA && !dateB) return 0;
+            if (!dateA) return 1;
+            if (!dateB) return -1;
+            return dateA.getTime() - dateB.getTime();
         });
     }, [applications]);
 
@@ -157,8 +159,8 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
                         {sortedApplications.map((app, index) => {
                             let barContent = null;
 
-                            if (app.deadline) {
-                                const deadlineLocal = new Date(app.deadline + 'T00:00:00');
+                            const deadlineLocal = parseLocalDate(app.deadline);
+                            if (deadlineLocal) {
                                 const startLocal = new Date(deadlineLocal);
                                 startLocal.setDate(startLocal.getDate() - 90);
                                 const startX = getXPosition(startLocal);
@@ -175,10 +177,10 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
                                             }`}
                                         style={{ left: startX, width }}
                                         onClick={() => onEdit(app)}
-                                        title={`Deadline: ${new Date(app.deadline + 'T00:00:00').toLocaleDateString()}`}
+                                        title={`Deadline: ${formatLocalDate(app.deadline)}`}
                                     >
                                         <div className="absolute right-0 top-1/2 -translate-y-1/2 px-2 text-xs font-semibold text-[#f4f4f5] translate-x-full whitespace-nowrap">
-                                            {new Date(app.deadline + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                            {formatLocalDate(app.deadline, { month: 'short', day: 'numeric' })}
                                         </div>
                                     </div>
                                 );

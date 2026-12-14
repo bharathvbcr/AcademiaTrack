@@ -3,6 +3,7 @@ import { Application, FacultyContactStatus } from '../types';
 import { FACULTY_CONTACT_STATUS_COLORS, FACULTY_CONTACT_STATUS_OPTIONS } from '../constants';
 import { FieldSet, Input, Select, TextArea, MaterialIcon, formCardClass, formSectionDivider, formSubheadingClass, formLabelUpperClass, formInputSmClass, formActionBtnClass, formDashedAddClass } from './ApplicationFormUI';
 import MarkdownEditor from './MarkdownEditor';
+import { todayLocalDateString } from '../utils/dateUtils';
 
 interface FacultyContactsSectionProps {
     appData: Omit<Application, 'id'>;
@@ -44,10 +45,10 @@ const FacultyContactsSection: React.FC<FacultyContactsSectionProps> = ({
     };
 
     const handleAddCorrespondence = (index: number) => {
-        const current = newCorrespondence[index] || { type: 'Email Sent', subject: '', notes: '', date: new Date().toISOString().split('T')[0] };
+        const current = newCorrespondence[index] || { type: 'Email Sent', subject: '', notes: '', date: todayLocalDateString() };
         if (current.subject) {
             addCorrespondence(index, current);
-            setNewCorrespondence(prev => ({ ...prev, [index]: { type: 'Email Sent', subject: '', notes: '', date: new Date().toISOString().split('T')[0] } }));
+            setNewCorrespondence(prev => ({ ...prev, [index]: { type: 'Email Sent', subject: '', notes: '', date: todayLocalDateString() } }));
         }
     };
 
@@ -186,7 +187,7 @@ const FacultyContactsSection: React.FC<FacultyContactsSectionProps> = ({
                                                     <input
                                                         id={`correspondence-date-${index}`}
                                                         type="date"
-                                                        value={newCorrespondence[index]?.date || new Date().toISOString().split('T')[0]}
+                                                        value={newCorrespondence[index]?.date || todayLocalDateString()}
                                                         onChange={e => setNewCorrespondence(prev => ({ ...prev, [index]: { ...prev[index], date: e.target.value } }))}
                                                         className="px-2 py-1.5 text-sm bg-[#18181b] border border-[#27272a] rounded"
                                                     />

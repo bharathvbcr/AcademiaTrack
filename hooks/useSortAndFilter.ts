@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { Application, ApplicationStatus, ProgramType } from '../types';
-import { getDaysUntil } from '../utils/dateUtils';
+import { getDaysUntil, parseLocalDate } from '../utils/dateUtils';
 
 export type SortKey = 'deadline' | 'universityName' | 'status';
 
@@ -72,14 +72,13 @@ export const useSortAndFilter = (applications: Application[]) => {
       if (filters.feeMax !== null && app.applicationFee > filters.feeMax) return false;
 
       // Deadline range filter
-      if (filters.deadlineRange !== 'all' && app.deadline) {
-        const diffDays = getDaysUntil(app.deadline) ?? 0;
+      if (filters.deadlineRange !== 'all') {
+        const diffDays = getDaysUntil(app.deadline);
+        if (diffDays === null) return false;
 
         if (filters.deadlineRange === 'overdue' && diffDays >= 0) return false;
         if (filters.deadlineRange === 'week' && (diffDays < 0 || diffDays > 7)) return false;
         if (filters.deadlineRange === 'month' && (diffDays < 0 || diffDays > 30)) return false;
-      } else if (filters.deadlineRange !== 'all' && !app.deadline) {
-        return false; // No deadline set, doesn't match deadline filters
       }
 
       return true;
@@ -97,10 +96,13 @@ export const useSortAndFilter = (applications: Application[]) => {
 
         let comparison = 0;
         if (sortConfig.key === 'deadline') {
-          // Treat null/empty deadlines as Infinity so they appear at the bottom when ascending
-          const dateA = valA ? new Date(valA as string).getTime() : (sortConfig.direction === 'ascending' ? Infinity : -Infinity);
-          const dateB = valB ? new Date(valB as string).getTime() : (sortConfig.direction === 'ascending' ? Infinity : -Infinity);
-          comparison = dateA - dateB;
+          // Treat null/empty/invalid deadlines as Infinity so they appear at the bottom when ascending
+          const fallback = sortConfig.direction === 'ascending' ? Infinity : -Infinity;
+          const parsedA = parseLocalDate(valA as string | null | undefined);
+          const parsedB = parseLocalDate(valB as string | null | undefined);
+          const dateA = parsedA ? parsedA.getTime() : fallback;
+          const dateB = parsedB ? parsedB.getTime() : fallback;
+          comparison = dateA === dateB ? 0 : dateA - dateB;
         } else {
           const strA = String(valA || '');
           const strB = String(valB || '');

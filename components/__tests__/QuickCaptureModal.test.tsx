@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import QuickCaptureModal from '../QuickCaptureModal';
 import { Application, ProgramType, ApplicationStatus } from '../../types';
 import * as locationService from '../../utils/locationService';
@@ -20,6 +20,10 @@ const mockOnSave = vi.fn();
 describe('QuickCaptureModal', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
     });
 
     it('does not render when closed', () => {
@@ -76,6 +80,42 @@ describe('QuickCaptureModal', () => {
             const calledArg = mockOnSave.mock.calls[0][0];
             expect(calledArg.programType).toBe(ProgramType.Masters);
             expect(calledArg.programName).toBe('Data Science');
+        });
+    });
+
+    it('parses explicit YYYY-MM-DD deadlines directly without appending current year', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        vi.setSystemTime(new Date(2026, 11, 14, 23, 30, 0));
+
+        render(<QuickCaptureModal isOpen={true} onClose={mockOnClose} onSave={mockOnSave} />);
+
+        const input = screen.getByPlaceholderText(/e.g. Stanford University/i);
+        fireEvent.change(input, { target: { value: 'CMU, PhD, in Robotics, 2027-01-15' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+
+        await waitFor(() => {
+            expect(mockOnSave).toHaveBeenCalledWith(expect.objectContaining({
+                universityName: 'CMU',
+                deadline: '2027-01-15',
+            }));
+        });
+    });
+
+    it('serializes month/day deadlines using local calendar parts even late at night', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        vi.setSystemTime(new Date(2026, 11, 14, 23, 30, 0)); // Dec 14, 2026 23:30 local
+
+        render(<QuickCaptureModal isOpen={true} onClose={mockOnClose} onSave={mockOnSave} />);
+
+        const input = screen.getByPlaceholderText(/e.g. Stanford University/i);
+        fireEvent.change(input, { target: { value: 'Berkeley, PhD, in EECS, Dec 14' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+
+        await waitFor(() => {
+            expect(mockOnSave).toHaveBeenCalledWith(expect.objectContaining({
+                universityName: 'Berkeley',
+                deadline: '2026-12-14',
+            }));
         });
     });
 });

@@ -6,6 +6,7 @@ import { useEscapeKey } from '../hooks/useEscapeKey';
 import { Application, ProgramType, ApplicationStatus } from '../types';
 import { emptyApplication } from '../hooks/useApplicationForm';
 import { searchLocation } from '../utils/locationService';
+import { parseLocalDate, startOfToday, toLocalDateString } from '../utils/dateUtils';
 import { MaterialIcon } from './ApplicationFormUI';
 
 interface QuickCaptureModalProps {
@@ -107,26 +108,34 @@ const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ isOpen, onClose, 
                 }
 
                 // Enhanced date parsing
-                const datePatterns = [
-                    /\b(jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|september|oct|october|nov|november|dec|december)\s+(\d{1,2})\b/i,
-                    /\b(\d{1,2})\s+(jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|september|oct|october|nov|november|dec|december)\b/i,
-                    /\b(\d{1,2})\/(\d{1,2})\b/,
-                    /\b(\d{4}-\d{2}-\d{2})\b/,
-                ];
+                const isoMatch = part.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+                if (isoMatch) {
+                    const parsed = parseLocalDate(isoMatch[1]);
+                    if (parsed) {
+                        deadline = toLocalDateString(parsed);
+                    }
+                } else {
+                    const datePatterns = [
+                        /\b(jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|september|oct|october|nov|november|dec|december)\s+(\d{1,2})\b/i,
+                        /\b(\d{1,2})\s+(jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|september|oct|october|nov|november|dec|december)\b/i,
+                        /\b(\d{1,2})\/(\d{1,2})\b/,
+                    ];
+                    const today = startOfToday();
 
-                for (const pattern of datePatterns) {
-                    const match = part.match(pattern);
-                    if (match) {
-                        let dateStr = match[0];
-                        // Try to parse the date
-                        const date = new Date(dateStr + " " + new Date().getFullYear());
-                        if (!isNaN(date.getTime())) {
-                            // If date is in the past, assume next year
-                            if (date < new Date()) {
-                                date.setFullYear(date.getFullYear() + 1);
+                    for (const pattern of datePatterns) {
+                        const match = part.match(pattern);
+                        if (match) {
+                            const dateStr = match[0];
+                            // Try to parse the date in local calendar time
+                            const date = new Date(`${dateStr} ${today.getFullYear()}`);
+                            if (!isNaN(date.getTime())) {
+                                // If date is in the past, assume next year
+                                if (date < today) {
+                                    date.setFullYear(date.getFullYear() + 1);
+                                }
+                                deadline = toLocalDateString(date);
+                                break;
                             }
-                            deadline = date.toISOString().split('T')[0];
-                            break;
                         }
                     }
                 }
