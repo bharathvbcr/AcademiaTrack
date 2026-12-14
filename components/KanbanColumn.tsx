@@ -79,19 +79,28 @@ const KanbanColumn: React.FC<KanbanColumnProps> = React.memo(({ status, applicat
         </div>
     );
 }, (prevProps, nextProps) => {
+    const prevConfig = prevProps.statusConfig;
+    const nextConfig = nextProps.statusConfig;
+    const sameConfig =
+        prevConfig === nextConfig ||
+        (prevConfig !== undefined &&
+            nextConfig !== undefined &&
+            prevConfig.id === nextConfig.id &&
+            prevConfig.name === nextConfig.name &&
+            prevConfig.status === nextConfig.status &&
+            prevConfig.color === nextConfig.color &&
+            prevConfig.order === nextConfig.order &&
+            prevConfig.isCustom === nextConfig.isCustom);
+
     return (
         prevProps.status === nextProps.status &&
+        prevProps.onEdit === nextProps.onEdit &&
+        prevProps.onUpdate === nextProps.onUpdate &&
+        prevProps.onDuplicate === nextProps.onDuplicate &&
+        prevProps.onDelete === nextProps.onDelete &&
+        sameConfig &&
         prevProps.applications.length === nextProps.applications.length &&
-        prevProps.applications.every((app, idx) => {
-            const next = nextProps.applications[idx];
-            return (
-                next?.id === app.id &&
-                next?.status === app.status &&
-                next?.deadline === app.deadline &&
-                next?.isPinned === app.isPinned
-            );
-        }) &&
-        prevProps.statusConfig?.id === nextProps.statusConfig?.id
+        prevProps.applications.every((app, idx) => nextProps.applications[idx] === app)
     );
 });
 
