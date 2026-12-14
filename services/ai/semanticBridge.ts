@@ -143,16 +143,43 @@ export async function consumeSemanticSseStream(
     return meta;
 }
 
+export const DEFAULT_HEALTH_PROBE_TIMEOUT_MS = 500;
+
+export interface WaitForSemanticHealthOptions {
+    signal?: AbortSignal;
+    timeoutMs?: number;
+    intervalMs?: number;
+    probeTimeoutMs?: number;
+    waitForUnreachable?: boolean;
+}
+
 export async function probeSemanticHealth(
     baseUrl: string,
     signal?: AbortSignal,
+    timeoutMs = DEFAULT_HEALTH_PROBE_TIMEOUT_MS,
 ): Promise<SemanticHealthResponse | null> {
+    if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+    }
+
+    const controller = new AbortController();
+    const onCallerAbort = () => controller.abort(signal?.reason);
+    signal?.addEventListener('abort', onCallerAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
     try {
-        const res = await fetch(`${baseUrl}/health`, { signal });
+        const res = await fetch(`${baseUrl}/health`, { signal: controller.signal });
         if (!res.ok) return null;
         return (await res.json()) as SemanticHealthResponse;
-    } catch {
+    } catch (e) {
+        if (signal?.aborted) {
+            if ((e as Error)?.name === 'AbortError') throw e;
+            throw new DOMException('Aborted', 'AbortError');
+        }
         return null;
+    } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onCallerAbort);
     }
 }
 
@@ -174,23 +201,40 @@ const sleep = (ms: number, signal?: AbortSignal) =>
     });
 
 /**
- * Poll sidecar /health until ready or timeout. Used while the dev sidecar is warming up.
+ * Poll sidecar /health until ready or timeout. Short-circuits immediately when
+ * the sidecar is unreachable unless `waitForUnreachable` is true (e.g. while
+ * the Tauri desktop launcher is actively starting the process).
  */
 export async function waitForSemanticHealth(
     baseUrl: string,
-    options: { signal?: AbortSignal; timeoutMs?: number; intervalMs?: number } = {},
+    options: WaitForSemanticHealthOptions = {},
 ): Promise<SemanticHealthResponse | null> {
     const timeoutMs = options.timeoutMs ?? 8000;
     const intervalMs = options.intervalMs ?? 300;
+    const waitForUnreachable = options.waitForUnreachable ?? false;
+    const maxProbeTimeoutMs = options.probeTimeoutMs ?? DEFAULT_HEALTH_PROBE_TIMEOUT_MS;
     const deadline = Date.now() + timeoutMs;
 
+    let lastHealth: SemanticHealthResponse | null = null;
     while (Date.now() < deadline) {
-        const health = await probeSemanticHealth(baseUrl, options.signal);
-        if (health?.enabled && health.ready) return health;
-        if (health && !health.enabled) return health;
-        await sleep(intervalMs, options.signal);
+        const remainingMs = deadline - Date.now();
+        const probeTimeoutMs = Math.min(maxProbeTimeoutMs, Math.max(1, remainingMs));
+        const health = await probeSemanticHealth(baseUrl, options.signal, probeTimeoutMs);
+        lastHealth = health;
+
+        if (health === null) {
+            if (!waitForUnreachable) return null;
+        } else {
+            if (health.enabled && health.ready) return health;
+            if (!health.enabled) return health;
+        }
+
+        const remainingAfterProbe = deadline - Date.now();
+        if (remainingAfterProbe <= 0) break;
+        await sleep(Math.min(intervalMs, remainingAfterProbe), options.signal);
     }
-    return probeSemanticHealth(baseUrl, options.signal);
+
+    return lastHealth;
 }
 
 export async function chatViaSemanticLayer(
