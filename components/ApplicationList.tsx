@@ -237,7 +237,8 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
     return [...groups.values()];
   }, [applications, groupByUniversity]);
 
-  const [useVirtualScrolling, setUseVirtualScrolling] = useState(applications.length > 50);
+  const [virtualizationDisabled, setVirtualizationDisabled] = useState(false);
+  const shouldVirtualize = !virtualizationDisabled && applications.length > 50 && !groupByUniversity;
 
   if (applications.length === 0) {
     return (
@@ -280,7 +281,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
   );
 
   // Use virtual scrolling for large lists. Grouped universities stay in sections.
-  if (useVirtualScrolling && applications.length > 50 && !groupByUniversity) {
+  if (shouldVirtualize) {
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
@@ -288,7 +289,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
             Virtual scrolling enabled ({applications.length} items)
           </div>
           <button
-            onClick={() => setUseVirtualScrolling(false)}
+            onClick={() => setVirtualizationDisabled(true)}
             className="text-sm text-blue-400 hover:underline"
           >
             Disable

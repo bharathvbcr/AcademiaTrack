@@ -1,4 +1,5 @@
-import React, { useRef, useEffect, useState, useMemo } from 'react';
+import React, { useRef, useEffect, useState, useMemo, useCallback } from 'react';
+import type { DroppableProvidedProps } from '@hello-pangea/dnd';
 import { Application } from '../types';
 
 interface VirtualizedListProps {
@@ -9,6 +10,9 @@ interface VirtualizedListProps {
   layout?: 'list' | 'grid';
   gridGap?: number;
   minItemWidth?: number;
+  scrollContainerRef?: (node: HTMLDivElement | null) => void;
+  containerProps?: React.HTMLAttributes<HTMLDivElement> | DroppableProvidedProps;
+  className?: string;
 }
 
 const VirtualizedList: React.FC<VirtualizedListProps> = ({
@@ -19,8 +23,15 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
   layout = 'list',
   gridGap = 16, // 1rem
   minItemWidth = 300,
+  scrollContainerRef,
+  containerProps,
+  className,
 }) => {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const setContainerNode = useCallback((node: HTMLDivElement | null) => {
+    containerRef.current = node;
+    scrollContainerRef?.(node);
+  }, [scrollContainerRef]);
   const [scrollTop, setScrollTop] = useState(0);
   const [containerWidth, setContainerWidth] = useState(1000); // Default, will update
   const [containerHeight, setContainerHeight] = useState(600);
@@ -29,14 +40,16 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
     const container = containerRef.current;
     if (!container) return;
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        setContainerWidth(entry.contentRect.width);
-        setContainerHeight(entry.contentRect.height);
-      }
-    });
-
-    resizeObserver.observe(container);
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          setContainerWidth(entry.contentRect.width);
+          setContainerHeight(entry.contentRect.height);
+        }
+      });
+      resizeObserver.observe(container);
+    }
 
     let rafId: number | null = null;
     const handleScroll = () => {
@@ -50,7 +63,7 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
 
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
-      resizeObserver.disconnect();
+      resizeObserver?.disconnect();
       container.removeEventListener('scroll', handleScroll);
     };
   }, []);
@@ -105,9 +118,10 @@ const VirtualizedList: React.FC<VirtualizedListProps> = ({
 
   return (
     <div
-      ref={containerRef}
+      ref={setContainerNode}
+      {...containerProps}
       style={containerStyle}
-      className="relative w-full h-[calc(100vh-200px)] min-h-[400px]" // Fallback height
+      className={className ?? 'relative w-full h-[calc(100vh-200px)] min-h-[400px]'}
     >
       <div style={innerStyle}>
         {visibleRows.map(rowIndex => {

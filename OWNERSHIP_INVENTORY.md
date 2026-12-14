@@ -166,6 +166,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/UniversitySearchInput.tsx` — Renderer-UI + Search/Index
 - `components/ViewPresetModal.tsx` — Renderer-UI
 - `components/VirtualizedList.tsx` — Renderer-UI
+- `components/__tests__/App.search-filter.test.tsx` — Testing
 - `components/__tests__/App.view-switching.test.tsx` — Testing
 - `components/__tests__/CommandPalette.test.tsx` — Testing
 - `components/__tests__/AdvancedSearchBar.test.tsx` — Testing
@@ -173,9 +174,11 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/DashboardAIBriefing.test.tsx` — Testing
 - `components/__tests__/FacultyContactModal.test.tsx` — Testing
 - `components/__tests__/Header.view-switching.test.tsx` — Testing
+- `components/__tests__/KanbanColumn.test.tsx` — Testing
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing
+- `components/__tests__/SortControls.test.tsx` — Testing
 
 ## Contexts
 
@@ -226,6 +229,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `hooks/__tests__/useEscapeKey.test.tsx` — Testing
 - `hooks/__tests__/useKeyboardShortcuts.test.tsx` — Testing
 - `hooks/__tests__/useLocalStorage.test.tsx` — Testing
+- `hooks/__tests__/useSortAndFilter.test.tsx` — Testing
 - `hooks/useAdvancedAnalytics.ts` — State/Hook
 - `hooks/useAI.ts` — State/Hook + Persistence
 - `hooks/useAdvancedFilter.ts` — State/Hook + Persistence
@@ -330,10 +334,6 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/exportFormats.ts` — Data/Model
 - `utils/formatters.ts` — Data/Model
 - `utils/locationService.ts` — Data/Model
-- `utils/searchIndex.ts` — Search/Index
-- `utils/searchIndex.worker.ts` — Search/Index
-- `utils/searchIndexWorker.ts` — Search/Index
-- `utils/searchIndexWrapper.ts` — Search/Index
 - `utils/universityBatch.ts` — Data/Model
 
 ## Test Suites
