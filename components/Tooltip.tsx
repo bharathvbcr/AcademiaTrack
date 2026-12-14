@@ -78,6 +78,11 @@ const Tooltip: React.FC<TooltipProps> = ({
         }
     };
 
+    const portalContainer =
+        typeof document !== 'undefined'
+            ? (triggerRef.current?.closest('dialog') ?? document.body)
+            : null;
+
     return (
         <div
             ref={triggerRef}
@@ -94,8 +99,9 @@ const Tooltip: React.FC<TooltipProps> = ({
             onBlur={() => setIsVisible(false)}
         >
             {children}
-            {isVisible && createPortal(
+            {isVisible && portalContainer && createPortal(
                 <motion.div
+                    role="tooltip"
                     initial={{ opacity: 0, scale: 0.8, ...getMotionPosition() }}
                     animate={{ opacity: 1, scale: 1, ...getMotionPosition() }}
                     transition={{ duration: 0.15, delay }}
@@ -110,7 +116,7 @@ const Tooltip: React.FC<TooltipProps> = ({
                         className={`absolute w-2 h-2 bg-[#27272a] border border-[#3f3f46] transform rotate-45 ${getArrowClass()}`}
                     />
                 </motion.div>,
-                document.body
+                portalContainer
             )}
         </div>
     );

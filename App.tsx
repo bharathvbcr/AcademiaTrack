@@ -11,8 +11,7 @@ import { useCommandPalette } from './hooks/useCommandPalette';
 import { useAdvancedFilter } from './hooks/useAdvancedFilter';
 import { useAdvancedSearch } from './hooks/useAdvancedSearch';
 import { useDarkMode } from './hooks/useDarkMode';
-import { useLockBodyScroll } from './hooks/useLockBodyScroll';
-import { useEscapeKey } from './hooks/useEscapeKey';
+import NativeDialog from './components/NativeDialog';
 import { useAutomation } from './hooks/useAutomation';
 import { useViewState, ViewMode } from './hooks/useViewState';
 import { useToast } from './hooks/useToast';
@@ -117,10 +116,6 @@ const App: React.FC = () => {
   const [isViewPresetOpen, setIsViewPresetOpen] = React.useState(false);
   const [isAutomationRulesOpen, setIsAutomationRulesOpen] = React.useState(false);
   const [settingsTab, setSettingsTab] = React.useState<'shortcuts' | 'views' | 'general' | 'fields' | 'kanban' | 'automation' | 'ai'>('shortcuts');
-
-  // Lock scroll when advanced filter (inline modal) is open
-  useLockBodyScroll(isAdvancedFilterOpen);
-  useEscapeKey(isAdvancedFilterOpen, () => setIsAdvancedFilterOpen(false));
 
   // Advanced Filtering
   const {
@@ -963,11 +958,14 @@ const App: React.FC = () => {
 
       {/* Advanced Filter Builder */}
       <Suspense fallback={null}>
-      {isAdvancedFilterOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center liquid-glass-modal">
-          <div className="liquid-glass-modal-content rounded-2xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-auto p-6">
+      <NativeDialog
+        isOpen={isAdvancedFilterOpen}
+        onClose={() => setIsAdvancedFilterOpen(false)}
+        aria-labelledby="advanced-filter-modal-title"
+        panelClassName="liquid-glass-modal-content rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-auto p-6"
+      >
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Advanced Filter Builder</h2>
+              <h2 id="advanced-filter-modal-title" className="text-2xl font-bold text-[#f4f4f5]">Advanced Filter Builder</h2>
               <button
                 onClick={() => setIsAdvancedFilterOpen(false)}
                 className="p-2 hover:bg-[#27272a] rounded-lg text-[#a1a1aa] hover:text-[#f4f4f5]"
@@ -1000,9 +998,7 @@ const App: React.FC = () => {
                 </button>
               </div>
             )}
-          </div>
-        </div>
-      )}
+      </NativeDialog>
       </Suspense>
 
       <ToastContainer toasts={toasts} onRemove={removeToast} />

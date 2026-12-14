@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import NativeDialog from './NativeDialog';
 import { MaterialIcon, formCardClass } from './ApplicationFormUI';
 
 interface HelpModalProps {
@@ -12,8 +11,6 @@ interface HelpModalProps {
 type TabId = 'getting-started' | 'features' | 'shortcuts' | 'faq';
 
 const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
-    useLockBodyScroll(isOpen);
-    useEscapeKey(isOpen, onClose);
     const [activeTab, setActiveTab] = useState<TabId>('getting-started');
 
     const tabs: { id: TabId; label: string; icon: string }[] = [
@@ -23,31 +20,17 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
         { id: 'faq', label: 'FAQ', icon: 'help' },
     ];
 
-    if (!isOpen) return null;
-
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="absolute inset-0 liquid-glass-modal"
-                onClick={onClose}
-                aria-hidden="true"
-            />
-            <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className="relative liquid-glass-modal-content rounded-3xl w-full max-w-4xl max-h-[85vh] overflow-hidden flex flex-col"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="help-modal-title"
-            >
+        <NativeDialog
+            isOpen={isOpen}
+            onClose={onClose}
+            aria-labelledby="help-modal-title"
+            panelClassName="liquid-glass-modal-content rounded-3xl w-full max-w-4xl max-h-[85vh] overflow-hidden flex flex-col"
+        >
                 {/* Header */}
                 <div className="flex items-center justify-between p-6 border-b border-[#27272a]">
                     <h2 id="help-modal-title" className="text-2xl font-bold text-[#f4f4f5] flex items-center gap-3">
-                        <MaterialIcon name="help" className="text-[#dc2626]" />
+                        <MaterialIcon name="help" className="text-[#dc2626]" aria-hidden="true" />
                         Help & Documentation
                     </h2>
                     <button
@@ -85,8 +68,7 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                         {activeTab === 'faq' && <FAQTab key="faq" />}
                     </AnimatePresence>
                 </div>
-            </motion.div>
-        </div>
+        </NativeDialog>
     );
 };
 

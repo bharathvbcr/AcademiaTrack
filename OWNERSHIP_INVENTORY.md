@@ -161,6 +161,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/TimelineView.tsx` — Renderer-UI
 - `components/TitleBar.tsx` — Renderer-UI + Desktop Runtime
 - `components/Toast.tsx` — Renderer-UI
+- `components/NativeDialog.tsx` — Renderer-UI
 - `components/Tooltip.tsx` — Renderer-UI
 - `components/UniversityNameDialog.tsx` — Renderer-UI
 - `components/UniversitySearchInput.tsx` — Renderer-UI + Search/Index
@@ -173,6 +174,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/DashboardAIBriefing.test.tsx` — Testing
 - `components/__tests__/FacultyContactModal.test.tsx` — Testing
 - `components/__tests__/Header.view-switching.test.tsx` — Testing
+- `components/__tests__/NativeDialog.test.tsx` — Testing
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing

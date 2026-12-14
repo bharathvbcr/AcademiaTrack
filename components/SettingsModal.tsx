@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import NativeDialog from './NativeDialog';
 import Tooltip from './Tooltip';
 import { useEnhancedKeyboardShortcuts, KeyboardShortcut } from '../hooks/useEnhancedKeyboardShortcuts';
 import { useViewState } from '../hooks/useViewState';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { useCustomFields } from '../hooks/useCustomFields';
 import { useTemplates } from '../hooks/useTemplates';
@@ -41,8 +40,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   initialTab,
   ai,
 }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
+  const titleId = useId();
   const { shortcuts, updateShortcut, resetShortcuts, enabled, setEnabled } = useEnhancedKeyboardShortcuts({}, { listen: false });
   const {
     customThemes,
@@ -197,14 +195,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center liquid-glass-modal">
-      <div className="liquid-glass-modal-content rounded-2xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-hidden flex flex-col">
+    <NativeDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      aria-labelledby={titleId}
+      panelClassName="liquid-glass-modal-content rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+    >
         {/* Header */}
         <div className="p-6 border-b border-[#27272a]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <img src="./AcademiaTrack.png" alt="AcademiaTrack" className="w-8 h-8 object-contain" />
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Settings</h2>
+              <h2 id={titleId} className="text-2xl font-bold text-[#f4f4f5]">Settings</h2>
             </div>
             <Tooltip content="Close Settings">
               <button
@@ -796,8 +798,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             Close
           </button>
         </div>
-      </div>
-    </div>
+    </NativeDialog>
   );
 };
 

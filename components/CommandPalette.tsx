@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
+import NativeDialog from './NativeDialog';
 import { useCommandRegistry } from '../contexts/CommandContext';
 import { CommandSearchResult } from '../types/commands';
 import { useEnhancedKeyboardShortcuts } from '../hooks/useEnhancedKeyboardShortcuts';
@@ -155,10 +156,6 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     const handleKeyDown = (e: React.KeyboardEvent) => {
         const itemCount = renderedGroups.flattened.length;
         if (!itemCount) {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                onClose();
-            }
             return;
         }
 
@@ -177,9 +174,6 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                     onClose();
                 }
             }
-        } else if (e.key === 'Escape') {
-            e.preventDefault();
-            onClose();
         } else if (e.key === 'Home') {
             e.preventDefault();
             setSelectedIndex(0);
@@ -195,30 +189,14 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
         }
     };
 
-    if (!isOpen) return null;
-
     return (
-        <AnimatePresence>
-            <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[15vh]" onClick={onClose}>
-                <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="fixed inset-0 liquid-glass-modal"
-                    onClick={onClose}
-                    aria-hidden="true"
-                />
-                <motion.div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label="Command Palette"
-                    initial={{ opacity: 0, scale: 0.95, y: -20 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95, y: -20 }}
-                    transition={{ duration: 0.2, ease: "easeOut" }}
-                    className="relative w-full max-w-2xl mx-4"
-                    onClick={(e) => e.stopPropagation()}
-                >
+        <NativeDialog
+            isOpen={isOpen}
+            onClose={onClose}
+            aria-label="Command Palette"
+            containerClassName="items-start justify-center pt-[15vh] px-4"
+            panelClassName="w-full max-w-2xl"
+        >
                     <div className="liquid-glass-modal-content rounded-2xl overflow-hidden shadow-2xl border border-[#27272a]">
                         <div className="flex items-center gap-4 p-5 border-b border-[#27272a] bg-[#18181b]">
                             <MaterialIcon name="search" className="text-2xl text-[#a1a1aa]" aria-hidden="true" />
@@ -340,9 +318,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                             </div>
                         </div>
                     </div>
-                </motion.div>
-            </div>
-        </AnimatePresence>
+        </NativeDialog>
     );
 };
 
