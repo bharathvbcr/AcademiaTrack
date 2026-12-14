@@ -157,6 +157,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/SkeletonLoader.tsx` — Renderer-UI
 - `components/SortControls.tsx` — Renderer-UI
 - `components/StatusBadge.tsx` — Renderer-UI
+- `components/StorageRecoveryModal.tsx` — Renderer-UI + Persistence
 - `components/SubmissionDetailsSection.tsx` — Renderer-UI
 - `components/TimelineView.tsx` — Renderer-UI
 - `components/TitleBar.tsx` — Renderer-UI + Desktop Runtime
@@ -176,6 +177,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing
+- `components/__tests__/StorageRecoveryModal.test.tsx` — Testing
 
 ## Contexts
 
@@ -320,6 +322,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/__tests__/dateUtils.test.ts` — Testing
 - `utils/__tests__/getDeadlineInfo.test.ts` — Testing
 - `utils/__tests__/parseCSV.test.ts` — Testing
+- `utils/__tests__/storageAdapter.test.ts` — Testing
 - `utils/__tests__/universityBatch.test.ts` — Testing
 - `utils/browserStorage.ts` — Persistence
 - `utils/calendarExport.ts` — Data/Model
@@ -334,6 +337,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `utils/searchIndex.worker.ts` — Search/Index
 - `utils/searchIndexWorker.ts` — Search/Index
 - `utils/searchIndexWrapper.ts` — Search/Index
+- `utils/storageAdapter.ts` — Persistence
 - `utils/universityBatch.ts` — Data/Model
 
 ## Test Suites

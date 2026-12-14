@@ -176,4 +176,122 @@ describe('useApplications', () => {
 
     expect(result.current.applications.map(app => app.universityName)).toEqual(['Stanford', 'Stanford', 'MIT']);
   });
+
+  it('blocks persistence during quarantined startup even after mutations until resolved via restore or startFresh', async () => {
+    localStorage.clear();
+    const validDoc = {
+      version: 3,
+      lastUpdated: '2026-01-01T00:00:00Z',
+      applications: [{ ...createApplication(), id: 'saved-1', universityName: 'Berkeley' }],
+    };
+    localStorage.setItem('phd-applications__auto-backup', JSON.stringify(validDoc));
+    localStorage.setItem('phd-applications', '{broken json');
+
+    const { result } = renderHook(() => useApplications());
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.storageRecovery.isQuarantined).toBe(true);
+    expect(result.current.storageRecovery.isRecoveryModalOpen).toBe(true);
+    expect(result.current.storageRecovery.snapshots.some(s => s.id === 'phd-applications__auto-backup' && s.valid)).toBe(true);
+
+    // Mutations must NOT overwrite the corrupt file or auto-backup while quarantined
+    act(() => {
+      result.current.addApplication(createApplication());
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+      await Promise.resolve();
+    });
+
+    expect(localStorage.getItem('phd-applications')).toBe('{broken json');
+    expect(localStorage.getItem('phd-applications__auto-backup')).toBe(JSON.stringify(validDoc));
+
+    // Resolving via restore recovers data and unlocks persistence
+    await act(async () => {
+      await result.current.storageRecovery.restoreSnapshot('phd-applications__auto-backup');
+    });
+
+    expect(result.current.storageRecovery.isQuarantined).toBe(false);
+    expect(result.current.storageRecovery.isRecoveryModalOpen).toBe(false);
+    expect(result.current.applications).toHaveLength(1);
+    expect(result.current.applications[0].universityName).toBe('Berkeley');
+  });
+
+  it('preserves v4 envelope, extra root keys, and unknown application fields when editing via desktopBridge', async () => {
+    const loadDocument = vi.fn().mockResolvedValue({
+      status: 'newer_version',
+      document: {
+        version: 4,
+        workspaceId: 'ws-future',
+        lastUpdated: '2026-01-01T00:00:00Z',
+        applications: [
+          { ...createApplication(), id: 'app-v4', universityName: 'Caltech', futureField: 'keep-me' },
+        ],
+      },
+      envelope: {
+        version: 4,
+        workspaceId: 'ws-future',
+        lastUpdated: '2026-01-01T00:00:00Z',
+      },
+      fingerprint: 'fp-v4-1',
+      loadedVersion: 4,
+      currentVersion: 3,
+    });
+    const saveDocument = vi.fn().mockResolvedValue({
+      fingerprint: 'fp-v4-2',
+      version: 4,
+      lastUpdated: '2026-01-02T00:00:00Z',
+      envelope: {
+        version: 4,
+        workspaceId: 'ws-future',
+        lastUpdated: '2026-01-02T00:00:00Z',
+      },
+    });
+    const autoBackup = vi.fn().mockResolvedValue({ success: true });
+
+    window.desktop = {
+      loadDocument,
+      saveDocument,
+      autoBackup,
+      loadData: vi.fn(),
+      saveData: vi.fn(),
+      showNotification: vi.fn(),
+    } as any;
+
+    const { result } = renderHook(() => useApplications());
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.storageRecovery.isNewerVersion).toBe(true);
+    expect(result.current.storageRecovery.loadedVersion).toBe(4);
+    expect(result.current.applications).toHaveLength(1);
+
+    act(() => {
+      result.current.updateApplication({
+        ...result.current.applications[0],
+        notes: 'Updated notes',
+      });
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+      await Promise.resolve();
+    });
+
+    expect(saveDocument).toHaveBeenCalledTimes(1);
+    const saveArg = saveDocument.mock.calls[0][0];
+    expect(saveArg.expectedFingerprint).toBe('fp-v4-1');
+    expect(saveArg.loadedVersion).toBe(4);
+    expect(saveArg.envelope).toMatchObject({ version: 4, workspaceId: 'ws-future' });
+    expect(saveArg.applications[0].notes).toBe('Updated notes');
+    expect((saveArg.applications[0] as any).futureField).toBe('keep-me');
+  });
 });

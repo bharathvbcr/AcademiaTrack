@@ -116,6 +116,41 @@ fn backup_result_error(error: impl ToString) -> BackupResult {
 }
 
 #[tauri::command]
+fn load_document(app: AppHandle) -> Result<store::LoadDocumentResult, String> {
+  open_store(&app)?.load_document()
+}
+
+#[tauri::command]
+fn save_document(
+  app: AppHandle,
+  request: store::SaveDocumentRequest,
+) -> Result<store::SaveDocumentResult, String> {
+  open_store(&app)?.save_document(request)
+}
+
+#[tauri::command]
+fn start_fresh_document(
+  app: AppHandle,
+  expected_fingerprint: String,
+) -> Result<store::LoadDocumentResult, String> {
+  open_store(&app)?.start_fresh_document(&expected_fingerprint)
+}
+
+#[tauri::command]
+fn list_recovery_snapshots(app: AppHandle) -> Vec<store::RecoverySnapshot> {
+  let store = match open_store(&app) {
+    Ok(store) => store,
+    Err(_) => return Vec::new(),
+  };
+  store.list_recovery_snapshots().unwrap_or_default()
+}
+
+#[tauri::command]
+fn read_recovery_snapshot(app: AppHandle, filename: String) -> Result<String, String> {
+  open_store(&app)?.read_recovery_snapshot(&filename)
+}
+
+#[tauri::command]
 fn load_data(app: AppHandle) -> Result<Option<Value>, String> {
   open_store(&app)?.load_raw()
 }
@@ -456,6 +491,11 @@ pub fn run() {
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![
+      load_document,
+      save_document,
+      start_fresh_document,
+      list_recovery_snapshots,
+      read_recovery_snapshot,
       load_data,
       save_data,
       show_notification,

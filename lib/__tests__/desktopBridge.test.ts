@@ -50,11 +50,33 @@ describe('installDesktopBridge', () => {
     expect(bridgeReady).toHaveBeenCalledTimes(1);
     window.removeEventListener(DESKTOP_BRIDGE_READY_EVENT, bridgeReady);
 
+    await window.desktop?.loadDocument?.();
+    await window.desktop?.saveDocument?.({
+      applications: [],
+      envelope: { version: 4 },
+      expectedFingerprint: 'abc123',
+      loadedVersion: 4,
+    });
+    await window.desktop?.startFreshDocument?.('abc123');
+    await window.desktop?.listRecoverySnapshots?.();
+    await window.desktop?.readRecoverySnapshot?.('auto-backup.json');
     await window.desktop?.saveData({ applications: [] });
     await window.desktop?.copyDocument('C:/source/cv.pdf', 'app/1', 'cv');
     await window.desktop?.deleteDocument('C:/stored/cv.pdf');
     await window.desktop?.restoreBackup('backup.json');
 
+    expect(invoke).toHaveBeenCalledWith('load_document');
+    expect(invoke).toHaveBeenCalledWith('save_document', {
+      request: {
+        applications: [],
+        envelope: { version: 4 },
+        expectedFingerprint: 'abc123',
+        loadedVersion: 4,
+      },
+    });
+    expect(invoke).toHaveBeenCalledWith('start_fresh_document', { expectedFingerprint: 'abc123' });
+    expect(invoke).toHaveBeenCalledWith('list_recovery_snapshots');
+    expect(invoke).toHaveBeenCalledWith('read_recovery_snapshot', { filename: 'auto-backup.json' });
     expect(invoke).toHaveBeenCalledWith('save_data', { data: { applications: [] } });
     expect(invoke).toHaveBeenCalledWith('copy_document', {
       sourcePath: 'C:/source/cv.pdf',
