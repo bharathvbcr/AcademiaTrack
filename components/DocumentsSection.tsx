@@ -35,7 +35,7 @@ const DocumentsSection: React.FC<DocumentsSectionProps> = ({
                                     onChange={e => handleDocumentChange(docKey, 'required', e.target.checked)}
                                     className={formCheckboxClass}
                                 />
-                                <label htmlFor={`${key}-status`} className={`font-medium ${!doc.required ? 'text-[#71717a]' : 'text-[#f4f4f5]'}`}>
+                                <label htmlFor={`${key}-required`} className={`font-medium ${!doc.required ? 'text-[#71717a]' : 'text-[#f4f4f5]'}`}>
                                     {DOCUMENT_LABELS[docKey]}
                                 </label>
                             </div>
