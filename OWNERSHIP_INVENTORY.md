@@ -176,6 +176,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing
+- `components/__tests__/UniversitySearchInput.test.tsx` — Testing
 
 ## Contexts
 
@@ -226,6 +227,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `hooks/__tests__/useEscapeKey.test.tsx` — Testing
 - `hooks/__tests__/useKeyboardShortcuts.test.tsx` — Testing
 - `hooks/__tests__/useLocalStorage.test.tsx` — Testing
+- `hooks/__tests__/useUniversityData.test.tsx` — Testing
 - `hooks/useAdvancedAnalytics.ts` — State/Hook
 - `hooks/useAI.ts` — State/Hook + Persistence
 - `hooks/useAdvancedFilter.ts` — State/Hook + Persistence
