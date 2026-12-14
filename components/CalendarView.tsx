@@ -18,6 +18,38 @@ interface CalendarViewProps {
     onEdit: (app: Application) => void;
 }
 
+type CalendarEventType =
+    | 'deadline'
+    | 'preferredDeadline'
+    | 'decisionDeadline'
+    | 'interview'
+    | 'reminder';
+
+interface CalendarEvent {
+    type: CalendarEventType;
+    app: Application;
+    label: string;
+}
+
+const EVENT_TYPE_STYLES: Record<CalendarEventType, string> = {
+    deadline: 'bg-red-500/15 text-red-300 hover:bg-red-500/25',
+    preferredDeadline: 'bg-amber-500/15 text-amber-300 hover:bg-amber-500/25',
+    decisionDeadline: 'bg-purple-500/15 text-purple-300 hover:bg-purple-500/25',
+    interview: 'bg-blue-500/15 text-blue-300 hover:bg-blue-500/25',
+    reminder: 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25',
+};
+
+const normalizeDateKey = (value?: string | null): string | null => {
+    if (!value) return null;
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const isoMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (isoMatch) return isoMatch[1];
+    const parsed = new Date(trimmed);
+    if (isNaN(parsed.getTime())) return null;
+    return format(parsed, 'yyyy-MM-dd');
+};
+
 const CalendarView: React.FC<CalendarViewProps> = ({ applications, onEdit }) => {
     const [currentMonth, setCurrentMonth] = useState(new Date());
 
@@ -34,18 +66,47 @@ const CalendarView: React.FC<CalendarViewProps> = ({ applications, onEdit }) => 
     }, [currentMonth]);
 
     const eventsByDay = useMemo(() => {
-        const map = new Map<string, { type: 'deadline' | 'interview'; app: Application; label: string }[]>();
+        const map = new Map<string, CalendarEvent[]>();
+        const addEvent = (rawDate: string | null | undefined, event: CalendarEvent) => {
+            const key = normalizeDateKey(rawDate);
+            if (!key) return;
+            if (!map.has(key)) map.set(key, []);
+            map.get(key)!.push(event);
+        };
+
         applications.forEach(app => {
-            if (app.deadline) {
-                const key = app.deadline;
-                if (!map.has(key)) map.set(key, []);
-                map.get(key)!.push({ type: 'deadline', app, label: `Deadline: ${app.universityName}` });
-            }
-            app.facultyContacts.forEach(c => {
-                if (c.interviewDate) {
-                    if (!map.has(c.interviewDate)) map.set(c.interviewDate, []);
-                    map.get(c.interviewDate)!.push({ type: 'interview', app, label: `Interview: ${c.name} (${app.universityName})` });
-                }
+            addEvent(app.deadline, {
+                type: 'deadline',
+                app,
+                label: `Deadline: ${app.universityName}`,
+            });
+            addEvent(app.preferredDeadline, {
+                type: 'preferredDeadline',
+                app,
+                label: `Preferred Deadline: ${app.universityName}`,
+            });
+            addEvent(app.decisionDeadline, {
+                type: 'decisionDeadline',
+                app,
+                label: `Decision Deadline: ${app.universityName}`,
+            });
+            (app.facultyContacts ?? []).forEach(c => {
+                addEvent(c.interviewDate, {
+                    type: 'interview',
+                    app,
+                    label: `Interview: ${c.name} (${app.universityName})`,
+                });
+            });
+            (app.reminders ?? []).forEach(reminder => {
+                if (reminder.completed) return;
+                const reminderText = reminder.text?.trim();
+                addEvent(reminder.date, {
+                    type: 'reminder',
+                    app,
+                    label: reminderText
+                        ? `Reminder: ${reminderText} (${app.universityName})`
+                        : `Reminder: ${app.universityName}`,
+                });
             });
         });
         return map;
@@ -92,7 +153,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({ applications, onEdit }) => 
             </div>
 
             {/* Calendar Grid */}
-            <div role="grid" aria-label="Calendar" className="grid grid-cols-7 grid-rows-5 gap-2 flex-1 min-h-0">
+            <div role="grid" aria-label="Calendar" className="grid grid-cols-7 auto-rows-fr gap-2 flex-1 min-h-0">
                 {calendarDays.map((day, dayIdx) => {
                     const events = eventsByDay.get(format(day, 'yyyy-MM-dd')) ?? [];
                     const isCurrentMonth = isSameMonth(day, monthStart);
@@ -109,7 +170,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({ applications, onEdit }) => 
                 ${isTodayDate ? 'ring-2 ring-[#dc2626] ring-offset-2' : ''}
               `}
                         >
-                            <span className={`text-sm font-semibold mb-1 ${isTodayDate ? 'text-[#dc2626]' : 'text-[#f4f4f5]'}`}>
+                            <span className={`text-sm font-semibold mb-1 ${isTodayDate ? 'text-[#dc2626]' : isCurrentMonth ? 'text-[#f4f4f5]' : 'text-[#a1a1aa]'}`}>
                                 {format(day, 'd')}
                             </span>
 
@@ -120,9 +181,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({ applications, onEdit }) => 
                                         onClick={() => onEdit(event.app)}
                                         className={`
                       w-full text-left px-2 py-1 rounded text-xs font-medium truncate transition-colors
-                      ${event.type === 'deadline'
-                                                ? 'bg-red-500/15 text-red-300 hover:bg-red-500/25'
-                                                : 'bg-blue-500/15 text-blue-300 hover:bg-blue-500/25'}
+                      ${EVENT_TYPE_STYLES[event.type]}
                     `}
                                         title={event.label}
                                     >

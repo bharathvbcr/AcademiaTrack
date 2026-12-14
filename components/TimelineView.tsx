@@ -55,17 +55,12 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
         const minDeadline = new Date(Math.min(...dates.map(d => d.getTime())));
         const maxDeadline = new Date(Math.max(...dates.map(d => d.getTime())));
 
-        const timelineStart = new Date(minDeadline);
-        timelineStart.setMonth(timelineStart.getMonth() - 4);
-        timelineStart.setDate(1); // Start of month
-
-        const timelineEnd = new Date(maxDeadline);
-        timelineEnd.setMonth(timelineEnd.getMonth() + 2); // Buffer
-        timelineEnd.setDate(0); // End of month
+        const timelineStart = new Date(minDeadline.getFullYear(), minDeadline.getMonth() - 4, 1);
+        const timelineEnd = new Date(maxDeadline.getFullYear(), maxDeadline.getMonth() + 2, 0);
 
         // Ensure we don't have an inverted range if one deadline exists
         if (timelineEnd < timelineStart) {
-            timelineEnd.setMonth(timelineStart.getMonth() + 6);
+            timelineEnd.setFullYear(timelineStart.getFullYear(), timelineStart.getMonth() + 6, 0);
         }
 
         const { total, list } = generateMonths(timelineStart, timelineEnd);
@@ -74,12 +69,13 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
     }, [applications]);
 
     const getXPosition = (date: Date) => {
-        if (!date) return 0;
-        const diffTime = date.getTime() - minDate.getTime();
-        const days = diffTime / (1000 * 60 * 60 * 24);
-        // Approximate pixels per day
-        const pixelsPerDay = MONTH_WIDTH / 30;
-        return days * pixelsPerDay;
+        if (!date || isNaN(date.getTime())) return 0;
+        const monthOffset =
+            (date.getFullYear() - minDate.getFullYear()) * 12 +
+            (date.getMonth() - minDate.getMonth());
+        const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+        const dayFraction = (date.getDate() - 1) / daysInMonth;
+        return (monthOffset + dayFraction) * MONTH_WIDTH;
     };
 
     const sortedApplications = useMemo(() => {
@@ -140,15 +136,15 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
                             <div
                                 key={`grid-${index}`}
                                 className="absolute top-0 bottom-0 border-r border-[#27272a] w-px"
-                                style={{ left: (index + 1) * MONTH_WIDTH }} // +1 to draw at end of month
+                                style={{ left: SIDEBAR_WIDTH + (index + 1) * MONTH_WIDTH }} // +1 to draw at end of month
                             />
                         ))}
 
                         {/* Today Line */}
-                        {todayX >= 0 && (
+                        {todayX >= 0 && todayX <= totalMonths * MONTH_WIDTH && (
                             <div
                                 className="absolute top-0 bottom-0 border-l-2 border-red-500 z-10 opacity-50 pointer-events-none"
-                                style={{ left: todayX }}
+                                style={{ left: SIDEBAR_WIDTH + todayX }}
                             >
                                 <div className="text-[10px] bg-red-500 text-white px-1 rounded-sm absolute -top-0 -translate-x-1/2">Today</div>
                             </div>

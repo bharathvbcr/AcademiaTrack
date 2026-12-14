@@ -20,7 +20,7 @@ const KanbanBoard: React.FC<KanbanBoardProps> = React.memo(({ applications, onDr
     // Use configured statuses, fallback to default if config is empty
     const activeStatuses = React.useMemo(() => {
         if (statusConfig.length > 0) {
-            return statusConfig.sort((a, b) => a.order - b.order);
+            return [...statusConfig].sort((a, b) => a.order - b.order);
         }
         // Fallback to default statuses
         return STATUS_OPTIONS.map((status, index) => ({
@@ -83,14 +83,6 @@ const KanbanBoard: React.FC<KanbanBoardProps> = React.memo(({ applications, onDr
             </DragDropContext>
         </div>
     );
-}, (prevProps, nextProps) => {
-    // Only re-render if applications array changes significantly
-    if (prevProps.applications.length !== nextProps.applications.length) return false;
-    // Check if any application status changed (affects grouping)
-    const prevStatuses = new Set(prevProps.applications.map(a => a.status));
-    const nextStatuses = new Set(nextProps.applications.map(a => a.status));
-    if (prevStatuses.size !== nextStatuses.size) return false;
-    return true;
 });
 
 KanbanBoard.displayName = 'KanbanBoard';
