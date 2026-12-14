@@ -65,6 +65,10 @@ const defaultTemplates: ApplicationTemplate[] = [
   },
 ];
 
+export const BUILT_IN_TEMPLATE_IDS = new Set(['phd-cs', 'masters-funded']);
+
+export const isBuiltInTemplate = (id: string): boolean => BUILT_IN_TEMPLATE_IDS.has(id);
+
 export const useTemplates = () => {
   const [templates, setTemplates] = useLocalStorage<ApplicationTemplate[]>('application-templates', defaultTemplates);
 
@@ -87,6 +91,7 @@ export const useTemplates = () => {
   }, [setTemplates]);
 
   const deleteTemplate = useCallback((id: string) => {
+    if (isBuiltInTemplate(id)) return;
     setTemplates(prev => prev.filter(t => t.id !== id));
   }, [setTemplates]);
 
@@ -106,6 +111,7 @@ export const useTemplates = () => {
   const createFromApplication = useCallback((name: string, application: Application) => {
     const defaultValues: Partial<Application> = {
       programType: application.programType,
+      applicationFee: application.applicationFee,
       feeWaiverStatus: ApplicationFeeWaiverStatus.NotRequested,
       gre: { status: application.gre.status },
       englishTest: { type: application.englishTest.type, status: application.englishTest.status },
@@ -113,7 +119,10 @@ export const useTemplates = () => {
       isR1: application.isR1,
       department: application.department,
     };
-    return createTemplate(name, `Template created from ${application.universityName}`, defaultValues);
+    const description = application.universityName?.trim()
+      ? `Template created from ${application.universityName.trim()}`
+      : 'Custom application template';
+    return createTemplate(name, description, defaultValues);
   }, [createTemplate]);
 
   return {

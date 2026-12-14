@@ -16,7 +16,8 @@ interface HeaderProps {
   defaultProgramType: ProgramType;
   onSetDefaultProgramType: (type: ProgramType) => void;
   onExport: (format: 'csv' | 'json' | 'ics' | 'md' | 'pdf') => void;
-  onImport: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onImport?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onTriggerImport?: () => void;
   viewMode: ViewMode;
   onViewChange: (mode: ViewMode) => void;
   onShowHelp?: () => void;
@@ -67,6 +68,7 @@ const Header: React.FC<HeaderProps> = ({
   onSetDefaultProgramType,
   onExport,
   onImport,
+  onTriggerImport,
   viewMode,
   onViewChange,
   onShowHelp,
@@ -374,7 +376,14 @@ const Header: React.FC<HeaderProps> = ({
 
                 {/* Import */}
                 <button
-                  onClick={() => { fileInputRef.current?.click(); setShowMoreMenu(false); }}
+                  onClick={() => {
+                    if (onTriggerImport) {
+                      onTriggerImport();
+                    } else {
+                      fileInputRef.current?.click();
+                    }
+                    setShowMoreMenu(false);
+                  }}
                   className="w-full text-left px-4 py-2.5 text-sm text-[#f4f4f5] hover:bg-[#27272a] flex items-center gap-3"
                 >
                   <MaterialIcon name="upload" className="text-lg text-[#a1a1aa]" />
@@ -384,18 +393,22 @@ const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          <label htmlFor="file-import" className="sr-only">
-            Import data file
-          </label>
-          <input
-            id="file-import"
-            type="file"
-            ref={fileInputRef}
-            onChange={onImport}
-            accept=".json,.csv"
-            className="hidden"
-            title="Import data file"
-          />
+          {!onTriggerImport && onImport && (
+            <>
+              <label htmlFor="file-import" className="sr-only">
+                Import data file
+              </label>
+              <input
+                id="file-import"
+                type="file"
+                ref={fileInputRef}
+                onChange={onImport}
+                accept=".json,.csv"
+                className="hidden"
+                title="Import data file"
+              />
+            </>
+          )}
 
           {/* Primary Actions - Always visible on top */}
           {onOpenAI && (

@@ -100,15 +100,17 @@ export const useAutoComplete = (applications: Application[]) => {
     return defaults;
   }, [applications]);
 
+  const hideSuggestions = useCallback(() => {
+    setShowSuggestions(false);
+    setSuggestions(prev => (prev.length > 0 ? [] : prev));
+  }, []);
+
   return {
     suggestions,
     showSuggestions,
     getSuggestions,
     getSmartDefaults,
-    hideSuggestions: () => {
-      setShowSuggestions(false);
-      setSuggestions([]);
-    },
+    hideSuggestions,
     universityNames,
     programNames,
     departments,

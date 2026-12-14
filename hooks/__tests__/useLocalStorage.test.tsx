@@ -37,4 +37,17 @@ describe('useLocalStorage', () => {
 
     expect(result.current[0]).toBe('initial');
   });
+
+  it('synchronizes updates across multiple mounted hooks in the same tab', () => {
+    window.localStorage.removeItem('shared-sync-key');
+    const hookA = renderHook(() => useLocalStorage('shared-sync-key', ['a']));
+    const hookB = renderHook(() => useLocalStorage('shared-sync-key', ['a']));
+
+    act(() => {
+      hookA.result.current[1](['a', 'b']);
+    });
+
+    expect(hookA.result.current[0]).toEqual(['a', 'b']);
+    expect(hookB.result.current[0]).toEqual(['a', 'b']);
+  });
 });

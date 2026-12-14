@@ -5,6 +5,7 @@ import { SortConfig, SortKey } from '../hooks/useSortAndFilter';
 import { DropResult } from '@hello-pangea/dnd';
 import { pageVariants } from '../hooks/useAnimations';
 import ApplicationList from './ApplicationList';
+import OnboardingWelcomeHub from './OnboardingWelcomeHub';
 import SortControls from './SortControls';
 import BulkActionsBar from './BulkActionsBar';
 import LoadingSpinner from './LoadingSpinner';
@@ -49,6 +50,10 @@ interface MainContentProps {
     ai: UseAIReturn;
     /** Opens Settings on the AI tab so the user can configure a local model. */
     onConfigureAI: () => void;
+    /** Opens the shared CSV/JSON file import picker. */
+    onTriggerImport: () => void;
+    /** Loads a curated sample dataset into an empty workspace. */
+    onLoadSampleData: () => void;
 }
 
 const LoadingFallback: React.FC<{ text?: string }> = ({ text }) => (
@@ -83,6 +88,8 @@ const MainContent: React.FC<MainContentProps> = ({
     onBulkCompare,
     ai,
     onConfigureAI,
+    onTriggerImport,
+    onLoadSampleData,
 }) => {
     const { isSelectionMode, selectedIds, onToggleSelection, onEnterSelectionMode } = useBulkSelectionContext();
     const { openModal, requestDelete, requestDeleteUniversity, requestRenameUniversity, requestSetUniversityStatus, updateApplication, duplicateApplication } = useApplicationActionsContext();
@@ -104,7 +111,18 @@ const MainContent: React.FC<MainContentProps> = ({
 
     const renderViewContent = () => {
         switch (viewMode) {
-            case 'list':
+            case 'list': {
+                const hasActiveFilter = searchQuery.length > 0 || hasActiveAdvancedSearch;
+                if (applications.length === 0 && !hasActiveFilter) {
+                    return (
+                        <OnboardingWelcomeHub
+                            onAddFirst={() => openModal(null)}
+                            onImport={onTriggerImport}
+                            onSelectTemplate={(templateId) => openModal(null, templateId)}
+                            onLoadSampleData={onLoadSampleData}
+                        />
+                    );
+                }
                 return (
                     <>
                         {applications.length > 0 && (
@@ -127,7 +145,7 @@ const MainContent: React.FC<MainContentProps> = ({
                             groupByUniversity={groupByUniversity}
                             onUpdate={updateApplication}
                             onDuplicate={duplicateApplication}
-                            hasActiveFilter={searchQuery.length > 0 || hasActiveAdvancedSearch}
+                            hasActiveFilter={hasActiveFilter}
                             isSelectionMode={isSelectionMode}
                             selectedIds={selectedIds}
                             onToggleSelection={onToggleSelection}
@@ -136,6 +154,7 @@ const MainContent: React.FC<MainContentProps> = ({
                         />
                     </>
                 );
+            }
             case 'kanban':
                 return (
                     <Suspense fallback={<LoadingFallback text="Loading Kanban Board..." />}>
@@ -248,11 +267,11 @@ const MainContent: React.FC<MainContentProps> = ({
                 </div>
             )}
 
-            <Suspense fallback={<LoadingFallback />}>
-                {viewMode === 'list' && (
+            {applications.length > 0 && viewMode === 'list' && (
+                <Suspense fallback={<LoadingFallback />}>
                     <DashboardSummary applications={applications} viewMode={viewMode} />
-                )}
-            </Suspense>
+                </Suspense>
+            )}
 
             {applications.length > 0 && viewMode === 'list' && (
                 <Suspense fallback={null}>

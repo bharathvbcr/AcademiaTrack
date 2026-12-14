@@ -9,6 +9,7 @@ import { useUniversityData } from '../hooks/useUniversityData';
 import { useDebounce } from '../hooks/useDebounce';
 import { useApplicationForm } from '../hooks/useApplicationForm';
 import { useTemplates } from '../hooks/useTemplates';
+import { ToastType } from '../hooks/useToast';
 import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useFocusManagement } from '../hooks/useFocusManagement';
@@ -31,12 +32,23 @@ interface ApplicationModalProps {
   isOpen: boolean;
   onClose: () => void;
   applicationToEdit?: Application;
+  initialTemplateId?: string;
   onSave: (app: Application) => void;
   onDelete?: (id: string) => void;
+  onShowToast?: (type: ToastType, message: string, title?: string) => void;
   applications: Application[];
 }
 
-const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, applicationToEdit, onSave, onDelete, applications }) => {
+const ApplicationModal: React.FC<ApplicationModalProps> = ({
+  isOpen,
+  onClose,
+  applicationToEdit,
+  initialTemplateId,
+  onSave,
+  onDelete,
+  onShowToast,
+  applications,
+}) => {
   const {
     universitySuggestions,
     showSuggestions,
@@ -44,8 +56,20 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
     searchUniversities
   } = useUniversityData();
 
+  const [isSaveTemplateOpen, setIsSaveTemplateOpen] = useState(false);
+  const [templateNameInput, setTemplateNameInput] = useState('');
+  const [templateNameError, setTemplateNameError] = useState('');
+
   useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
+  useEscapeKey(isOpen, () => {
+    if (isSaveTemplateOpen) {
+      setIsSaveTemplateOpen(false);
+      setTemplateNameInput('');
+      setTemplateNameError('');
+    } else {
+      onClose();
+    }
+  });
   const modalRef = React.useRef<HTMLDivElement>(null);
   useFocusManagement(isOpen, modalRef as React.RefObject<HTMLElement>);
 
@@ -101,16 +125,61 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
 
   const [locationSuggestions, setLocationSuggestions] = useState<LocationDetails[]>([]);
   const [showLocationSuggestions, setShowLocationSuggestions] = useState(false);
-  const { templates, useTemplate } = useTemplates();
+  const { templates, useTemplate, createFromApplication } = useTemplates();
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const appliedInitialTemplateRef = React.useRef(false);
 
   const debouncedLocation = useDebounce(appData.location, 500);
 
+  const handleTemplateSelect = React.useCallback((templateId: string) => {
+    setSelectedTemplateId(templateId);
+    const defaults = useTemplate(templateId);
+    if (!defaults) return;
+
+    setAppData(prev => ({
+      ...prev,
+      ...defaults,
+      id: prev.id,
+      universityName: prev.universityName,
+      programName: prev.programName,
+      department: defaults.department ?? prev.department,
+      location: prev.location,
+      locationDetails: prev.locationDetails,
+      documents: defaults.documents ? { ...prev.documents, ...defaults.documents } : prev.documents,
+      gre: defaults.gre ? { ...prev.gre, ...defaults.gre } : prev.gre,
+      englishTest: defaults.englishTest ? { ...prev.englishTest, ...defaults.englishTest } : prev.englishTest,
+      facultyContacts: prev.facultyContacts,
+      recommenders: prev.recommenders,
+      reminders: prev.reminders,
+      notes: prev.notes,
+      customFields: prev.customFields,
+    }));
+  }, [useTemplate, setAppData]);
+
+  const handleTemplateSelectRef = React.useRef(handleTemplateSelect);
+  handleTemplateSelectRef.current = handleTemplateSelect;
+
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) {
+      appliedInitialTemplateRef.current = false;
+      setIsSaveTemplateOpen(false);
+      setTemplateNameInput('');
+      setTemplateNameError('');
+      return;
+    }
+
+    if (applicationToEdit) {
+      setSelectedTemplateId('');
+      return;
+    }
+
+    if (initialTemplateId && !appliedInitialTemplateRef.current) {
+      appliedInitialTemplateRef.current = true;
+      handleTemplateSelectRef.current(initialTemplateId);
+    } else if (!initialTemplateId) {
       setSelectedTemplateId('');
     }
-  }, [isOpen, applicationToEdit]);
+  }, [isOpen, applicationToEdit, initialTemplateId]);
 
   useEffect(() => {
     const search = async () => {
@@ -203,26 +272,30 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
     searchUniversities(value);
   };
 
-  const handleTemplateSelect = (templateId: string) => {
-    setSelectedTemplateId(templateId);
-    const defaults = useTemplate(templateId);
-    if (!defaults) return;
+  const handleOpenSaveTemplate = () => {
+    setIsSaveTemplateOpen(true);
+    setTemplateNameInput('');
+    setTemplateNameError('');
+  };
 
-    setAppData(prev => ({
-      ...prev,
-      ...defaults,
-      id: prev.id,
-      universityName: prev.universityName,
-      programName: prev.programName,
-      department: defaults.department ?? prev.department,
-      location: prev.location,
-      locationDetails: prev.locationDetails,
-      facultyContacts: prev.facultyContacts,
-      recommenders: prev.recommenders,
-      reminders: prev.reminders,
-      notes: prev.notes,
-      customFields: prev.customFields,
-    }));
+  const handleCancelSaveTemplate = () => {
+    setIsSaveTemplateOpen(false);
+    setTemplateNameInput('');
+    setTemplateNameError('');
+  };
+
+  const handleConfirmSaveTemplate = () => {
+    const trimmedName = templateNameInput.trim();
+    if (!trimmedName) {
+      setTemplateNameError('Please enter a template name.');
+      return;
+    }
+
+    createFromApplication(trimmedName, appData);
+    setIsSaveTemplateOpen(false);
+    setTemplateNameInput('');
+    setTemplateNameError('');
+    onShowToast?.('success', `Saved "${trimmedName}" as an application template.`, 'Template Saved');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -240,6 +313,7 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isSaveTemplateOpen) return;
       // Cmd/Ctrl + Enter to save
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault();
@@ -260,7 +334,7 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, appData, applicationToEdit, onSave, onClose]);
+  }, [isOpen, isSaveTemplateOpen, appData, applicationToEdit, onSave, onClose]);
 
   return (
     <AnimatePresence>
@@ -426,8 +500,65 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
                   setAppData={setAppData}
                 />
               </div>
-              <div className="flex items-center justify-between p-4 border-t border-[#27272a] rounded-b-3xl">
-                <div className="flex items-center gap-3">
+              {isSaveTemplateOpen && (
+                <div
+                  className="px-6 py-4 border-t border-[#27272a] bg-[#18181b]/95"
+                  role="region"
+                  aria-label="Save as template"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                    <div className="flex-1">
+                      <label htmlFor="save-as-template-name" className="block text-xs font-medium text-[#a1a1aa] mb-1">
+                        Template Name
+                      </label>
+                      <input
+                        id="save-as-template-name"
+                        type="text"
+                        value={templateNameInput}
+                        onChange={(e) => {
+                          setTemplateNameInput(e.target.value);
+                          if (templateNameError) setTemplateNameError('');
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleConfirmSaveTemplate();
+                          }
+                        }}
+                        placeholder="e.g., MS Data Science"
+                        autoFocus
+                        aria-invalid={templateNameError ? true : undefined}
+                        aria-describedby={templateNameError ? 'save-as-template-error' : undefined}
+                        className="w-full px-3 py-1.5 text-sm liquid-glass-input border border-[#27272a] bg-[#09090b] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#dc2626] text-[#f4f4f5] placeholder:text-[#a1a1aa]/50"
+                      />
+                      {templateNameError && (
+                        <p id="save-as-template-error" className="mt-1 text-xs text-red-400" role="alert">
+                          {templateNameError}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleCancelSaveTemplate}
+                        className="px-3 py-1.5 text-sm font-medium text-[#a1a1aa] border border-[#27272a] rounded-lg hover:bg-[#27272a] focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleConfirmSaveTemplate}
+                        className="px-4 py-1.5 text-sm font-medium text-white bg-[#dc2626] rounded-lg hover:bg-[#b91c1c] focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
+                      >
+                        Save Template
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-t border-[#27272a] rounded-b-3xl">
+                <div className="flex items-center gap-3 flex-wrap">
                   {applicationToEdit && onDelete && (
                     <button
                       type="button"
@@ -438,7 +569,16 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
                       Delete
                     </button>
                   )}
-                  <div className="text-xs text-[#a1a1aa]/70" aria-label="Keyboard shortcut">
+                  <button
+                    type="button"
+                    onClick={handleOpenSaveTemplate}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-[#f4f4f5] border border-[#27272a] rounded-full hover:bg-[#27272a] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#dc2626]"
+                    aria-label="Save current application as a reusable template"
+                  >
+                    <MaterialIcon name="bookmark_add" className="text-base text-[#a1a1aa]" aria-hidden="true" />
+                    Save as Template
+                  </button>
+                  <div className="text-xs text-[#a1a1aa]/70 hidden sm:block" aria-label="Keyboard shortcut">
                     <kbd className="px-1.5 py-0.5 bg-[#27272a] rounded text-xs text-[#a1a1aa]" aria-label="Command key">⌘</kbd> + <kbd className="px-1.5 py-0.5 bg-[#27272a] rounded text-xs text-[#a1a1aa]" aria-label="Enter key">Enter</kbd> to save
                   </div>
                 </div>

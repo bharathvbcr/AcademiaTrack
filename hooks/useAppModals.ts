@@ -5,15 +5,18 @@ export const useAppModals = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isFacultyModalOpen, setIsFacultyModalOpen] = useState(false);
   const [editingApplication, setEditingApplication] = useState<Application | null>(null);
+  const [initialTemplateId, setInitialTemplateId] = useState<string | undefined>(undefined);
 
-  const openModal = useCallback((app: Application | null) => {
+  const openModal = useCallback((app: Application | null, templateId?: string) => {
     setEditingApplication(app);
+    setInitialTemplateId(app ? undefined : templateId);
     setIsModalOpen(true);
   }, []);
 
   const closeModal = useCallback(() => {
     setIsModalOpen(false);
     setEditingApplication(null);
+    setInitialTemplateId(undefined);
   }, []);
 
   const openFacultyModal = useCallback(() => {
@@ -28,6 +31,7 @@ export const useAppModals = () => {
     isModalOpen,
     isFacultyModalOpen,
     editingApplication,
+    initialTemplateId,
     openModal,
     closeModal,
     openFacultyModal,
