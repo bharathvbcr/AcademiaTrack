@@ -122,6 +122,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/ComparisonModal.tsx` — Renderer-UI
 - `components/ComparisonView.tsx` — Renderer-UI
 - `components/ConfirmationModal.tsx` — Renderer-UI
+- `components/ContactDirectoryView.tsx` — Renderer-UI
 - `components/ContextMenu.tsx` — Renderer-UI
 - `components/CustomFieldsSection.tsx` — Renderer-UI
 - `components/DashboardSummary.tsx` — Renderer-UI
@@ -168,6 +169,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/VirtualizedList.tsx` — Renderer-UI
 - `components/__tests__/App.view-switching.test.tsx` — Testing
 - `components/__tests__/CommandPalette.test.tsx` — Testing
+- `components/__tests__/ContactDirectoryView.test.tsx` — Testing
 - `components/__tests__/AdvancedSearchBar.test.tsx` — Testing
 - `components/__tests__/ApplicationList.wiring.test.tsx` — Testing
 - `components/__tests__/DashboardAIBriefing.test.tsx` — Testing
