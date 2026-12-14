@@ -61,4 +61,36 @@ describe('SettingsModal wiring', () => {
       expect(desktop.checkForUpdates).toHaveBeenCalled();
     });
   });
+
+  it('syncs deadline notification toggle to the desktop backend', async () => {
+    localStorage.clear();
+    const setDeadlineNotificationsEnabled = vi.fn().mockResolvedValue({
+      alerts: [],
+      unreadCount: 0,
+      notificationsEnabled: false,
+      permissionState: 'granted',
+    });
+    const desktop = {
+      listBackups: vi.fn().mockResolvedValue([]),
+      onUpdateStatus: vi.fn().mockReturnValue(vi.fn()),
+      setDeadlineNotificationsEnabled,
+    };
+    Object.defineProperty(window, 'desktop', {
+      configurable: true,
+      value: desktop,
+    });
+
+    render(
+      <CommandProvider>
+        <SettingsModal isOpen onClose={vi.fn()} initialTab="general" />
+      </CommandProvider>
+    );
+
+    const checkbox = screen.getByLabelText('Show notifications for deadlines');
+    fireEvent.click(checkbox);
+
+    await waitFor(() => {
+      expect(setDeadlineNotificationsEnabled).toHaveBeenCalledWith(false);
+    });
+  });
 });

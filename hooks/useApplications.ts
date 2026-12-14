@@ -5,7 +5,6 @@ import { migrateData, wrapInSchema } from '../utils/dataMigration';
 import { ensureApplicationDefaults } from '../utils/applicationDefaults';
 import { useUndoRedo } from './useUndoRedo';
 import { getStorageItem, readJsonFromStorage, writeJsonToStorageOrThrow } from '../utils/browserStorage';
-import { getDaysUntil } from '../utils/dateUtils';
 import { ToastType } from './useToast';
 
 export const useApplications = (showToast?: (type: ToastType, message: string, title?: string) => void) => {
@@ -134,57 +133,9 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     };
   }, [applications, canPersist, debouncedApplications, isLoaded, showToast]);
 
-  // Periodic deadline check
-  // Keep a ref to applications for the interval to access the latest state without resetting
-  const applicationsRef = React.useRef(applications);
-
-  useEffect(() => {
-    applicationsRef.current = applications;
-  }, [applications]);
-
-  // Periodic deadline check
-  useEffect(() => {
-    if (!isLoaded) return;
-
-    // Check immediately on load
-    checkDeadlines(applicationsRef.current);
-
-    const interval = setInterval(() => {
-      checkDeadlines(applicationsRef.current);
-    }, 60 * 60 * 1000); // Check every hour
-
-    return () => clearInterval(interval);
-  }, [isLoaded]);
-
-  // Remember which (application, deadline, threshold) reminders have already
-  // fired so the hourly check doesn't re-notify for the whole day.
-  const notifiedDeadlinesRef = React.useRef<Set<string>>(new Set());
-
-  const checkDeadlines = (apps: Application[]) => {
-    if (getStorageItem('deadline-notifications-enabled') === 'false') {
-      return;
-    }
-
-    apps.forEach(app => {
-      if (app.deadline && app.status !== ApplicationStatus.Submitted) {
-        const diffDays = getDaysUntil(app.deadline);
-
-        if (diffDays !== null && (diffDays === 7 || diffDays === 3 || diffDays === 1)) {
-          const key = `${app.id}|${app.deadline}|${diffDays}`;
-          if (notifiedDeadlinesRef.current.has(key)) {
-            return;
-          }
-          notifiedDeadlinesRef.current.add(key);
-
-          const timeString = diffDays === 7 ? '1 week' : `${diffDays} ${diffDays === 1 ? 'day' : 'days'}`;
-          window.desktop?.showNotification(
-            'Upcoming Deadline',
-            `Application for ${app.universityName} is due in ${timeString}!`
-          );
-        }
-      }
-    });
-  };
+  // Deadline, offer-decision, reminder, and interview notifications are now
+  // scheduled natively by the Tauri Rust service (`src-tauri/src/scheduler.rs`)
+  // and surfaced in the in-app Alert Center (`hooks/useAlerts.ts`).
 
   const addApplication = (app: Omit<Application, 'id'>) => {
     try {

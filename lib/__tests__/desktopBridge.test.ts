@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.hoisted(() => vi.fn());
+const listen = vi.hoisted(() => vi.fn());
 const appWindow = vi.hoisted(() => ({
   minimize: vi.fn(),
   toggleMaximize: vi.fn(),
@@ -12,6 +13,10 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke,
 }));
 
+vi.mock('@tauri-apps/api/event', () => ({
+  listen,
+}));
+
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => appWindow,
 }));
@@ -20,6 +25,8 @@ describe('installDesktopBridge', () => {
   beforeEach(() => {
     vi.resetModules();
     invoke.mockReset();
+    listen.mockReset();
+    listen.mockResolvedValue(vi.fn());
     appWindow.minimize.mockReset();
     appWindow.toggleMaximize.mockReset();
     appWindow.close.mockReset();
@@ -93,5 +100,42 @@ describe('installDesktopBridge', () => {
     delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
 
     expect(isDesktopRuntime()).toBe(true);
+  });
+
+  it('routes alert center commands and emits fallback event when showNotification fails', async () => {
+    (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    const {
+      DESKTOP_NOTIFICATION_FALLBACK_EVENT,
+      installDesktopBridge,
+    } = await import('../desktopBridge');
+
+    installDesktopBridge();
+
+    await window.desktop?.checkNotificationPermission?.();
+    await window.desktop?.requestNotificationPermission?.();
+    await window.desktop?.getAlerts?.();
+    await window.desktop?.markAlertRead?.('alert-1');
+    await window.desktop?.dismissAlert?.('alert-1');
+    await window.desktop?.setDeadlineNotificationsEnabled?.(false);
+
+    expect(invoke).toHaveBeenCalledWith('check_notification_permission');
+    expect(invoke).toHaveBeenCalledWith('request_notification_permission');
+    expect(invoke).toHaveBeenCalledWith('get_alerts');
+    expect(invoke).toHaveBeenCalledWith('mark_alert_read', { alertId: 'alert-1' });
+    expect(invoke).toHaveBeenCalledWith('dismiss_alert', { alertId: 'alert-1' });
+    expect(invoke).toHaveBeenCalledWith('set_deadline_notifications_enabled', { enabled: false });
+
+    const fallbackHandler = vi.fn();
+    window.addEventListener(DESKTOP_NOTIFICATION_FALLBACK_EVENT, fallbackHandler);
+    invoke.mockRejectedValueOnce(new Error('OS notification permission is denied'));
+
+    const delivered = await window.desktop?.showNotification('Deadline', 'Due today');
+    expect(delivered).toBe(false);
+    expect(fallbackHandler).toHaveBeenCalledTimes(1);
+    window.removeEventListener(DESKTOP_NOTIFICATION_FALLBACK_EVENT, fallbackHandler);
+
+    const unlisten = window.desktop?.onAlertsUpdated?.(vi.fn());
+    expect(listen).toHaveBeenCalledWith('alerts:updated', expect.any(Function));
+    unlisten?.();
   });
 });

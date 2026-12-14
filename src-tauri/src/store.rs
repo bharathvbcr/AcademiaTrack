@@ -6,9 +6,10 @@
 //! write while the desktop process holds `desktop.lock`, because the open window
 //! keeps applications in memory and would overwrite a CLI edit on its next save.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -22,13 +23,17 @@ pub const MAX_BYTES: usize = 50 * 1024 * 1024;
 pub const BUNDLE_ID: &str = "com.bharathvbcr.academiatrack";
 
 const WRITE_LOCK: &str = "data.json.lock";
+const ALERTS_FILE: &str = "alerts.json";
+const ALERTS_LOCK: &str = "alerts.json.lock";
 const DESKTOP_LOCK: &str = "desktop.lock";
 const HISTORY_FILE: &str = ".cli-history.json";
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 const LOCK_STALE: Duration = Duration::from_secs(60);
 const HISTORY_LIMIT: usize = 20;
+pub const ALERTS_STATE_VERSION: u32 = 1;
+pub const ALERT_RETENTION_DAYS: i64 = 30;
 
-const TERMINAL_STATUSES: &[&str] = &[
+pub const TERMINAL_STATUSES: &[&str] = &[
   "Accepted",
   "Rejected",
   "Withdrawn",
@@ -186,6 +191,92 @@ impl Default for ApplicationPatch {
   }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AlertKind {
+  Deadline,
+  DecisionDeadline,
+  Reminder,
+  Interview,
+  System,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AlertRecord {
+  pub id: String,
+  pub dedupe_key: String,
+  pub application_id: String,
+  pub university_name: String,
+  pub program_name: String,
+  pub kind: AlertKind,
+  pub title: String,
+  pub body: String,
+  pub due_date: String,
+  pub days_until: i64,
+  pub created_at: String,
+  pub delivered_os: bool,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub delivery_error: Option<String>,
+  pub read: bool,
+  pub dismissed: bool,
+}
+
+fn default_alerts_version() -> u32 {
+  ALERTS_STATE_VERSION
+}
+
+fn default_notifications_enabled() -> bool {
+  true
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlertState {
+  #[serde(default = "default_alerts_version")]
+  pub version: u32,
+  #[serde(default = "default_notifications_enabled")]
+  pub notifications_enabled: bool,
+  #[serde(default)]
+  pub delivered: HashMap<String, String>,
+  #[serde(default)]
+  pub alerts: Vec<AlertRecord>,
+}
+
+impl Default for AlertState {
+  fn default() -> Self {
+    Self {
+      version: ALERTS_STATE_VERSION,
+      notifications_enabled: true,
+      delivered: HashMap::new(),
+      alerts: Vec::new(),
+    }
+  }
+}
+
+impl AlertState {
+  /// Prunes delivered keys and alert records older than `ALERT_RETENTION_DAYS` (30 days).
+  pub fn prune_expired(&mut self, now: DateTime<Utc>) -> bool {
+    let cutoff = now - ChronoDuration::days(ALERT_RETENTION_DAYS);
+    let before_delivered = self.delivered.len();
+    let before_alerts = self.alerts.len();
+
+    self.delivered.retain(|_, ts| {
+      DateTime::parse_from_rfc3339(ts)
+        .map(|parsed| parsed.with_timezone(&Utc) >= cutoff)
+        .unwrap_or(false)
+    });
+
+    self.alerts.retain(|alert| {
+      DateTime::parse_from_rfc3339(&alert.created_at)
+        .map(|parsed| parsed.with_timezone(&Utc) >= cutoff)
+        .unwrap_or(false)
+    });
+
+    self.delivered.len() != before_delivered || self.alerts.len() != before_alerts
+  }
+}
+
 #[derive(Serialize, Deserialize, Default)]
 struct History {
   undo: Vec<HistoryEntry>,
@@ -257,6 +348,48 @@ impl Store {
 
   pub fn data_path(&self) -> PathBuf {
     self.root.join("data.json")
+  }
+
+  pub fn alerts_path(&self) -> PathBuf {
+    self.root.join(ALERTS_FILE)
+  }
+
+  pub fn load_alert_state(&self) -> Result<AlertState, String> {
+    let path = self.alerts_path();
+    if !path.exists() {
+      return Ok(AlertState::default());
+    }
+    let text = fs::read_to_string(&path).map_err(|error| error.to_string())?;
+    let mut state: AlertState = serde_json::from_str(&text)
+      .map_err(|error| format!("alerts.json is unreadable: {error}"))?;
+    state.version = ALERTS_STATE_VERSION;
+    Ok(state)
+  }
+
+  /// Mutates `alerts.json` under its own dedicated lock (`alerts.json.lock`),
+  /// pruning entries older than 30 days and writing atomically via temp-file + rename.
+  pub fn mutate_alert_state<T>(
+    &self,
+    mutate: impl FnOnce(&mut AlertState) -> Result<T, String>,
+  ) -> Result<T, String> {
+    self.with_lock_file(ALERTS_LOCK, LOCK_WAIT, "alerts.json", || {
+      let mut state = match self.load_alert_state() {
+        Ok(state) => state,
+        Err(_) => AlertState::default(),
+      };
+      state.prune_expired(Utc::now());
+      let result = mutate(&mut state)?;
+      state.version = ALERTS_STATE_VERSION;
+      let bytes = serde_json::to_vec_pretty(&state).map_err(|error| error.to_string())?;
+      let path = self.alerts_path();
+      let temp = self.root.join("alerts.json.tmp");
+      fs::write(&temp, bytes).map_err(|error| error.to_string())?;
+      fs::rename(&temp, &path).map_err(|error| {
+        let _ = fs::remove_file(&temp);
+        error.to_string()
+      })?;
+      Ok(result)
+    })
   }
 
   pub fn load_raw(&self) -> Result<Option<Value>, String> {
@@ -794,7 +927,17 @@ impl Store {
   }
 
   fn with_write_lock<T>(&self, wait: Duration, body: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
-    let path = self.root.join(WRITE_LOCK);
+    self.with_lock_file(WRITE_LOCK, wait, "data.json", body)
+  }
+
+  fn with_lock_file<T>(
+    &self,
+    lock_name: &str,
+    wait: Duration,
+    label: &str,
+    body: impl FnOnce() -> Result<T, String>,
+  ) -> Result<T, String> {
+    let path = self.root.join(lock_name);
     let started = Instant::now();
     loop {
       match OpenOptions::new().write(true).create_new(true).open(&path) {
@@ -810,7 +953,7 @@ impl Store {
             continue;
           }
           if started.elapsed() >= wait {
-            return Err("data.json is locked by another writer; retry".to_string());
+            return Err(format!("{label} is locked by another writer; retry"));
           }
           thread::sleep(Duration::from_millis(50));
         }
@@ -2003,5 +2146,74 @@ mod tests {
     assert_eq!(updated["admissionChance"], 40);
     assert_eq!(updated["documents"]["cv"]["status"], "Ready to Submit");
     assert_eq!(updated["documents"]["cv"]["required"], true);
+  }
+
+  #[test]
+  fn alert_state_persists_prunes_expired_and_does_not_contend_with_data_locks() {
+    let dir = TempDir::new();
+    let store = dir.store();
+
+    // Hold both desktop.lock and data.json.lock simultaneously to prove alerts.json
+    // does not contend with them.
+    fs::write(store.root().join(DESKTOP_LOCK), format!("{}\n", std::process::id())).unwrap();
+    fs::write(store.root().join(WRITE_LOCK), format!("{}\n{}\n", std::process::id(), unix_now())).unwrap();
+
+    let now = Utc::now();
+    let old_ts = (now - ChronoDuration::days(35)).to_rfc3339();
+    let recent_ts = (now - ChronoDuration::days(2)).to_rfc3339();
+
+    store
+      .mutate_alert_state(|state| {
+        state.delivered.insert("old-key".to_string(), old_ts.clone());
+        state.delivered.insert("recent-key".to_string(), recent_ts.clone());
+        state.alerts.push(AlertRecord {
+          id: "old-key".to_string(),
+          dedupe_key: "old-key".to_string(),
+          application_id: "app-1".to_string(),
+          university_name: "MIT".to_string(),
+          program_name: "CS PhD".to_string(),
+          kind: AlertKind::Deadline,
+          title: "Old".to_string(),
+          body: "Expired".to_string(),
+          due_date: "2025-01-01".to_string(),
+          days_until: 1,
+          created_at: old_ts.clone(),
+          delivered_os: true,
+          delivery_error: None,
+          read: false,
+          dismissed: false,
+        });
+        state.alerts.push(AlertRecord {
+          id: "recent-key".to_string(),
+          dedupe_key: "recent-key".to_string(),
+          application_id: "app-2".to_string(),
+          university_name: "Stanford".to_string(),
+          program_name: "CS PhD".to_string(),
+          kind: AlertKind::DecisionDeadline,
+          title: "Recent".to_string(),
+          body: "Active".to_string(),
+          due_date: "2026-12-20".to_string(),
+          days_until: 3,
+          created_at: recent_ts.clone(),
+          delivered_os: false,
+          delivery_error: Some("Permission denied".to_string()),
+          read: false,
+          dismissed: false,
+        });
+        Ok(())
+      })
+      .unwrap();
+
+    // Next mutation triggers pruning of entries > 30 days old.
+    let remaining = store.mutate_alert_state(|state| Ok(state.clone())).unwrap();
+    assert!(!remaining.delivered.contains_key("old-key"));
+    assert!(remaining.delivered.contains_key("recent-key"));
+    assert_eq!(remaining.alerts.len(), 1);
+    assert_eq!(remaining.alerts[0].id, "recent-key");
+    assert!(!store.root().join(ALERTS_LOCK).exists());
+
+    // Clean up locks we created for this test.
+    let _ = fs::remove_file(store.root().join(WRITE_LOCK));
+    let _ = fs::remove_file(store.root().join(DESKTOP_LOCK));
   }
 }

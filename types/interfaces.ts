@@ -251,12 +251,56 @@ export interface WindowControls {
     onMaximizeChange: (callback: (isMaximized: boolean) => void) => () => void;
 }
 
+export type AlertKind =
+    | 'deadline'
+    | 'decision_deadline'
+    | 'reminder'
+    | 'interview'
+    | 'system';
+
+export type NotificationPermissionState = 'granted' | 'denied' | 'prompt';
+
+export interface AlertRecord {
+    id: string;
+    dedupeKey: string;
+    applicationId: string;
+    universityName: string;
+    programName: string;
+    kind: AlertKind;
+    title: string;
+    body: string;
+    dueDate: string;
+    daysUntil: number;
+    createdAt: string;
+    deliveredOs: boolean;
+    deliveryError?: string;
+    read: boolean;
+    dismissed: boolean;
+}
+
+export interface AlertCenterPayload {
+    alerts: AlertRecord[];
+    unreadCount: number;
+    notificationsEnabled: boolean;
+    permissionState: NotificationPermissionState;
+}
+
 export interface DesktopAPI {
     selectFile: () => Promise<string | null>;
     openFile: (path: string) => Promise<void>;
     loadData: () => Promise<unknown>;
     saveData: (data: unknown) => Promise<void>;
-    showNotification: (title: string, body: string) => void;
+    showNotification: (title: string, body: string) => Promise<boolean> | void;
+    checkNotificationPermission?: () => Promise<NotificationPermissionState>;
+    requestNotificationPermission?: () => Promise<NotificationPermissionState>;
+    getAlerts?: () => Promise<AlertCenterPayload>;
+    markAlertRead?: (alertId: string) => Promise<AlertCenterPayload>;
+    markAllAlertsRead?: () => Promise<AlertCenterPayload>;
+    dismissAlert?: (alertId: string) => Promise<AlertCenterPayload>;
+    dismissAllAlerts?: () => Promise<AlertCenterPayload>;
+    setDeadlineNotificationsEnabled?: (enabled: boolean) => Promise<AlertCenterPayload>;
+    checkAlertsNow?: () => Promise<AlertCenterPayload>;
+    onAlertsUpdated?: (callback: (payload: AlertCenterPayload) => void) => () => void;
     getVersionInfo: () => Promise<{
         version: string;
         name: string;

@@ -1,4 +1,5 @@
 mod cli;
+mod scheduler;
 mod semantic_sidecar;
 mod store;
 
@@ -123,21 +124,139 @@ fn load_data(app: AppHandle) -> Result<Option<Value>, String> {
 #[tauri::command]
 fn save_data(app: AppHandle, data: Value) -> Result<bool, String> {
   open_store(&app)?.save_raw(&data)?;
+  if let Some(alert_scheduler) = app.try_state::<scheduler::AlertScheduler>() {
+    alert_scheduler.trigger();
+  }
   Ok(true)
 }
 
 #[tauri::command]
 fn show_notification(app: AppHandle, title: String, body: String) -> Result<bool, String> {
-  let title = title.chars().take(256).collect::<String>();
-  let body = body.chars().take(1024).collect::<String>();
+  match scheduler::dispatch_os_notification(&app, &title, &body) {
+    Ok(()) => Ok(true),
+    Err(error) => {
+      let _ = scheduler::record_manual_notification_fallback(&app, &title, &body, &error);
+      Err(error)
+    }
+  }
+}
+
+#[tauri::command]
+fn check_notification_permission(app: AppHandle) -> Result<String, String> {
   app
     .notification()
-    .builder()
-    .title(title)
-    .body(body)
-    .show()
-    .map(|_| true)
-    .map_err(|e| e.to_string())
+    .permission_state()
+    .map(|state| scheduler::permission_state_str(state).to_string())
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn request_notification_permission(app: AppHandle) -> Result<String, String> {
+  let state = app
+    .notification()
+    .request_permission()
+    .map(|state| scheduler::permission_state_str(state).to_string())
+    .map_err(|error| error.to_string())?;
+  if let Ok(store) = open_store(&app) {
+    if let Ok(alert_state) = store.load_alert_state() {
+      let payload = scheduler::build_payload(&alert_state, state.clone());
+      scheduler::emit_alerts_updated(&app, &payload);
+    }
+  }
+  Ok(state)
+}
+
+#[tauri::command]
+fn get_alerts(app: AppHandle) -> Result<scheduler::AlertCenterPayload, String> {
+  let state = open_store(&app)?.load_alert_state()?;
+  Ok(scheduler::build_payload(
+    &state,
+    scheduler::current_permission_state(&app),
+  ))
+}
+
+#[tauri::command]
+fn mark_alert_read(app: AppHandle, alert_id: String) -> Result<scheduler::AlertCenterPayload, String> {
+  let state = open_store(&app)?.mutate_alert_state(|state| {
+    for alert in &mut state.alerts {
+      if alert.id == alert_id {
+        alert.read = true;
+      }
+    }
+    Ok(state.clone())
+  })?;
+  let payload = scheduler::build_payload(&state, scheduler::current_permission_state(&app));
+  scheduler::emit_alerts_updated(&app, &payload);
+  Ok(payload)
+}
+
+#[tauri::command]
+fn mark_all_alerts_read(app: AppHandle) -> Result<scheduler::AlertCenterPayload, String> {
+  let state = open_store(&app)?.mutate_alert_state(|state| {
+    for alert in &mut state.alerts {
+      if !alert.dismissed {
+        alert.read = true;
+      }
+    }
+    Ok(state.clone())
+  })?;
+  let payload = scheduler::build_payload(&state, scheduler::current_permission_state(&app));
+  scheduler::emit_alerts_updated(&app, &payload);
+  Ok(payload)
+}
+
+#[tauri::command]
+fn dismiss_alert(app: AppHandle, alert_id: String) -> Result<scheduler::AlertCenterPayload, String> {
+  let state = open_store(&app)?.mutate_alert_state(|state| {
+    for alert in &mut state.alerts {
+      if alert.id == alert_id {
+        alert.read = true;
+        alert.dismissed = true;
+      }
+    }
+    Ok(state.clone())
+  })?;
+  let payload = scheduler::build_payload(&state, scheduler::current_permission_state(&app));
+  scheduler::emit_alerts_updated(&app, &payload);
+  Ok(payload)
+}
+
+#[tauri::command]
+fn dismiss_all_alerts(app: AppHandle) -> Result<scheduler::AlertCenterPayload, String> {
+  let state = open_store(&app)?.mutate_alert_state(|state| {
+    for alert in &mut state.alerts {
+      alert.read = true;
+      alert.dismissed = true;
+    }
+    Ok(state.clone())
+  })?;
+  let payload = scheduler::build_payload(&state, scheduler::current_permission_state(&app));
+  scheduler::emit_alerts_updated(&app, &payload);
+  Ok(payload)
+}
+
+#[tauri::command]
+fn set_deadline_notifications_enabled(
+  app: AppHandle,
+  enabled: bool,
+) -> Result<scheduler::AlertCenterPayload, String> {
+  let state = open_store(&app)?.mutate_alert_state(|state| {
+    state.notifications_enabled = enabled;
+    Ok(state.clone())
+  })?;
+  let payload = scheduler::build_payload(&state, scheduler::current_permission_state(&app));
+  scheduler::emit_alerts_updated(&app, &payload);
+  if enabled {
+    if let Some(alert_scheduler) = app.try_state::<scheduler::AlertScheduler>() {
+      alert_scheduler.trigger();
+    }
+  }
+  Ok(payload)
+}
+
+#[tauri::command]
+fn check_alerts_now(app: AppHandle) -> Result<scheduler::AlertCenterPayload, String> {
+  scheduler::evaluate_for_app(&app)
 }
 
 #[tauri::command]
@@ -427,6 +546,7 @@ pub fn run() {
       }
 
       init_semantic_sidecar(app.handle());
+      app.manage(scheduler::AlertScheduler::spawn(app.handle().clone()));
       match app.path().app_data_dir() {
         Ok(dir) => match store::Store::open(dir) {
           Ok(store) => {
@@ -459,6 +579,15 @@ pub fn run() {
       load_data,
       save_data,
       show_notification,
+      check_notification_permission,
+      request_notification_permission,
+      get_alerts,
+      mark_alert_read,
+      mark_all_alerts_read,
+      dismiss_alert,
+      dismiss_all_alerts,
+      set_deadline_notifications_enabled,
+      check_alerts_now,
       select_file,
       open_file,
       copy_document,
@@ -480,6 +609,9 @@ pub fn run() {
     .expect("error while building tauri application")
     .run(|app_handle, event| {
       if let RunEvent::Exit = event {
+        if let Some(alert_scheduler) = app_handle.try_state::<scheduler::AlertScheduler>() {
+          alert_scheduler.shutdown();
+        }
         if let Some(state) = app_handle.try_state::<SemanticSidecarState>() {
           shutdown_semantic_sidecar(&state);
         }

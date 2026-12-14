@@ -420,7 +420,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     <input
                       type="checkbox"
                       checked={deadlineNotificationsEnabled}
-                      onChange={(e) => setDeadlineNotificationsEnabled(e.target.checked)}
+                      onChange={(e) => {
+                        const enabled = e.target.checked;
+                        setDeadlineNotificationsEnabled(enabled);
+                        void window.desktop?.setDeadlineNotificationsEnabled?.(enabled)?.catch(error => {
+                          console.error('Failed to sync deadline notification preference:', error);
+                        });
+                        window.dispatchEvent(
+                          new CustomEvent('academiatrack:deadline-notifications-changed', {
+                            detail: { enabled },
+                          })
+                        );
+                      }}
                       className={formCheckboxClass}
                     />
                     <span>Show notifications for deadlines</span>

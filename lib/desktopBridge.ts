@@ -1,8 +1,16 @@
-import type { DesktopAPI } from "../types/interfaces";
+import type {
+  AlertCenterPayload,
+  DesktopAPI,
+  NotificationPermissionState,
+} from "../types/interfaces";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
 export const DESKTOP_BRIDGE_READY_EVENT = "academiatrack:desktop-bridge-ready";
+export const DESKTOP_NOTIFICATION_FALLBACK_EVENT =
+  "academiatrack:notification-fallback";
+export const ALERTS_UPDATED_EVENT = "alerts:updated";
 
 declare global {
   interface Window {
@@ -50,10 +58,55 @@ const installTauriBridge = () => {
     saveData: async (data: unknown) => {
       await invoke("save_data", { data });
     },
-    showNotification: (title: string, body: string) => {
-      void invoke("show_notification", { title, body }).catch(error => {
-        console.error("Failed to show Tauri notification:", error);
-      });
+    showNotification: async (title: string, body: string) => {
+      try {
+        return await invoke<boolean>("show_notification", { title, body });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        window.dispatchEvent(
+          new CustomEvent(DESKTOP_NOTIFICATION_FALLBACK_EVENT, {
+            detail: { title, body, error: message },
+          })
+        );
+        return false;
+      }
+    },
+    checkNotificationPermission: () =>
+      invoke<NotificationPermissionState>("check_notification_permission"),
+    requestNotificationPermission: () =>
+      invoke<NotificationPermissionState>("request_notification_permission"),
+    getAlerts: () => invoke<AlertCenterPayload>("get_alerts"),
+    markAlertRead: (alertId: string) =>
+      invoke<AlertCenterPayload>("mark_alert_read", { alertId }),
+    markAllAlertsRead: () => invoke<AlertCenterPayload>("mark_all_alerts_read"),
+    dismissAlert: (alertId: string) =>
+      invoke<AlertCenterPayload>("dismiss_alert", { alertId }),
+    dismissAllAlerts: () => invoke<AlertCenterPayload>("dismiss_all_alerts"),
+    setDeadlineNotificationsEnabled: (enabled: boolean) =>
+      invoke<AlertCenterPayload>("set_deadline_notifications_enabled", { enabled }),
+    checkAlertsNow: () => invoke<AlertCenterPayload>("check_alerts_now"),
+    onAlertsUpdated: (callback: (payload: AlertCenterPayload) => void) => {
+      let unlisten: (() => void) | null = null;
+      let cancelled = false;
+      void listen<AlertCenterPayload>(ALERTS_UPDATED_EVENT, (event) => {
+        if (!cancelled) {
+          callback(event.payload);
+        }
+      })
+        .then((fn) => {
+          if (cancelled) {
+            fn();
+          } else {
+            unlisten = fn;
+          }
+        })
+        .catch(() => {
+          // Ignore listener teardown errors if window is closing.
+        });
+      return () => {
+        cancelled = true;
+        unlisten?.();
+      };
     },
     getVersionInfo: () => invoke("get_version_info"),
     checkForUpdates: () => invoke("check_for_updates"),

@@ -5,6 +5,8 @@ import { PROGRAM_TYPE_OPTIONS } from '../constants';
 import Tooltip from './Tooltip';
 import { useClickOutside } from '../hooks/useClickOutside';
 import AdvancedSearchBar from './AdvancedSearchBar';
+import AlertCenter from './AlertCenter';
+import { UseAlertsReturn } from '../hooks/useAlerts';
 import { ViewMode } from '../hooks/useViewState';
 import { MaterialIcon } from './ApplicationFormUI';
 
@@ -25,6 +27,7 @@ interface HeaderProps {
   onOpenAI?: () => void;
   applications: Application[];
   onSearch: (results: Application[], query: string) => void;
+  alertsState?: UseAlertsReturn;
 }
 
 interface ViewIconButtonProps {
@@ -75,6 +78,7 @@ const Header: React.FC<HeaderProps> = ({
   onOpenAI,
   applications,
   onSearch,
+  alertsState,
 }) => {
   const [quickInput, setQuickInput] = useState('');
   const quickInputRef = useRef<HTMLInputElement>(null);
@@ -398,6 +402,12 @@ const Header: React.FC<HeaderProps> = ({
           />
 
           {/* Primary Actions - Always visible on top */}
+          {alertsState && (
+            <AlertCenter
+              alertsState={alertsState}
+              onOpenSettings={onOpenSettings}
+            />
+          )}
           {onOpenAI && (
             <Tooltip content="AI Assistant">
               <button

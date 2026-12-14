@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Application, ApplicationStatus } from '../types';
+import { isClosedOrSubmittedForDeadline } from '../constants';
 import { getDaysUntil } from '../utils/dateUtils';
 
 export interface AnalyticsMetric {
@@ -143,7 +144,7 @@ export const useAdvancedAnalytics = (applications: Application[]) => {
     let urgent = 0;
     let upcoming = 0;
     applications.forEach(app => {
-      if (!app.deadline || app.status === ApplicationStatus.Submitted) return;
+      if (!app.deadline || isClosedOrSubmittedForDeadline(app.status)) return;
       const diffDays = getDaysUntil(app.deadline);
       if (diffDays === null) return;
       if (diffDays >= 0 && diffDays <= 7) urgent++;
