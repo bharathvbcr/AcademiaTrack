@@ -1,15 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.hoisted(() => vi.fn());
+const listen = vi.hoisted(() => vi.fn());
 const appWindow = vi.hoisted(() => ({
   minimize: vi.fn(),
   toggleMaximize: vi.fn(),
   close: vi.fn(),
   isMaximized: vi.fn(),
+  onCloseRequested: vi.fn(),
 }));
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke,
+}));
+
+vi.mock('@tauri-apps/api/event', () => ({
+  listen,
 }));
 
 vi.mock('@tauri-apps/api/window', () => ({
@@ -20,11 +26,15 @@ describe('installDesktopBridge', () => {
   beforeEach(() => {
     vi.resetModules();
     invoke.mockReset();
+    listen.mockReset();
+    listen.mockResolvedValue(vi.fn());
     appWindow.minimize.mockReset();
     appWindow.toggleMaximize.mockReset();
     appWindow.close.mockReset();
     appWindow.isMaximized.mockReset();
     appWindow.isMaximized.mockResolvedValue(false);
+    appWindow.onCloseRequested.mockReset();
+    appWindow.onCloseRequested.mockResolvedValue(vi.fn());
 
     delete window.desktop;
     delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
@@ -93,5 +103,43 @@ describe('installDesktopBridge', () => {
     delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
 
     expect(isDesktopRuntime()).toBe(true);
+  });
+
+  it('subscribes to Tauri persistence status/error events and forwards revision on save_data', async () => {
+    (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
+    const { installDesktopBridge } = await import('../desktopBridge');
+
+    const handlers = new Map<string, (event: { payload: unknown }) => void>();
+    listen.mockImplementation(async (eventName: string, handler: (event: { payload: unknown }) => void) => {
+      handlers.set(eventName, handler);
+      return vi.fn();
+    });
+
+    installDesktopBridge();
+
+    const onStatus = vi.fn();
+    const onError = vi.fn();
+    const unsubStatus = window.desktop?.onPersistenceStatus?.(onStatus);
+    const unsubError = window.desktop?.onPersistenceError?.(onError);
+
+    await window.desktop?.saveData({ version: 3, applications: [] }, 7);
+    await window.desktop?.flushPersistence?.();
+    await window.desktop?.retryPersistence?.();
+
+    expect(invoke).toHaveBeenCalledWith('save_data', {
+      data: { version: 3, applications: [] },
+      revision: 7,
+    });
+    expect(invoke).toHaveBeenCalledWith('flush_persistence');
+    expect(invoke).toHaveBeenCalledWith('retry_persistence');
+
+    handlers.get('persistence:status')?.({ payload: { status: 'saved', revision: 7, timestamp: 'now' } });
+    handlers.get('persistence:error')?.({ payload: { operation: 'backup', revision: 7, message: 'boom', timestamp: 'now' } });
+
+    expect(onStatus).toHaveBeenCalledWith({ status: 'saved', revision: 7, timestamp: 'now' });
+    expect(onError).toHaveBeenCalledWith({ operation: 'backup', revision: 7, message: 'boom', timestamp: 'now' });
+
+    unsubStatus?.();
+    unsubError?.();
   });
 });

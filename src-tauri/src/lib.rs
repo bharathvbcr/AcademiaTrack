@@ -1,19 +1,26 @@
 mod cli;
+mod persistence;
 mod semantic_sidecar;
 mod store;
 
 pub use cli::cli_main;
 
+use chrono::Utc;
+use persistence::{
+  PersistenceActor, PersistenceErrorPayload, PersistenceStatusPayload, DEFAULT_DRAIN_TIMEOUT,
+  EVENT_PERSISTENCE_ERROR, EVENT_PERSISTENCE_STATUS,
+};
 use semantic_sidecar::{
   get_semantic_sidecar_status, init as init_semantic_sidecar, shutdown as shutdown_semantic_sidecar,
   start_semantic_sidecar, stop_semantic_sidecar, SemanticSidecarState,
 };
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tauri::{AppHandle, Manager, RunEvent};
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
 
@@ -121,9 +128,28 @@ fn load_data(app: AppHandle) -> Result<Option<Value>, String> {
 }
 
 #[tauri::command]
-fn save_data(app: AppHandle, data: Value) -> Result<bool, String> {
+fn save_data(app: AppHandle, data: Value, revision: Option<u64>) -> Result<u64, String> {
+  if let Some(actor) = app.try_state::<PersistenceActor>() {
+    return actor.enqueue(data, revision);
+  }
   open_store(&app)?.save_raw(&data)?;
-  Ok(true)
+  Ok(revision.unwrap_or(1))
+}
+
+#[tauri::command]
+fn flush_persistence(app: AppHandle) -> Result<(), String> {
+  if let Some(actor) = app.try_state::<PersistenceActor>() {
+    return actor.flush(DEFAULT_DRAIN_TIMEOUT);
+  }
+  Ok(())
+}
+
+#[tauri::command]
+fn retry_persistence(app: AppHandle) -> Result<bool, String> {
+  if let Some(actor) = app.try_state::<PersistenceActor>() {
+    return actor.retry();
+  }
+  Ok(false)
 }
 
 #[tauri::command]
@@ -300,6 +326,9 @@ fn delete_document_impl(file_path: &str) -> Result<(), String> {
 
 #[tauri::command]
 fn create_backup(app: AppHandle) -> BackupResult {
+  if let Some(actor) = app.try_state::<PersistenceActor>() {
+    let _ = actor.flush(DEFAULT_DRAIN_TIMEOUT);
+  }
   let store = match open_store(&app) {
     Ok(store) => store,
     Err(error) => return backup_result_error(error),
@@ -341,6 +370,9 @@ fn list_backups(app: AppHandle) -> Vec<BackupInfo> {
 
 #[tauri::command]
 fn restore_backup(app: AppHandle, filename: String) -> BackupResult {
+  if let Some(actor) = app.try_state::<PersistenceActor>() {
+    let _ = actor.flush(DEFAULT_DRAIN_TIMEOUT);
+  }
   let store = match open_store(&app) {
     Ok(store) => store,
     Err(error) => return backup_result_error(error),
@@ -371,14 +403,45 @@ fn delete_backup(app: AppHandle, filename: String) -> BackupResult {
 
 #[tauri::command]
 fn auto_backup(app: AppHandle) -> BackupResult {
+  if let Some(actor) = app.try_state::<PersistenceActor>() {
+    let _ = actor.flush(DEFAULT_DRAIN_TIMEOUT);
+  }
   let store = match open_store(&app) {
     Ok(store) => store,
-    Err(error) => return backup_result_error(error),
+    Err(error) => {
+      emit_direct_backup_error(&app, &error);
+      return backup_result_error(error);
+    }
   };
   match store.auto_backup() {
     Ok(()) => BackupResult { success: true, error: None, path: None, timestamp: None, data: None },
-    Err(error) => backup_result_error(error),
+    Err(error) => {
+      emit_direct_backup_error(&app, &error);
+      backup_result_error(error)
+    }
   }
+}
+
+fn emit_direct_backup_error(app: &AppHandle, message: &str) {
+  let timestamp = Utc::now().to_rfc3339();
+  let _ = app.emit(
+    EVENT_PERSISTENCE_ERROR,
+    json!(PersistenceErrorPayload {
+      operation: "backup".to_string(),
+      revision: 0,
+      message: message.to_string(),
+      timestamp: timestamp.clone(),
+    }),
+  );
+  let _ = app.emit(
+    EVENT_PERSISTENCE_STATUS,
+    json!(PersistenceStatusPayload {
+      status: "backup_error".to_string(),
+      revision: 0,
+      error: Some(message.to_string()),
+      timestamp,
+    }),
+  );
 }
 
 #[tauri::command]
@@ -433,6 +496,18 @@ pub fn run() {
             if let Err(error) = store.acquire_desktop_session() {
               eprintln!("AcademiaTrack could not write desktop.lock: {error}");
             }
+            let emit_handle = app.handle().clone();
+            let sink = Arc::new(move |event_name: &str, payload: Value| {
+              let _ = emit_handle.emit(event_name, payload);
+            });
+            match PersistenceActor::new(store, sink) {
+              Ok(actor) => {
+                app.manage(actor);
+              }
+              Err(error) => {
+                eprintln!("AcademiaTrack could not start persistence writer actor: {error}");
+              }
+            }
           }
           Err(error) => eprintln!("AcademiaTrack could not open its data directory: {error}"),
         },
@@ -458,6 +533,8 @@ pub fn run() {
     .invoke_handler(tauri::generate_handler![
       load_data,
       save_data,
+      flush_persistence,
+      retry_persistence,
       show_notification,
       select_file,
       open_file,
@@ -478,8 +555,20 @@ pub fn run() {
     ])
     .build(tauri::generate_context!())
     .expect("error while building tauri application")
-    .run(|app_handle, event| {
-      if let RunEvent::Exit = event {
+    .run(|app_handle, event| match event {
+      RunEvent::ExitRequested { .. } => {
+        if let Some(actor) = app_handle.try_state::<PersistenceActor>() {
+          if let Err(error) = actor.flush(DEFAULT_DRAIN_TIMEOUT) {
+            eprintln!("AcademiaTrack warning: exit-requested persistence flush failed: {error}");
+          }
+        }
+      }
+      RunEvent::Exit => {
+        if let Some(actor) = app_handle.try_state::<PersistenceActor>() {
+          if let Err(error) = actor.shutdown_and_drain(DEFAULT_DRAIN_TIMEOUT) {
+            eprintln!("AcademiaTrack warning: exit persistence drain failed: {error}");
+          }
+        }
         if let Some(state) = app_handle.try_state::<SemanticSidecarState>() {
           shutdown_semantic_sidecar(&state);
         }
@@ -489,5 +578,6 @@ pub fn run() {
           }
         }
       }
+      _ => {}
     });
 }

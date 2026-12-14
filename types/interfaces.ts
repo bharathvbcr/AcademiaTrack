@@ -243,19 +243,46 @@ export interface BackupResult {
     data?: unknown;
 }
 
+export type PersistenceState =
+    | 'idle'
+    | 'dirty'
+    | 'saving'
+    | 'saved'
+    | 'error'
+    | 'backup_error';
+
+export interface PersistenceStatusEvent {
+    status: 'saving' | 'saved' | 'error' | 'backup_error';
+    revision: number;
+    error?: string;
+    timestamp: string;
+}
+
+export interface PersistenceErrorEvent {
+    operation: 'save' | 'backup';
+    revision: number;
+    message: string;
+    timestamp: string;
+}
+
 export interface WindowControls {
     minimize: () => Promise<void>;
     maximize: () => Promise<void>;
     close: () => Promise<void>;
     isMaximized: () => Promise<boolean>;
     onMaximizeChange: (callback: (isMaximized: boolean) => void) => () => void;
+    onCloseRequested?: (callback: () => boolean | Promise<boolean>) => () => void;
 }
 
 export interface DesktopAPI {
     selectFile: () => Promise<string | null>;
     openFile: (path: string) => Promise<void>;
     loadData: () => Promise<unknown>;
-    saveData: (data: unknown) => Promise<void>;
+    saveData: (data: unknown, revision?: number) => Promise<number | void>;
+    flushPersistence?: () => Promise<void>;
+    retryPersistence?: () => Promise<boolean>;
+    onPersistenceStatus?: (callback: (event: PersistenceStatusEvent) => void) => () => void;
+    onPersistenceError?: (callback: (event: PersistenceErrorEvent) => void) => () => void;
     showNotification: (title: string, body: string) => void;
     getVersionInfo: () => Promise<{
         version: string;

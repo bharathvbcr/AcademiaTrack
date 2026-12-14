@@ -1,18 +1,55 @@
-import React, { useState, useEffect } from 'react';
-import { Application, FacultyContact, ApplicationStatus, ApplicationFeeWaiverStatus, TestStatus, ProgramType, DocumentStatus } from '../types';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Application, FacultyContact, ApplicationStatus, ApplicationFeeWaiverStatus, TestStatus, ProgramType, DocumentStatus, PersistenceState } from '../types';
 import { useDebounce } from './useDebounce';
 import { migrateData, wrapInSchema } from '../utils/dataMigration';
 import { ensureApplicationDefaults } from '../utils/applicationDefaults';
 import { useUndoRedo } from './useUndoRedo';
+import { useLocalStorage } from './useLocalStorage';
 import { getStorageItem, readJsonFromStorage, writeJsonToStorageOrThrow } from '../utils/browserStorage';
 import { getDaysUntil } from '../utils/dateUtils';
 import { ToastType } from './useToast';
+import { DESKTOP_BRIDGE_READY_EVENT } from '../lib/desktopBridge';
 
 export const useApplications = (showToast?: (type: ToastType, message: string, title?: string) => void) => {
   const { state: applications, setState: setApplications, undo, redo, canUndo, canRedo, reset } = useUndoRedo<Application[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [canPersist, setCanPersist] = useState(false);
-  const debouncedApplications = useDebounce(applications, 1000);
+  const [autoSaveEnabled] = useLocalStorage<boolean>('auto-save-enabled', true);
+  const [persistenceStatus, setPersistenceStatus] = useState<PersistenceState>('idle');
+  const [persistenceError, setPersistenceError] = useState<string | null>(null);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+  // Used only for browser-only localStorage mode; desktop mode enqueues immediately into Rust PersistenceActor.
+  const debouncedApplications = useDebounce(applications, 300);
+
+  const applicationsRef = useRef(applications);
+  const lastPersistedAppsRef = useRef<Application[]>(applications);
+  const revisionRef = useRef(0);
+  const lastStatusRevisionRef = useRef(0);
+  const hasUnsavedChangesRef = useRef(hasUnsavedChanges);
+  const autoSaveEnabledRef = useRef(autoSaveEnabled);
+  const canPersistRef = useRef(canPersist);
+  const isLoadedRef = useRef(isLoaded);
+
+  useEffect(() => {
+    applicationsRef.current = applications;
+  }, [applications]);
+
+  useEffect(() => {
+    hasUnsavedChangesRef.current = hasUnsavedChanges;
+  }, [hasUnsavedChanges]);
+
+  useEffect(() => {
+    autoSaveEnabledRef.current = autoSaveEnabled;
+  }, [autoSaveEnabled]);
+
+  useEffect(() => {
+    canPersistRef.current = canPersist;
+  }, [canPersist]);
+
+  useEffect(() => {
+    isLoadedRef.current = isLoaded;
+  }, [isLoaded]);
 
   // Load data on mount
   useEffect(() => {
@@ -27,7 +64,9 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
               // Migrate data from any version to current version, then normalize
               // so legacy/partial records can't crash the UI on first render.
               const migratedData = migrateData(rawData);
-              reset(migratedData.applications.map(ensureApplicationDefaults));
+              const normalized = migratedData.applications.map(ensureApplicationDefaults);
+              lastPersistedAppsRef.current = normalized;
+              reset(normalized);
             }
           } else {
             // Fallback for web-only dev
@@ -35,7 +74,9 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
             if (saved !== null && isMounted) {
               // Migrate data from any version to current version, then normalize.
               const migratedData = migrateData(saved);
-              reset(migratedData.applications.map(ensureApplicationDefaults));
+              const normalized = migratedData.applications.map(ensureApplicationDefaults);
+              lastPersistedAppsRef.current = normalized;
+              reset(normalized);
             }
           }
           if (isMounted) {
@@ -60,87 +101,210 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     return () => { isMounted = false; };
   }, []);
 
-  // Save data whenever debounced applications change
+  // Subscribe to native Rust PersistenceActor status and error events
   useEffect(() => {
-    if (!isLoaded) return;
-    if (!canPersist) return;
-    if (debouncedApplications !== applications) return;
+    let unsubStatus: (() => void) | undefined;
+    let unsubError: (() => void) | undefined;
 
-    let retryTimeoutId: ReturnType<typeof setTimeout> | undefined;
-
-    const saveData = async () => {
-      try {
-        if (getStorageItem('auto-save-enabled') === 'false') {
+    const attachListeners = () => {
+      unsubStatus?.();
+      unsubError?.();
+      unsubStatus = window.desktop?.onPersistenceStatus?.(event => {
+        if (event.revision > 0 && event.revision < lastStatusRevisionRef.current) {
           return;
         }
-
-        // Wrap applications in versioned schema before saving
-        const dataToSave = wrapInSchema(debouncedApplications);
-
-        if (window.desktop) {
-          await window.desktop.saveData(dataToSave);
-          await window.desktop.autoBackup().catch(e => {
-            console.error('Automatic backup failed:', e);
-          });
-        } else {
-          try {
-            writeJsonToStorageOrThrow('phd-applications', dataToSave);
-          } catch (e) {
-            if (e instanceof DOMException && e.name === 'QuotaExceededError') {
-              showToast?.('error', 'Storage is full. Your changes could not be saved. Consider exporting your data.', 'Storage Full');
-              return;
-            }
-            throw e;
-          }
+        if (event.revision > 0) {
+          lastStatusRevisionRef.current = event.revision;
         }
+        setPersistenceStatus(event.status);
+        if (event.status === 'saved') {
+          setPersistenceError(null);
+          if (event.revision === 0 || event.revision >= revisionRef.current) {
+            setHasUnsavedChanges(false);
+          }
+        } else if (event.status === 'error') {
+          setPersistenceError(event.error ?? 'Failed to save changes.');
+          setHasUnsavedChanges(true);
+        } else if (event.status === 'backup_error') {
+          setPersistenceError(event.error ?? 'Automatic backup failed.');
+        }
+      });
+
+      unsubError = window.desktop?.onPersistenceError?.(event => {
+        setPersistenceError(event.message);
+        if (event.operation === 'backup') {
+          setPersistenceStatus('backup_error');
+          showToast?.('error', event.message, 'Automatic Backup Failed');
+        } else {
+          setPersistenceStatus('error');
+          setHasUnsavedChanges(true);
+          showToast?.('error', event.message, 'Save Failed');
+        }
+      });
+    };
+
+    attachListeners();
+    window.addEventListener(DESKTOP_BRIDGE_READY_EVENT, attachListeners);
+    return () => {
+      window.removeEventListener(DESKTOP_BRIDGE_READY_EVENT, attachListeners);
+      unsubStatus?.();
+      unsubError?.();
+    };
+  }, [showToast]);
+
+  const persistSnapshot = useCallback(async (appsToSave: Application[], flushImmediately = false): Promise<boolean> => {
+    const dataToSave = wrapInSchema(appsToSave);
+
+    if (window.desktop) {
+      const nextRevision = ++revisionRef.current;
+      const hasNativeActorEvents = typeof window.desktop.onPersistenceStatus === 'function';
+      setPersistenceStatus('saving');
+      setPersistenceError(null);
+      try {
+        await window.desktop.saveData(dataToSave, hasNativeActorEvents ? nextRevision : undefined);
+        lastPersistedAppsRef.current = appsToSave;
+        if (hasNativeActorEvents) {
+          if (flushImmediately && window.desktop.flushPersistence) {
+            await window.desktop.flushPersistence();
+          }
+        } else {
+          // Fallback for minimal desktop mocks without Rust PersistenceActor event stream
+          if (window.desktop.autoBackup) {
+            await window.desktop.autoBackup().catch(e => {
+              console.error('Automatic backup failed:', e);
+              const message = e instanceof Error ? e.message : 'Automatic backup failed';
+              setPersistenceStatus('backup_error');
+              setPersistenceError(message);
+              showToast?.('error', message, 'Automatic Backup Failed');
+            });
+          }
+          setHasUnsavedChanges(false);
+          setPersistenceStatus(prev => (prev === 'backup_error' ? prev : 'saved'));
+        }
+        return true;
       } catch (error) {
         console.error('Failed to save applications:', error);
-        // Retry once after a short delay
-        retryTimeoutId = setTimeout(() => {
+        const message = error instanceof Error ? error.message : 'Failed to save changes.';
+        setPersistenceStatus('error');
+        setPersistenceError(message);
+        setHasUnsavedChanges(true);
+        showToast?.('error', message, 'Save Failed');
+        return false;
+      }
+    }
+
+    // Browser-only dev fallback: synchronous localStorage write
+    setPersistenceStatus('saving');
+    setPersistenceError(null);
+    try {
+      writeJsonToStorageOrThrow('phd-applications', dataToSave);
+      lastPersistedAppsRef.current = appsToSave;
+      setHasUnsavedChanges(false);
+      setPersistenceStatus('saved');
+      return true;
+    } catch (e) {
+      console.error('Failed to save applications to localStorage:', e);
+      if (e instanceof DOMException && e.name === 'QuotaExceededError') {
+        const message = 'Storage is full. Your changes could not be saved. Consider exporting your data.';
+        setPersistenceStatus('error');
+        setPersistenceError(message);
+        setHasUnsavedChanges(true);
+        showToast?.('error', message, 'Storage Full');
+        return false;
+      }
+      const message = e instanceof Error ? e.message : 'Failed to save changes.';
+      setPersistenceStatus('error');
+      setPersistenceError(message);
+      setHasUnsavedChanges(true);
+      showToast?.('error', message, 'Save Failed');
+      return false;
+    }
+  }, [showToast]);
+
+  // Desktop mode: enqueue immediately to Rust PersistenceActor when auto-save is enabled,
+  // or stage in dirty draft state when auto-save is disabled.
+  useEffect(() => {
+    if (!isLoaded || !canPersist) return;
+    if (applications === lastPersistedAppsRef.current) return;
+
+    setHasUnsavedChanges(true);
+
+    if (!autoSaveEnabled) {
+      setPersistenceStatus(prev => (prev === 'error' || prev === 'backup_error' ? prev : 'dirty'));
+      return;
+    }
+
+    if (window.desktop) {
+      void persistSnapshot(applications);
+    }
+  }, [applications, autoSaveEnabled, canPersist, isLoaded, persistSnapshot]);
+
+  // Browser-only dev mode: debounced localStorage fallback when auto-save is enabled
+  useEffect(() => {
+    if (!isLoaded || !canPersist) return;
+    if (window.desktop) return;
+    if (!autoSaveEnabled) return;
+    if (debouncedApplications !== applications) return;
+    if (debouncedApplications === lastPersistedAppsRef.current) return;
+
+    void persistSnapshot(debouncedApplications);
+  }, [applications, autoSaveEnabled, canPersist, debouncedApplications, isLoaded, persistSnapshot]);
+
+  // Browser-only beforeunload flush (auto-save) or dirty-close warning (manual save)
+  useEffect(() => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!isLoadedRef.current || !canPersistRef.current) return;
+      if (!hasUnsavedChangesRef.current) return;
+
+      if (!window.desktop) {
+        if (autoSaveEnabledRef.current) {
           try {
-            const dataToSave = wrapInSchema(debouncedApplications);
-            if (window.desktop) {
-              window.desktop.saveData(dataToSave)
-                .then(() => window.desktop?.autoBackup().catch(e => {
-                  console.error('Retry automatic backup failed:', e);
-                }))
-                .catch(e => {
-                  console.error('Retry save also failed:', e);
-                });
-            } else {
-              try {
-                writeJsonToStorageOrThrow('phd-applications', dataToSave);
-              } catch (e) {
-                if (e instanceof DOMException && e.name === 'QuotaExceededError') {
-                  showToast?.('error', 'Storage is full. Your changes could not be saved. Consider exporting your data.', 'Storage Full');
-                  return;
-                }
-                throw e;
-              }
-            }
-          } catch (retryError) {
-            console.error('Retry save failed:', retryError);
+            writeJsonToStorageOrThrow('phd-applications', wrapInSchema(applicationsRef.current));
+            lastPersistedAppsRef.current = applicationsRef.current;
+            hasUnsavedChangesRef.current = false;
+          } catch (error) {
+            console.error('Failed to flush applications on beforeunload:', error);
           }
-        }, 1000);
+          return;
+        }
+        event.preventDefault();
+        event.returnValue = '';
+      } else if (!autoSaveEnabledRef.current) {
+        event.preventDefault();
+        event.returnValue = '';
       }
     };
 
-    saveData();
-
-    // Clear a pending retry if deps change or the component unmounts, so the
-    // retry can't fire against stale data after this effect is torn down.
+    window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
-      if (retryTimeoutId !== undefined) clearTimeout(retryTimeoutId);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [applications, canPersist, debouncedApplications, isLoaded, showToast]);
+  }, []);
 
-  // Periodic deadline check
-  // Keep a ref to applications for the interval to access the latest state without resetting
-  const applicationsRef = React.useRef(applications);
+  const saveNow = useCallback(async (): Promise<boolean> => {
+    setCanPersist(true);
+    return persistSnapshot(applicationsRef.current, true);
+  }, [persistSnapshot]);
 
-  useEffect(() => {
-    applicationsRef.current = applications;
-  }, [applications]);
+  const retrySave = useCallback(async (): Promise<boolean> => {
+    if (window.desktop?.retryPersistence) {
+      setPersistenceStatus('saving');
+      setPersistenceError(null);
+      try {
+        const retried = await window.desktop.retryPersistence();
+        if (retried) {
+          return true;
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Retry failed.';
+        setPersistenceStatus('error');
+        setPersistenceError(message);
+        showToast?.('error', message, 'Retry Failed');
+        return false;
+      }
+    }
+    return persistSnapshot(applicationsRef.current, true);
+  }, [persistSnapshot, showToast]);
 
   // Periodic deadline check
   useEffect(() => {
@@ -417,5 +581,11 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     redo,
     canUndo,
     canRedo,
+    persistenceStatus,
+    persistenceError,
+    hasUnsavedChanges,
+    autoSaveEnabled,
+    saveNow,
+    retrySave,
   };
 };

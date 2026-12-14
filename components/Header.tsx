@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { ProgramType, Application } from '../types';
+import { ProgramType, Application, PersistenceState } from '../types';
 import { PROGRAM_TYPE_OPTIONS } from '../constants';
 import Tooltip from './Tooltip';
 import { useClickOutside } from '../hooks/useClickOutside';
@@ -25,6 +25,12 @@ interface HeaderProps {
   onOpenAI?: () => void;
   applications: Application[];
   onSearch: (results: Application[], query: string) => void;
+  persistenceStatus?: PersistenceState;
+  persistenceError?: string | null;
+  hasUnsavedChanges?: boolean;
+  autoSaveEnabled?: boolean;
+  onSaveNow?: () => void | Promise<unknown>;
+  onRetrySave?: () => void | Promise<unknown>;
 }
 
 interface ViewIconButtonProps {
@@ -75,6 +81,12 @@ const Header: React.FC<HeaderProps> = ({
   onOpenAI,
   applications,
   onSearch,
+  persistenceStatus = 'idle',
+  persistenceError = null,
+  hasUnsavedChanges = false,
+  autoSaveEnabled = true,
+  onSaveNow,
+  onRetrySave,
 }) => {
   const [quickInput, setQuickInput] = useState('');
   const quickInputRef = useRef<HTMLInputElement>(null);
@@ -554,13 +566,85 @@ const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Second Row: Compact Search Bar */}
-      <div className="max-w-2xl">
-        <AdvancedSearchBar
-          applications={applications}
-          onSearch={onSearch}
-          placeholder="Search applications..."
-        />
+      {/* Second Row: Compact Search Bar + Persistence Status / Manual Save */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex-1 min-w-[260px] max-w-2xl">
+          <AdvancedSearchBar
+            applications={applications}
+            onSearch={onSearch}
+            placeholder="Search applications..."
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          {(persistenceStatus === 'error' || persistenceStatus === 'backup_error') && (
+            <div
+              role="status"
+              aria-live="polite"
+              title={persistenceError ?? undefined}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium ${
+                persistenceStatus === 'error'
+                  ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                  : 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+              }`}
+            >
+              <MaterialIcon
+                name={persistenceStatus === 'error' ? 'error' : 'warning'}
+                className="text-sm"
+              />
+              <span>{persistenceStatus === 'error' ? 'Save failed' : 'Backup failed'}</span>
+              {onRetrySave && (
+                <button
+                  type="button"
+                  onClick={() => { void onRetrySave(); }}
+                  className="ml-1 rounded-md bg-white/15 px-2 py-0.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
+
+          {persistenceStatus !== 'error' && persistenceStatus !== 'backup_error' && !autoSaveEnabled && (
+            <div role="status" aria-live="polite" className="inline-flex items-center gap-2">
+              {hasUnsavedChanges ? (
+                <>
+                  <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
+                    Unsaved changes
+                  </span>
+                  {onSaveNow && (
+                    <button
+                      type="button"
+                      onClick={() => { void onSaveNow(); }}
+                      disabled={persistenceStatus === 'saving'}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#dc2626] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#b91c1c] disabled:opacity-60 transition-colors"
+                    >
+                      <MaterialIcon name="save" className="text-sm" />
+                      <span>{persistenceStatus === 'saving' ? 'Saving…' : 'Save'}</span>
+                    </button>
+                  )}
+                </>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#27272a] bg-[#18181b] px-3 py-1.5 text-xs font-medium text-[#a1a1aa]">
+                  <MaterialIcon name="check_circle" className="text-sm text-green-400" />
+                  <span>{persistenceStatus === 'saved' ? 'Saved' : 'Manual save'}</span>
+                </span>
+              )}
+            </div>
+          )}
+
+          {persistenceStatus === 'saving' && autoSaveEnabled && (
+            <span
+              role="status"
+              aria-live="polite"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#27272a] bg-[#18181b] px-3 py-1.5 text-xs font-medium text-[#a1a1aa]"
+            >
+              <MaterialIcon name="sync" className="text-sm animate-spin" />
+              <span>Saving…</span>
+            </span>
+          )}
+        </div>
       </div>
     </header>
   );

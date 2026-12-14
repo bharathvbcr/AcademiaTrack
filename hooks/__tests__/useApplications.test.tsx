@@ -176,4 +176,140 @@ describe('useApplications', () => {
 
     expect(result.current.applications.map(app => app.universityName)).toEqual(['Stanford', 'Stanford', 'MIT']);
   });
+
+  it('enqueues desktop saves immediately with monotonic revisions and surfaces persistence:error toasts with retry', async () => {
+    localStorage.clear();
+    let statusHandler: ((event: any) => void) | undefined;
+    let errorHandler: ((event: any) => void) | undefined;
+    const loadData = vi.fn().mockResolvedValue(null);
+    const saveData = vi.fn().mockResolvedValue(1);
+    const retryPersistence = vi.fn().mockResolvedValue(true);
+    const showToast = vi.fn();
+
+    window.desktop = {
+      loadData,
+      saveData,
+      retryPersistence,
+      onPersistenceStatus: vi.fn((cb) => {
+        statusHandler = cb;
+        return () => {};
+      }),
+      onPersistenceError: vi.fn((cb) => {
+        errorHandler = cb;
+        return () => {};
+      }),
+      showNotification: vi.fn(),
+    } as any;
+
+    const { result } = renderHook(() => useApplications(showToast));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Edit should enqueue immediately without waiting for a 1000ms JS debounce
+    act(() => {
+      result.current.addApplication(createApplication());
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(saveData).toHaveBeenCalledTimes(1);
+    expect(saveData.mock.calls[0][1]).toBe(1);
+
+    // Simulate Rust PersistenceActor emitting a save error
+    act(() => {
+      errorHandler?.({
+        operation: 'save',
+        revision: 1,
+        message: 'Disk full',
+        timestamp: '2026-12-14T12:00:00Z',
+      });
+    });
+
+    expect(result.current.persistenceStatus).toBe('error');
+    expect(result.current.persistenceError).toBe('Disk full');
+    expect(showToast).toHaveBeenCalledWith('error', 'Disk full', 'Save Failed');
+
+    // Trigger Retry and verify native retryPersistence is invoked
+    await act(async () => {
+      await result.current.retrySave();
+    });
+    expect(retryPersistence).toHaveBeenCalledTimes(1);
+
+    // Simulate Rust PersistenceActor emitting saved status
+    act(() => {
+      statusHandler?.({
+        status: 'saved',
+        revision: 1,
+        timestamp: '2026-12-14T12:00:01Z',
+      });
+    });
+
+    expect(result.current.persistenceStatus).toBe('saved');
+    expect(result.current.hasUnsavedChanges).toBe(false);
+    expect(result.current.persistenceError).toBeNull();
+  });
+
+  it('stages edits in manual save mode until saveNow is invoked and flushes synchronously on beforeunload in web mode', async () => {
+    localStorage.clear();
+    localStorage.setItem('auto-save-enabled', 'false');
+
+    const { result } = renderHook(() => useApplications());
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    act(() => {
+      result.current.addApplication(createApplication());
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    // Auto-save is disabled, so localStorage must not have been written in the background
+    expect(localStorage.getItem('phd-applications')).toBeNull();
+    expect(result.current.autoSaveEnabled).toBe(false);
+    expect(result.current.hasUnsavedChanges).toBe(true);
+    expect(result.current.persistenceStatus).toBe('dirty');
+
+    // beforeunload in manual dirty mode should preventDefault to prompt user
+    const manualUnload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(manualUnload);
+    expect(manualUnload.defaultPrevented).toBe(true);
+
+    // Manual save commits to storage and clears dirty flag
+    await act(async () => {
+      await result.current.saveNow();
+    });
+
+    expect(localStorage.getItem('phd-applications')).not.toBeNull();
+    expect(result.current.hasUnsavedChanges).toBe(false);
+    expect(result.current.persistenceStatus).toBe('saved');
+  });
+
+  it('synchronously flushes pending browser-mode edits on beforeunload when auto-save is enabled', async () => {
+    localStorage.clear();
+    const { result } = renderHook(() => useApplications());
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    act(() => {
+      result.current.addApplication(createApplication());
+    });
+
+    // Before the 300ms browser debounce fires, trigger beforeunload
+    expect(localStorage.getItem('phd-applications')).toBeNull();
+    window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+    const saved = JSON.parse(localStorage.getItem('phd-applications') || 'null');
+    expect(saved?.applications).toHaveLength(1);
+    expect(saved?.applications[0]?.universityName).toBe('MIT');
+  });
 });
