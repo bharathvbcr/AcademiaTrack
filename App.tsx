@@ -17,7 +17,6 @@ import { useAutomation } from './hooks/useAutomation';
 import { useViewState, ViewMode } from './hooks/useViewState';
 import { useToast } from './hooks/useToast';
 import { useEnhancedDragDrop } from './hooks/useEnhancedDragDrop';
-import { useThemeCustomization } from './hooks/useThemeCustomization';
 import { ProgramType, Application, FacultyContact, ApplicationStatus } from './types';
 import { DropResult } from '@hello-pangea/dnd';
 import { exportToCSV, parseCSV } from './utils';
@@ -219,12 +218,6 @@ const App: React.FC = () => {
 
   // View state
   const viewState = useViewState(viewMode);
-
-  const { applyActiveTheme } = useThemeCustomization();
-
-  useEffect(() => {
-    applyActiveTheme();
-  }, [applyActiveTheme]);
 
   const handleSave = React.useCallback((app: Application) => {
     try {
