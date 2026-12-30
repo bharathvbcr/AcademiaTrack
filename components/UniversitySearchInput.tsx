@@ -14,6 +14,8 @@ interface UniversitySearchInputProps {
     error?: string;
 }
 
+const SEARCH_DEBOUNCE_MS = 150;
+
 const UniversitySearchInput: React.FC<UniversitySearchInputProps> = ({
     value,
     onChange,
@@ -32,7 +34,21 @@ const UniversitySearchInput: React.FC<UniversitySearchInputProps> = ({
     } = useUniversityData();
 
     const suggestionsRef = useRef<HTMLDivElement>(null);
+    const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [selectedIndex, setSelectedIndex] = useState(-1);
+
+    const clearDebounceTimer = () => {
+        if (debounceTimerRef.current !== null) {
+            clearTimeout(debounceTimerRef.current);
+            debounceTimerRef.current = null;
+        }
+    };
+
+    useEffect(() => {
+        return () => {
+            clearDebounceTimer();
+        };
+    }, []);
 
     // Determine if it's a new university (has value, no exact match in suggestions)
     // We only show this if the user has typed something and suggestions are loaded/empty
@@ -56,8 +72,19 @@ const UniversitySearchInput: React.FC<UniversitySearchInputProps> = ({
     }, [showSuggestions, universitySuggestions]);
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const nextValue = e.target.value;
         onChange(e);
-        searchUniversities(e.target.value);
+        clearDebounceTimer();
+
+        if (nextValue.length < 3) {
+            searchUniversities(nextValue);
+            return;
+        }
+
+        debounceTimerRef.current = setTimeout(() => {
+            debounceTimerRef.current = null;
+            searchUniversities(nextValue);
+        }, SEARCH_DEBOUNCE_MS);
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -86,6 +113,7 @@ const UniversitySearchInput: React.FC<UniversitySearchInputProps> = ({
     };
 
     const handleSelect = (uni: UniversityResult) => {
+        clearDebounceTimer();
         onSelect(uni);
         setShowSuggestions(false);
         setSelectedIndex(-1);

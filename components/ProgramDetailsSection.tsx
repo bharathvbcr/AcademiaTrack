@@ -11,9 +11,6 @@ interface ProgramDetailsSectionProps {
     handleChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => void;
     handleUniversityChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     handleUniversitySelect: (uni: UniversityResult) => void;
-    universitySuggestions: UniversityResult[];
-    showSuggestions: boolean;
-    setShowSuggestions: (show: boolean) => void;
     handleLocationChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     handleLocationSelect: (loc: LocationDetails) => void;
     locationSuggestions: LocationDetails[];
@@ -27,9 +24,6 @@ const ProgramDetailsSection: React.FC<ProgramDetailsSectionProps> = ({
     handleChange,
     handleUniversityChange,
     handleUniversitySelect,
-    universitySuggestions,
-    showSuggestions,
-    setShowSuggestions,
     handleLocationChange,
     handleLocationSelect,
     locationSuggestions,

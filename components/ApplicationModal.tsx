@@ -5,7 +5,6 @@ import {
   Application, FacultyContactStatus, ProgramType,
   LocationDetails, UniversityResult
 } from '../types';
-import { useUniversityData } from '../hooks/useUniversityData';
 import { useDebounce } from '../hooks/useDebounce';
 import { useApplicationForm } from '../hooks/useApplicationForm';
 import { useTemplates } from '../hooks/useTemplates';
@@ -37,13 +36,6 @@ interface ApplicationModalProps {
 }
 
 const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, applicationToEdit, onSave, onDelete, applications }) => {
-  const {
-    universitySuggestions,
-    showSuggestions,
-    setShowSuggestions,
-    searchUniversities
-  } = useUniversityData();
-
   useLockBodyScroll(isOpen);
   useEscapeKey(isOpen, onClose);
   const modalRef = React.useRef<HTMLDivElement>(null);
@@ -170,7 +162,6 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
       universityName: uni.name,
       location: [uni['state-province'], uni.country].filter(Boolean).join(', ')
     }));
-    setShowSuggestions(false);
 
     try {
       const parts = [uni.name, uni['state-province'], uni.country].filter(Boolean);
@@ -200,7 +191,6 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
   const handleUniversityChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setAppData(prev => ({ ...prev, universityName: value }));
-    searchUniversities(value);
   };
 
   const handleTemplateSelect = (templateId: string) => {
@@ -338,9 +328,6 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({ isOpen, onClose, ap
                   handleChange={handleChange}
                   handleUniversityChange={handleUniversityChange}
                   handleUniversitySelect={handleUniversitySelect}
-                  universitySuggestions={universitySuggestions}
-                  showSuggestions={showSuggestions}
-                  setShowSuggestions={setShowSuggestions}
                   handleLocationChange={handleLocationChange}
                   handleLocationSelect={handleLocationSelect}
                   locationSuggestions={locationSuggestions}
