@@ -117,7 +117,7 @@ describe('DataValidationPanel', () => {
     expect(screen.queryByText('Possible duplicate applications')).not.toBeInTheDocument();
 
     // Expanding shows details and does not re-run validation.
-    const toggleButton = screen.getByRole('button', { name: 'Expand data validation panel' });
+    const toggleButton = screen.getByRole('button', { name: /^Data Validation\b/i });
     fireEvent.click(toggleButton);
 
     expect(screen.getByText('Possible duplicate applications')).toBeInTheDocument();
@@ -126,7 +126,7 @@ describe('DataValidationPanel', () => {
     expect(getDaysUntilSpy).toHaveBeenCalledTimes(apps.length);
 
     // Collapsing again also does not re-run validation.
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse data validation panel' }));
+    fireEvent.click(toggleButton);
     expect(screen.queryByText('Possible duplicate applications')).not.toBeInTheDocument();
     expect(getDaysUntilSpy).toHaveBeenCalledTimes(apps.length);
   });
@@ -200,5 +200,54 @@ describe('DataValidationPanel', () => {
     expect(useDataValidationSpy).toHaveBeenCalledTimes(1);
     expect(getDaysUntilSpy).toHaveBeenCalledTimes(200);
     expect(elapsedMs).toBeLessThan(2000);
+  });
+
+  it('derives toggle button accessible name from visible text starting with Data Validation without icon ligature text', () => {
+    render(
+      <DataValidationPanel
+        applications={[
+          makeApplication({
+            universityName: 'Test University',
+            programName: '',
+            deadline: null,
+            portalLink: 'not-a-url',
+          }),
+        ]}
+      />
+    );
+
+    const toggle = screen.getByRole('button', { name: /^Data Validation\b/i });
+    expect(toggle).not.toHaveAttribute('aria-label');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAttribute('aria-controls', 'validation-panel-content');
+
+    // Accessible name must not include the raw "rule" icon ligature
+    expect(screen.queryByRole('button', { name: /\brule\b/i })).not.toBeInTheDocument();
+  });
+
+  it('toggles validation details and updates aria-expanded on click', () => {
+    render(
+      <DataValidationPanel
+        applications={[
+          makeApplication({
+            universityName: 'Test University',
+            programName: '',
+            deadline: null,
+            portalLink: 'not-a-url',
+          }),
+        ]}
+      />
+    );
+
+    const toggle = screen.getByRole('button', { name: /^Data Validation\b/i });
+    expect(screen.queryByText('Program name is required')).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Program name is required')).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Program name is required')).not.toBeInTheDocument();
   });
 });
