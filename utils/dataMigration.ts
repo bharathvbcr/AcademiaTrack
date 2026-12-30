@@ -7,7 +7,23 @@ export interface DataSchema {
     version: number;
     applications: Application[];
     lastUpdated: string;
+    [key: string]: unknown;
 }
+
+export interface StrictDocumentParseSuccess {
+    ok: true;
+    document: DataSchema;
+    envelope: Record<string, unknown>;
+    loadedVersion: number;
+    status: 'ok' | 'migrated' | 'newer_version';
+}
+
+export interface StrictDocumentParseError {
+    ok: false;
+    error: string;
+}
+
+export type StrictDocumentParseResult = StrictDocumentParseSuccess | StrictDocumentParseError;
 
 /**
  * Migration functions - each migrates from version N to N+1
@@ -78,20 +94,145 @@ const migrations: Record<number, MigrationFn> = {
 };
 
 /**
- * Detects the version of the data
+ * Detects the version of the data. Returns null if the data has an invalid
+ * (non-integer, negative, or non-numeric) version or is not an array/object.
  */
-export function detectDataVersion(data: unknown): number {
-    if (!data) return 0;
-
-    // If it's an array, it's legacy (version 0)
+export function detectStrictDataVersion(data: unknown): number | null {
     if (Array.isArray(data)) return 0;
+    if (!data || typeof data !== 'object') return null;
 
-    // If it has a version field, use that
-    if (typeof data === 'object' && data !== null && 'version' in data) {
-        return (data as { version: number }).version;
+    if ('version' in data) {
+        const raw = (data as { version: unknown }).version;
+        if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0) {
+            return null;
+        }
+        return raw;
     }
 
     return 0;
+}
+
+/**
+ * Extracts root envelope keys (everything except `applications`) from a document object.
+ */
+export function extractDocumentEnvelope(doc: Record<string, unknown>): Record<string, unknown> {
+    const envelope: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(doc)) {
+        if (key !== 'applications') {
+            envelope[key] = value;
+        }
+    }
+    return envelope;
+}
+
+/**
+ * Strictly validates and migrates a parsed JSON document without falling back
+ * to an empty schema on corrupt/invalid data.
+ */
+export function parseAndValidateDocument(data: unknown): StrictDocumentParseResult {
+    const loadedVersion = detectStrictDataVersion(data);
+    if (loadedVersion === null) {
+        return {
+            ok: false,
+            error: 'Stored data has an invalid or non-numeric schema version',
+        };
+    }
+
+    if (loadedVersion > CURRENT_DATA_VERSION) {
+        const candidate = data as Record<string, unknown>;
+        if (!Array.isArray(candidate.applications)) {
+            return {
+                ok: false,
+                error: `Stored data reports version ${loadedVersion} but is not a loadable schema`,
+            };
+        }
+        const normalized: DataSchema = {
+            ...candidate,
+            version: loadedVersion,
+            applications: candidate.applications as Application[],
+            lastUpdated: typeof candidate.lastUpdated === 'string'
+                ? candidate.lastUpdated
+                : new Date().toISOString(),
+        };
+        return {
+            ok: true,
+            document: normalized,
+            envelope: extractDocumentEnvelope(normalized),
+            loadedVersion,
+            status: 'newer_version',
+        };
+    }
+
+    if (loadedVersion === CURRENT_DATA_VERSION) {
+        if (!validateDataSchema(data)) {
+            return {
+                ok: false,
+                error: 'Stored data failed schema validation',
+            };
+        }
+        return {
+            ok: true,
+            document: data,
+            envelope: extractDocumentEnvelope(data),
+            loadedVersion,
+            status: 'ok',
+        };
+    }
+
+    // Legacy version (< CURRENT_DATA_VERSION)
+    if (!Array.isArray(data)) {
+        const obj = data as Record<string, unknown>;
+        if (!Array.isArray(obj.applications)) {
+            return {
+                ok: false,
+                error: 'Stored data is not an application list or a versioned document',
+            };
+        }
+    }
+
+    let currentVersion = loadedVersion;
+    let currentData: unknown = data;
+    while (currentVersion < CURRENT_DATA_VERSION) {
+        const migration = migrations[currentVersion];
+        if (!migration) {
+            return {
+                ok: false,
+                error: `No migration found for schema version ${currentVersion}`,
+            };
+        }
+        try {
+            currentData = migration(currentData);
+        } catch (error) {
+            return {
+                ok: false,
+                error: `Migration from version ${currentVersion} failed: ${error instanceof Error ? error.message : String(error)}`,
+            };
+        }
+        currentVersion++;
+    }
+
+    if (!validateDataSchema(currentData)) {
+        return {
+            ok: false,
+            error: 'Migration produced an invalid schema',
+        };
+    }
+
+    return {
+        ok: true,
+        document: currentData,
+        envelope: extractDocumentEnvelope(currentData),
+        loadedVersion,
+        status: 'migrated',
+    };
+}
+
+/**
+ * Detects the version of the data
+ */
+export function detectDataVersion(data: unknown): number {
+    const strict = detectStrictDataVersion(data);
+    return strict === null ? 0 : strict;
 }
 
 /**
@@ -155,11 +296,28 @@ export function createEmptyDataSchema(): DataSchema {
 }
 
 /**
- * Wraps applications in the current schema format for saving
+ * Wraps applications in the schema format for saving, preserving any extra root
+ * keys and higher schema version from the loaded envelope.
  */
-export function wrapInSchema(applications: Application[]): DataSchema {
+export function wrapInSchema(
+    applications: Application[],
+    envelope?: Record<string, unknown> | null,
+    loadedVersion?: number
+): DataSchema {
+    const baseEnvelope = envelope ? extractDocumentEnvelope(envelope) : {};
+    const envelopeVersion =
+        typeof baseEnvelope.version === 'number' && Number.isInteger(baseEnvelope.version) && baseEnvelope.version >= 0
+            ? baseEnvelope.version
+            : CURRENT_DATA_VERSION;
+    const effectiveLoadedVersion =
+        typeof loadedVersion === 'number' && Number.isInteger(loadedVersion) && loadedVersion >= 0
+            ? loadedVersion
+            : CURRENT_DATA_VERSION;
+    const targetVersion = Math.max(CURRENT_DATA_VERSION, envelopeVersion, effectiveLoadedVersion);
+
     return {
-        version: CURRENT_DATA_VERSION,
+        ...baseEnvelope,
+        version: targetVersion,
         applications,
         lastUpdated: new Date().toISOString(),
     };
@@ -174,6 +332,8 @@ export function validateDataSchema(data: unknown): data is DataSchema {
     const schema = data as DataSchema;
     return (
         typeof schema.version === 'number' &&
+        Number.isInteger(schema.version) &&
+        schema.version >= 0 &&
         Array.isArray(schema.applications) &&
         typeof schema.lastUpdated === 'string'
     );

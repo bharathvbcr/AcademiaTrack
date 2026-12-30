@@ -243,6 +243,59 @@ export interface BackupResult {
     data?: unknown;
 }
 
+export type DocumentLoadStatus =
+    | 'ok'
+    | 'empty'
+    | 'migrated'
+    | 'newer_version'
+    | 'quarantined';
+
+export interface RecoverySnapshot {
+    id: string;
+    kind: 'auto-backup' | 'backup' | 'quarantine';
+    label: string;
+    timestamp: string;
+    size: number;
+    valid: boolean;
+    applicationCount?: number;
+    schemaVersion?: number;
+    error?: string;
+}
+
+export interface DocumentPayload {
+    version: number;
+    applications: Application[];
+    lastUpdated: string;
+    [key: string]: unknown;
+}
+
+export interface LoadDocumentResult {
+    status: DocumentLoadStatus;
+    document: DocumentPayload | null;
+    envelope: Record<string, unknown> | null;
+    fingerprint: string;
+    loadedVersion: number;
+    currentVersion: number;
+    error?: string;
+    quarantinedSnapshot?: RecoverySnapshot;
+    recoverySnapshots?: RecoverySnapshot[];
+}
+
+export interface SaveDocumentRequest {
+    applications: Application[];
+    envelope?: Record<string, unknown> | null;
+    expectedFingerprint: string;
+    loadedVersion?: number;
+    force?: boolean;
+}
+
+export interface SaveDocumentResult {
+    fingerprint: string;
+    version: number;
+    lastUpdated: string;
+    envelope: Record<string, unknown>;
+}
+
 export interface WindowControls {
     minimize: () => Promise<void>;
     maximize: () => Promise<void>;
@@ -254,6 +307,11 @@ export interface WindowControls {
 export interface DesktopAPI {
     selectFile: () => Promise<string | null>;
     openFile: (path: string) => Promise<void>;
+    loadDocument?: () => Promise<LoadDocumentResult>;
+    saveDocument?: (request: SaveDocumentRequest) => Promise<SaveDocumentResult>;
+    startFreshDocument?: (expectedFingerprint: string) => Promise<LoadDocumentResult>;
+    listRecoverySnapshots?: () => Promise<RecoverySnapshot[]>;
+    readRecoverySnapshot?: (filename: string) => Promise<string>;
     loadData: () => Promise<unknown>;
     saveData: (data: unknown) => Promise<void>;
     showNotification: (title: string, body: string) => void;
