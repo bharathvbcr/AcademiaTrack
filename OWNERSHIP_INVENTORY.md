@@ -18,21 +18,10 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 
 ## Root Files
 
-- `.github/commands/gemini-invoke.toml` — Build/Operations
-- `.github/commands/gemini-plan-execute.toml` — Build/Operations
-- `.github/commands/gemini-review.toml` — Build/Operations
-- `.github/commands/gemini-scheduled-triage.toml` — Build/Operations
-- `.github/commands/gemini-triage.toml` — Build/Operations
 - `.github/dependabot.yml` — Build/Operations
 - `.github/release-notes.md` — Build/Operations
 - `.github/workflows/build.yml` — Build/Operations
 - `.github/workflows/bun-audit.yml` — Build/Operations
-- `.github/workflows/gemini-dispatch.yml` — Build/Operations
-- `.github/workflows/gemini-invoke.yml` — Build/Operations
-- `.github/workflows/gemini-plan-execute.yml` — Build/Operations
-- `.github/workflows/gemini-review.yml` — Build/Operations
-- `.github/workflows/gemini-scheduled-triage.yml` — Build/Operations
-- `.github/workflows/gemini-triage.yml` — Build/Operations
 - `.github/workflows/release.yml` — Build/Operations
 - `.claude/launch.json` — Build/Operations
 - `.claude/settings.json` — Build/Operations
