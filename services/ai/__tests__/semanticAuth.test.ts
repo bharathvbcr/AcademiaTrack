@@ -10,8 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AISettings } from '../types';
 
 const invoke = vi.hoisted(() => vi.fn());
+const listen = vi.hoisted(() => vi.fn());
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
+vi.mock('@tauri-apps/api/event', () => ({ listen }));
 vi.mock('../../../lib/desktopBridge', () => ({ isTauriRuntime: vi.fn(() => true) }));
 
 const settings: AISettings = {
@@ -39,6 +41,7 @@ describe('sidecar auth token', () => {
         const bridge = await import('../semanticBridge');
         bridge.setSemanticAuthToken(null);
         invoke.mockReset();
+        listen.mockReset();
     });
 
     afterEach(() => {
@@ -136,5 +139,54 @@ describe('sidecar auth token', () => {
         await expect(
             chatViaSemanticLayer(settings, [{ role: 'user', content: 'hi' }]),
         ).rejects.toThrow(/session token/i);
+    });
+
+    it('synchronizes, rotates, and clears the auth token from pushed Tauri status events', async () => {
+        let handler: ((event: { payload: Record<string, unknown> }) => void) | undefined;
+        const unlisten = vi.fn();
+        listen.mockImplementation(async (_eventName, cb) => {
+            handler = cb;
+            return unlisten;
+        });
+
+        const { subscribeSemanticSidecarStatus, SEMANTIC_SIDECAR_STATUS_EVENT } = await import(
+            '../semanticSidecar'
+        );
+        const { getSemanticAuthToken } = await import('../semanticBridge');
+
+        const received: Array<{ phase: string; authToken?: string | null }> = [];
+        const stopListening = await subscribeSemanticSidecarStatus((status) => {
+            received.push({ phase: status.phase, authToken: status.authToken });
+        });
+
+        expect(listen).toHaveBeenCalledWith(SEMANTIC_SIDECAR_STATUS_EVENT, expect.any(Function));
+
+        handler?.({
+            payload: rawStatus({ phase: 'starting', health_enabled: false, health_ready: false, auth_token: 'tok-start' }),
+        });
+        expect(getSemanticAuthToken()).toBe('tok-start');
+
+        handler?.({
+            payload: rawStatus({ phase: 'running', auth_token: 'tok-rotated' }),
+        });
+        expect(getSemanticAuthToken()).toBe('tok-rotated');
+
+        // Crash or external handoff clears the stored token.
+        handler?.({
+            payload: rawStatus({
+                phase: 'failed',
+                spawned_by_app: false,
+                pid: null,
+                error: 'Semantic sidecar exited unexpectedly.',
+                health_enabled: false,
+                health_ready: false,
+                auth_token: null,
+            }),
+        });
+        expect(getSemanticAuthToken()).toBeNull();
+        expect(received.map((item) => item.phase)).toEqual(['starting', 'running', 'failed']);
+
+        stopListening();
+        expect(unlisten).toHaveBeenCalledTimes(1);
     });
 });
