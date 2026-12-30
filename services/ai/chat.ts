@@ -8,6 +8,7 @@ import {
     resolveSemanticBaseUrl,
     waitForSemanticHealth,
 } from './semanticBridge';
+import type { SemanticRuntimeStatus } from './semanticSidecar';
 
 export interface ChatResultMeta {
     viaSemanticLayer: boolean;
@@ -18,6 +19,8 @@ export interface ChatResultMeta {
 export interface UnifiedChatOptions extends ChatOptions {
     /** Called after a successful completion with routing metadata. */
     onMeta?: (meta: ChatResultMeta) => void;
+    /** Optional live sidecar readiness from useSemanticSidecar. */
+    semanticStatus?: SemanticRuntimeStatus;
 }
 
 /**
@@ -32,25 +35,37 @@ export async function chatWithSemanticLayer(
     const useSemantic = resolveSemanticEnabled(settings) && settings.provider === 'ollama';
 
     if (useSemantic) {
-        try {
-            const baseUrl = resolveSemanticBaseUrl(settings);
-            const health = await waitForSemanticHealth(baseUrl, {
-                signal: options.signal,
-                timeoutMs: 6000,
-            });
-            if (health?.enabled && health.ready) {
-                const result = await chatViaSemanticLayer(settings, options.messages, options);
-                options.onMeta?.({
-                    viaSemanticLayer: true,
-                    cacheHit: result.cache_hit,
-                    semanticLatencyMs: result.semantic_latency_ms,
-                });
-                return result.response;
-            }
-        } catch (e) {
-            if ((e as Error)?.name === 'AbortError') throw e;
-            if (import.meta.env?.DEV) {
-                console.warn('[semantic] falling back to direct provider:', e);
+        const knownStatus = options.semanticStatus;
+        const knownDisabled = Boolean(knownStatus?.health && !knownStatus.health.enabled);
+
+        if (!knownDisabled) {
+            try {
+                let canUseSemantic = Boolean(knownStatus?.ready);
+                if (!canUseSemantic) {
+                    const baseUrl = resolveSemanticBaseUrl(settings);
+                    const isStarting = knownStatus?.sidecar?.phase === 'starting';
+                    const health = await waitForSemanticHealth(baseUrl, {
+                        signal: options.signal,
+                        timeoutMs: 6000,
+                        waitForUnreachable: isStarting,
+                    });
+                    canUseSemantic = Boolean(health?.enabled && health.ready);
+                }
+
+                if (canUseSemantic) {
+                    const result = await chatViaSemanticLayer(settings, options.messages, options);
+                    options.onMeta?.({
+                        viaSemanticLayer: true,
+                        cacheHit: result.cache_hit,
+                        semanticLatencyMs: result.semantic_latency_ms,
+                    });
+                    return result.response;
+                }
+            } catch (e) {
+                if ((e as Error)?.name === 'AbortError') throw e;
+                if (import.meta.env?.DEV) {
+                    console.warn('[semantic] falling back to direct provider:', e);
+                }
             }
         }
     }
