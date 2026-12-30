@@ -255,7 +255,7 @@ describe('migrateData', () => {
     expect(migrated.applications[1].isPinned).toBe(true);
   });
 
-  it('migrates v1 and v2 schemas to v3 while preserving existing fields', () => {
+  it('migrates v1 and v2 schemas to current version while preserving existing fields', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const v1Data = {
       version: 1,
@@ -271,7 +271,7 @@ describe('migrateData', () => {
     };
 
     const migratedV1 = migrateData(v1Data);
-    expect(migratedV1.version).toBe(3);
+    expect(migratedV1.version).toBe(CURRENT_DATA_VERSION);
     expect(migratedV1.applications[0].admissionChance).toBe(45);
     expect(migratedV1.applications[0].isPinned).toBe(false);
     expect(migratedV1.applications[0].statusHistory).toEqual([]);
@@ -292,35 +292,35 @@ describe('migrateData', () => {
     };
 
     const migratedV2 = migrateData(v2Data);
-    expect(migratedV2.version).toBe(3);
+    expect(migratedV2.version).toBe(CURRENT_DATA_VERSION);
     expect(migratedV2.applications[0].decisionDeadline).toBe('2026-04-15');
     expect(migratedV2.applications[0].isPinned).toBe(true);
   });
 
-  it('preserves valid v4 schemas for forward compatibility without downgrading', () => {
-    const v4Data = {
-      version: 4,
+  it('preserves valid future (v5) schemas for forward compatibility without downgrading', () => {
+    const v5Data = {
+      version: CURRENT_DATA_VERSION + 1,
       lastUpdated: '2027-01-01T00:00:00.000Z',
       applications: [{ id: 'future-1', universityName: 'Oxford', programName: 'DPhil' }],
-      futureMetadata: { schemaHint: 'v4' },
+      futureMetadata: { schemaHint: 'v5' },
     };
 
-    const migrated = migrateData(v4Data);
+    const migrated = migrateData(v5Data);
 
-    expect(migrated).toBe(v4Data);
-    expect(migrated.version).toBe(4);
-    expect((migrated as { futureMetadata?: unknown }).futureMetadata).toEqual({ schemaHint: 'v4' });
+    expect(migrated).toBe(v5Data);
+    expect(migrated.version).toBe(CURRENT_DATA_VERSION + 1);
+    expect((migrated as { futureMetadata?: unknown }).futureMetadata).toEqual({ schemaHint: 'v5' });
   });
 
-  it('falls back to an empty v3 schema when a v4 schema fails validation', () => {
+  it('falls back to an empty current schema when a future schema fails validation', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const invalidV4 = {
-      version: 4,
+    const invalidFuture = {
+      version: CURRENT_DATA_VERSION + 1,
       lastUpdated: 12345, // invalid: not a string
       applications: 'not-an-array',
     };
 
-    const migrated = migrateData(invalidV4);
+    const migrated = migrateData(invalidFuture);
 
     expect(warnSpy).toHaveBeenCalled();
     expect(migrated.version).toBe(CURRENT_DATA_VERSION);

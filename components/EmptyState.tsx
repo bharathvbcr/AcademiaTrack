@@ -37,9 +37,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       className={`text-center ${compact ? 'py-12 px-6 max-w-2xl mx-auto' : 'py-16 px-6'} liquid-glass-card rounded-3xl`}
     >
       <div className={`liquid-glass ${compact ? 'h-16 w-16 mb-5' : 'h-20 w-20 mb-6'} rounded-full flex items-center justify-center mx-auto`}>
-        <span className={`material-symbols-outlined ${compact ? 'text-3xl' : 'text-4xl'} text-[#a1a1aa]`}>
-          {icon}
-        </span>
+        <MaterialIcon name={icon} className={`${compact ? 'text-3xl' : 'text-4xl'} text-[#a1a1aa]`} />
       </div>
       <h3 className="text-xl font-semibold text-[#f4f4f5] mb-2">
         {title}

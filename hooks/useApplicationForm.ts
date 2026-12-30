@@ -13,6 +13,8 @@ import { createDefaultApplication, ensureApplicationDefaults } from '../utils/ap
 import { todayLocalDateString } from '../utils/dateUtils';
 import { applyRecommenderStatusChange } from '../utils/recommenderUtils';
 
+export const emptyApplication: Application = createDefaultApplication();
+
 export const getApplicationDraftKey = (id?: string): string =>
     `academiatrack:draft:app:${id || 'new'}`;
 

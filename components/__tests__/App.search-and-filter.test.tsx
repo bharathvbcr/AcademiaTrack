@@ -95,7 +95,7 @@ describe('App search and filter composition', () => {
     // Edit Stanford University via clicking the card -> change university name to "Quantum State" and clear "quantum" from notes,
     // or rename "Stanford University" -> "Caltech" (removing "stanford" & changing notes)
     // Open context menu on Stanford University and rename university to verify index revision refreshes search results
-    const stanfordCard = screen.getByRole('button', { name: /Application for Stanford University/i });
+    const stanfordCard = screen.getByRole('button', { name: /Stanford University, Computer Science/i });
     fireEvent.contextMenu(stanfordCard);
 
     const renameOption = await screen.findByRole('button', { name: /Rename University/i });

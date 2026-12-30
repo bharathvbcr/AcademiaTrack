@@ -51,7 +51,7 @@ const SubmissionDetailsSection: React.FC<SubmissionDetailsSectionProps> = ({ app
                             value={appData.applicationFee}
                             onChange={handleNumericChange}
                             min="0"
-                            className="w-full py-2 pr-3 bg-transparent text-[#f4f4f5] placeholder:text-[#a1a1aa]/50 focus:outline-none"
+                            className="w-full py-2 pr-3 bg-transparent text-[#f4f4f5] placeholder:text-text-muted focus:outline-none"
                         />
                     </div>
                     <select

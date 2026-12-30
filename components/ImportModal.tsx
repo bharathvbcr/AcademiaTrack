@@ -361,14 +361,14 @@ const ImportModal: React.FC<ImportModalProps> = ({
                           ? 'bg-[#dc2626]/15 text-[#fca5a5] border border-[#dc2626]/40'
                           : isDone
                             ? 'bg-[#27272a] text-[#f4f4f5]'
-                            : 'text-[#71717a]'
+                            : 'text-text-muted'
                       }`}
                     >
                       <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-[#27272a] text-[10px]">
                         {isDone ? '✓' : s.number}
                       </span>
                       <span>{s.label}</span>
-                      {isSkipped && <span className="text-[10px] text-[#71717a]">(Auto)</span>}
+                      {isSkipped && <span className="text-[10px] text-text-muted">(Auto)</span>}
                     </div>
                     {idx < steps.length - 1 && (
                       <div className="flex-1 h-px bg-[#27272a]" />
@@ -431,7 +431,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                     }`}
                   >
                     <div className="w-14 h-14 rounded-full bg-[#18181b] border border-[#27272a] flex items-center justify-center mx-auto mb-4">
-                      <MaterialIcon name="upload_file" className="text-3xl text-[#dc2626]" />
+                      <MaterialIcon name="upload_file" className="text-3xl text-accent-text" />
                     </div>
                     <h3 className="text-base font-semibold text-[#f4f4f5] mb-1">
                       Drop your CSV, TSV, or JSON file here
@@ -610,7 +610,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-2 font-semibold text-sm text-[#f4f4f5]">
-                        <MaterialIcon name="merge" className="text-lg text-[#dc2626]" />
+                        <MaterialIcon name="merge" className="text-lg text-accent-text" />
                         <span>Merge with existing</span>
                       </div>
                       <p className="text-xs text-[#a1a1aa] mt-1">
@@ -628,7 +628,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-2 font-semibold text-sm text-[#f4f4f5]">
-                        <MaterialIcon name="swap_horiz" className="text-lg text-[#dc2626]" />
+                        <MaterialIcon name="swap_horiz" className="text-lg text-accent-text" />
                         <span>Replace all</span>
                       </div>
                       <p className="text-xs text-[#a1a1aa] mt-1">
@@ -741,7 +741,7 @@ const ImportModal: React.FC<ImportModalProps> = ({
                               key={`${app.id}-${idx}`}
                               className={isDup ? 'bg-amber-950/15' : 'bg-[#18181b]/40'}
                             >
-                              <td className="px-3 py-2 text-[#71717a]">{idx + 1}</td>
+                              <td className="px-3 py-2 text-text-muted">{idx + 1}</td>
                               <td className="px-3 py-2 font-medium text-[#f4f4f5]">{app.universityName}</td>
                               <td className="px-3 py-2 text-[#d4d4d8]">{app.programName}</td>
                               <td className="px-3 py-2 text-[#d4d4d8]">{app.status}</td>

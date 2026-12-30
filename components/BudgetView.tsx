@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { MaterialIcon } from './ApplicationFormUI';
 import { Application } from '../types';
 import { PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import ComparisonView from './ComparisonView';
@@ -99,7 +100,7 @@ const BudgetView: React.FC<BudgetViewProps> = ({ applications }) => {
                             aria-expanded={showRatesPanel}
                             className="px-3 py-1.5 text-sm font-medium text-[#f4f4f5] bg-[#27272a] hover:bg-[#3f3f46] rounded-lg transition-colors flex items-center gap-1.5"
                         >
-                            <span className="material-symbols-outlined text-base" aria-hidden="true">currency_exchange</span>
+                            <MaterialIcon name="currency_exchange" className="text-base" aria-hidden="true" />
                             <span>Exchange Rates</span>
                         </button>
                     </div>

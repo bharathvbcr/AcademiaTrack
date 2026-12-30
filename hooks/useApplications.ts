@@ -147,7 +147,9 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
         const normalizedApps = result.document.applications.map(ensureApplicationDefaults);
         const syncedRecommenders = syncGlobalRecommenderLinks(
           normalizedApps,
-          result.document.recommenders || []
+          Array.isArray(result.document.recommenders)
+            ? (result.document.recommenders as GlobalRecommender[])
+            : []
         );
         const nextWorkspace: WorkspaceState = {
           applications: normalizedApps,
@@ -717,7 +719,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
       const mappedFields = options?.mappedFields;
 
       const summary = resolveMergeApplications(
-        applicationsRef.current,
+        applications,
         validApps,
         strategy,
         matchById,

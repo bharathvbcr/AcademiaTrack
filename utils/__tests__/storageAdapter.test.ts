@@ -6,6 +6,7 @@ import {
   createDesktopStorageAdapter,
 } from '../storageAdapter';
 import { MAX_BROWSER_QUARANTINE_SNAPSHOTS } from '../browserStorage';
+import { CURRENT_DATA_VERSION } from '../dataMigration';
 import type { Application, DesktopAPI } from '../../types/interfaces';
 import {
   ApplicationFeeWaiverStatus,
@@ -114,27 +115,28 @@ describe('BrowserStorageAdapter', () => {
     expect(quarantineSnapshots.length).toBeLessThanOrEqual(MAX_BROWSER_QUARANTINE_SNAPSHOTS);
   });
 
-  it('preserves v4 version, extra root keys, and unknown per-application fields on save', async () => {
+  it('preserves newer (v5) version, extra root keys, and unknown per-application fields on save', async () => {
     const adapter = createBrowserStorageAdapter();
-    const v4Doc = {
-      version: 4,
-      workspaceId: 'ws-v4-browser',
+    const futureVersion = CURRENT_DATA_VERSION + 1;
+    const futureDoc = {
+      version: futureVersion,
+      workspaceId: 'ws-future-browser',
       futureRootMeta: { experimental: true },
       lastUpdated: '2026-01-01T00:00:00Z',
       applications: [
         sampleApp({ futureAppKey: 'preserve-me' }),
       ],
     };
-    window.localStorage.setItem(BROWSER_STORAGE_KEY, JSON.stringify(v4Doc));
+    window.localStorage.setItem(BROWSER_STORAGE_KEY, JSON.stringify(futureDoc));
 
     const loaded = await adapter.loadDocument();
     expect(loaded.status).toBe('newer_version');
-    expect(loaded.loadedVersion).toBe(4);
-    expect(loaded.envelope?.workspaceId).toBe('ws-v4-browser');
+    expect(loaded.loadedVersion).toBe(futureVersion);
+    expect(loaded.envelope?.workspaceId).toBe('ws-future-browser');
 
     const updatedApps = loaded.document!.applications.map(app => ({
       ...app,
-      notes: 'Edited on v3 client',
+      notes: 'Edited on current client',
     }));
 
     const saved = await adapter.saveDocument({
@@ -144,41 +146,42 @@ describe('BrowserStorageAdapter', () => {
       loadedVersion: loaded.loadedVersion,
     });
 
-    expect(saved.version).toBe(4);
-    expect(saved.envelope.workspaceId).toBe('ws-v4-browser');
+    expect(saved.version).toBe(futureVersion);
+    expect(saved.envelope.workspaceId).toBe('ws-future-browser');
 
     const persisted = JSON.parse(window.localStorage.getItem(BROWSER_STORAGE_KEY)!);
-    expect(persisted.version).toBe(4);
-    expect(persisted.workspaceId).toBe('ws-v4-browser');
+    expect(persisted.version).toBe(futureVersion);
+    expect(persisted.workspaceId).toBe('ws-future-browser');
     expect(persisted.futureRootMeta).toEqual({ experimental: true });
-    expect(persisted.applications[0].notes).toBe('Edited on v3 client');
+    expect(persisted.applications[0].notes).toBe('Edited on current client');
     expect(persisted.applications[0].futureAppKey).toBe('preserve-me');
   });
 
   it('rejects version downgrades and stale fingerprint writes', async () => {
     const adapter = createBrowserStorageAdapter();
-    const v4Doc = {
-      version: 4,
+    const futureVersion = CURRENT_DATA_VERSION + 1;
+    const futureDoc = {
+      version: futureVersion,
       lastUpdated: '2026-01-01T00:00:00Z',
       applications: [],
     };
-    window.localStorage.setItem(BROWSER_STORAGE_KEY, JSON.stringify(v4Doc));
+    window.localStorage.setItem(BROWSER_STORAGE_KEY, JSON.stringify(futureDoc));
 
     const loaded = await adapter.loadDocument();
 
     await expect(
       adapter.saveDocument({
         applications: [],
-        envelope: { version: 3 },
+        envelope: { version: CURRENT_DATA_VERSION },
         expectedFingerprint: loaded.fingerprint,
-        loadedVersion: 3,
+        loadedVersion: CURRENT_DATA_VERSION,
       })
     ).rejects.toThrow(/downgrade/i);
 
     // Simulate external modification in another tab
     window.localStorage.setItem(
       BROWSER_STORAGE_KEY,
-      JSON.stringify({ ...v4Doc, lastUpdated: '2026-01-02T00:00:00Z' })
+      JSON.stringify({ ...futureDoc, lastUpdated: '2026-01-02T00:00:00Z' })
     );
 
     await expect(
@@ -186,7 +189,7 @@ describe('BrowserStorageAdapter', () => {
         applications: [],
         envelope: loaded.envelope,
         expectedFingerprint: loaded.fingerprint,
-        loadedVersion: 4,
+        loadedVersion: futureVersion,
       })
     ).rejects.toThrow(/stale fingerprint|Conflict/i);
   });
@@ -203,7 +206,7 @@ describe('BrowserStorageAdapter', () => {
     const fresh = await adapter.startFresh(loaded.fingerprint);
     expect(fresh.status).toBe('empty');
     expect(fresh.document?.applications).toEqual([]);
-    expect(fresh.loadedVersion).toBe(3);
+    expect(fresh.loadedVersion).toBe(CURRENT_DATA_VERSION);
   });
 });
 

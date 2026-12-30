@@ -4,7 +4,7 @@ import { UseAlertsReturn } from '../hooks/useAlerts';
 import { useClickOutside } from '../hooks/useClickOutside';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import Tooltip from './Tooltip';
-import { MaterialIcon } from './ApplicationFormUI';
+import { MaterialIcon, type IconName } from './ApplicationFormUI';
 
 interface AlertCenterProps {
   alertsState: UseAlertsReturn;
@@ -13,7 +13,7 @@ interface AlertCenterProps {
 
 const KIND_META: Record<
   AlertKind,
-  { icon: string; label: string; colorClass: string }
+  { icon: IconName; label: string; colorClass: string }
 > = {
   deadline: {
     icon: 'event_busy',
@@ -218,7 +218,7 @@ const AlertCenter: React.FC<AlertCenterProps> = ({
               <div className="px-4 py-8 text-center">
                 <MaterialIcon
                   name="notifications_none"
-                  className="text-3xl text-[#a1a1aa]/50 mb-2 block"
+                  className="text-3xl text-text-muted mb-2 block"
                 />
                 <p className="text-sm font-medium text-[#f4f4f5]">All caught up</p>
                 <p className="text-xs text-[#a1a1aa] mt-1">

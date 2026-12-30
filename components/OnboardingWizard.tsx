@@ -357,7 +357,7 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-sm font-semibold text-[#f4f4f5] truncate">{template.name}</span>
-                          {isSelected && <MaterialIcon name="check_circle" className="text-base text-[#dc2626] shrink-0" />}
+                          {isSelected && <MaterialIcon name="check_circle" className="text-base text-accent-text shrink-0" />}
                         </div>
                         <p className="text-xs text-[#a1a1aa] mt-1 line-clamp-1">
                           {template.programType}
@@ -378,7 +378,7 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-semibold text-[#f4f4f5]">Start Blank</span>
-                      {selectedTemplateId === '' && <MaterialIcon name="check_circle" className="text-base text-[#dc2626] shrink-0" />}
+                      {selectedTemplateId === '' && <MaterialIcon name="check_circle" className="text-base text-accent-text shrink-0" />}
                     </div>
                     <p className="text-xs text-[#a1a1aa] mt-1">Use {defaultProgramType} without a template</p>
                   </button>
@@ -399,7 +399,7 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-[#f4f4f5] flex items-center gap-1.5">
-                    <MaterialIcon name="edit_note" className="text-base text-[#dc2626]" />
+                    <MaterialIcon name="edit_note" className="text-base text-accent-text" />
                     Quick 4-Field Form
                   </span>
                   <span className="text-xs px-2 py-0.5 rounded-full bg-[#27272a] text-[#d4d4d8]">
@@ -593,7 +593,7 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       : 'border-[#27272a] bg-[#09090b] hover:border-[#3f3f46]'
                   }`}
                 >
-                  <MaterialIcon name="list" className="text-2xl text-[#dc2626] shrink-0" />
+                  <MaterialIcon name="list" className="text-2xl text-accent-text shrink-0" />
                   <div>
                     <div className="text-sm font-semibold text-[#f4f4f5]">List View</div>
                     <p className="text-xs text-[#a1a1aa] mt-0.5">
@@ -613,7 +613,7 @@ const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                       : 'border-[#27272a] bg-[#09090b] hover:border-[#3f3f46]'
                   }`}
                 >
-                  <MaterialIcon name="view_kanban" className="text-2xl text-[#dc2626] shrink-0" />
+                  <MaterialIcon name="view_kanban" className="text-2xl text-accent-text shrink-0" />
                   <div>
                     <div className="text-sm font-semibold text-[#f4f4f5]">Kanban Board</div>
                     <p className="text-xs text-[#a1a1aa] mt-0.5">

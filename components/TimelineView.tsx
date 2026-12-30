@@ -98,7 +98,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
 
     if (applications.length === 0) {
         return (
-            <div className="flex flex-col items-center justify-center h-64 text-[#a1a1aa]/70">
+            <div className="flex flex-col items-center justify-center h-64 text-text-muted">
                 <MaterialIcon name="timeline" className="text-4xl mb-2" />
                 <p>No applications to display on timeline.</p>
             </div>
@@ -155,7 +155,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
                                 className="absolute top-0 bottom-0 border-l-2 border-red-500 z-10 opacity-50 pointer-events-none"
                                 style={{ left: SIDEBAR_WIDTH + todayX }}
                             >
-                                <div className="text-[10px] bg-red-500 text-white px-1 rounded-sm absolute -top-0 -translate-x-1/2">Today</div>
+                                <div className="text-[10px] bg-accent-fill text-white px-1 rounded-sm absolute -top-0 -translate-x-1/2">Today</div>
                             </div>
                         )}
 
@@ -189,7 +189,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
                                 );
                             } else {
                                 barContent = (
-                                    <div className="px-4 flex items-center h-full text-xs text-[#a1a1aa]/50 italic">
+                                    <div className="px-4 flex items-center h-full text-xs text-text-muted italic">
                                         No deadline set
                                     </div>
                                 );
@@ -204,7 +204,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
                                     >
                                         <div className="truncate w-full cursor-pointer" onClick={() => onEdit(app)}>
                                             <div className="font-medium text-[#f4f4f5] truncate" title={app.universityName}>{app.universityName}</div>
-                                            <div className="text-xs text-[#a1a1aa]/70 truncate" title={app.programName}>{app.programName}</div>
+                                            <div className="text-xs text-text-muted truncate" title={app.programName}>{app.programName}</div>
                                         </div>
                                     </div>
 

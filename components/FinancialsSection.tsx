@@ -100,7 +100,7 @@ const FinancialsSection: React.FC<FinancialsSectionProps> = ({
                                         aria-label="Stipend Amount"
                                         value={offer.stipendAmount}
                                         onChange={handleFinancialNumericChange}
-                                        className="w-full py-2 pr-3 bg-transparent text-[#f4f4f5] placeholder:text-[#a1a1aa]/50 focus:outline-none"
+                                        className="w-full py-2 pr-3 bg-transparent text-[#f4f4f5] placeholder:text-text-muted focus:outline-none"
                                         placeholder="0"
                                     />
                                 </div>
@@ -306,7 +306,7 @@ const FinancialsSection: React.FC<FinancialsSectionProps> = ({
                                                             value={scholarship.amount}
                                                             onChange={(e) => handleScholarshipChange(index, e)}
                                                             name="amount"
-                                                            className="w-full py-2 pr-3 bg-transparent text-[#f4f4f5] placeholder:text-[#a1a1aa]/50 focus:outline-none"
+                                                            className="w-full py-2 pr-3 bg-transparent text-[#f4f4f5] placeholder:text-text-muted focus:outline-none"
                                                             placeholder="0"
                                                         />
                                                     </div>

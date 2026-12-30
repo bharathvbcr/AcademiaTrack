@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import NativeDialog from './NativeDialog';
-import { MaterialIcon, formActiveTabClass, formCardClass } from './ApplicationFormUI';
+import { MaterialIcon, formActiveTabClass, formCardClass, type IconName } from './ApplicationFormUI';
+import appLogoUrl from '../src/assets/logo';
 
 interface HelpModalProps {
     isOpen: boolean;

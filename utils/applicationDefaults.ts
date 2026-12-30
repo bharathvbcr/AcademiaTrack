@@ -126,10 +126,16 @@ export function ensureApplicationDefaults(app: Application): Application {
  * Creates a fresh default Application record with optional caller overrides.
  */
 export function createDefaultApplication(overrides: Partial<Application> = {}): Application {
-  return ensureApplicationDefaults({
+  const base = ensureApplicationDefaults({
     id: '',
     universityName: '',
     programName: '',
     ...overrides,
   } as Application);
+  return {
+    ...base,
+    id: overrides.id ?? '',
+    universityName: overrides.universityName ?? '',
+    programName: overrides.programName ?? '',
+  };
 }

@@ -125,9 +125,6 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({
     onClose();
   }, [discardDraft, onClose]);
 
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, requestClose);
-  useFocusManagement(isOpen, modalRef as React.RefObject<HTMLElement>);
 
   const [locationSuggestions, setLocationSuggestions] = useState<LocationDetails[]>([]);
   const [showLocationSuggestions, setShowLocationSuggestions] = useState(false);

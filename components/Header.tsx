@@ -8,7 +8,8 @@ import AdvancedSearchBar from './AdvancedSearchBar';
 import AlertCenter from './AlertCenter';
 import { UseAlertsReturn } from '../hooks/useAlerts';
 import { ViewMode } from '../hooks/useViewState';
-import { MaterialIcon } from './ApplicationFormUI';
+import { MaterialIcon, type IconName } from './ApplicationFormUI';
+import appLogoUrl from '../src/assets/logo';
 
 type ViewSection = 'apps' | 'schedule' | 'resources';
 
@@ -438,47 +439,6 @@ const Header: React.FC<HeaderProps> = ({
 
           <div className="h-8 w-px bg-[#27272a] mx-1 hidden sm:block"></div>
 
-          {/* Undo / Redo */}
-          {(onUndo || onRedo) && (
-            <div className="flex items-center border border-[#27272a] rounded-xl" role="group" aria-label="History controls">
-              {onUndo && (
-                <Tooltip content="Undo (Ctrl+Z)">
-                  <button
-                    type="button"
-                    onClick={onUndo}
-                    disabled={!canUndo}
-                    className={`flex items-center justify-center w-9 h-10 rounded-l-xl transition-colors ${
-                      canUndo
-                        ? 'text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]'
-                        : 'text-[#52525b] opacity-50 cursor-not-allowed'
-                    }`}
-                    aria-label="Undo"
-                  >
-                    <MaterialIcon name="undo" className="text-lg" />
-                  </button>
-                </Tooltip>
-              )}
-              {onUndo && onRedo && <div className="h-5 w-px bg-[#27272a]" aria-hidden="true" />}
-              {onRedo && (
-                <Tooltip content="Redo (Ctrl+Y / Ctrl+Shift+Z)">
-                  <button
-                    type="button"
-                    onClick={onRedo}
-                    disabled={!canRedo}
-                    className={`flex items-center justify-center w-9 h-10 rounded-r-xl transition-colors ${
-                      canRedo
-                        ? 'text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]'
-                        : 'text-[#52525b] opacity-50 cursor-not-allowed'
-                    }`}
-                    aria-label="Redo"
-                  >
-                    <MaterialIcon name="redo" className="text-lg" />
-                  </button>
-                </Tooltip>
-              )}
-            </div>
-          )}
-
           {/* More Menu */}
           <div className="relative" ref={moreMenuRef}>
             <Tooltip content="More Options">
@@ -579,6 +539,46 @@ const Header: React.FC<HeaderProps> = ({
             </>
           )}
 
+          {!isOnboardingActive && (onUndo || onRedo) && (
+            <div className="flex items-center border border-[#27272a] rounded-xl" role="group" aria-label="History controls">
+              {onUndo && (
+                <Tooltip content="Undo (Ctrl+Z)">
+                  <button
+                    type="button"
+                    onClick={onUndo}
+                    disabled={!canUndo}
+                    className={`flex items-center justify-center w-9 h-10 rounded-l-xl transition-colors ${
+                      canUndo
+                        ? 'text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]'
+                        : 'text-[#52525b] opacity-50 cursor-not-allowed'
+                    }`}
+                    aria-label="Undo"
+                  >
+                    <MaterialIcon name="undo" className="text-lg" />
+                  </button>
+                </Tooltip>
+              )}
+              {onUndo && onRedo && <div className="h-5 w-px bg-[#27272a]" aria-hidden="true" />}
+              {onRedo && (
+                <Tooltip content="Redo (Ctrl+Y / Ctrl+Shift+Z)">
+                  <button
+                    type="button"
+                    onClick={onRedo}
+                    disabled={!canRedo}
+                    className={`flex items-center justify-center w-9 h-10 rounded-r-xl transition-colors ${
+                      canRedo
+                        ? 'text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]'
+                        : 'text-[#52525b] opacity-50 cursor-not-allowed'
+                    }`}
+                    aria-label="Redo"
+                  >
+                    <MaterialIcon name="redo" className="text-lg" />
+                  </button>
+                </Tooltip>
+              )}
+            </div>
+          )}
+
           {isMinimalHeader && !isOnboardingActive && (
             <>
               {onShowHelp && (
@@ -629,6 +629,8 @@ const Header: React.FC<HeaderProps> = ({
           {!isMinimalHeader && (
             <Tooltip content="Add New Faculty Contact">
               <button
+                type="button"
+                aria-label="Add Faculty Contact"
                 onClick={onAddFaculty}
                 className="flex items-center gap-2 px-3 py-2 border border-[#dc2626]/20 bg-[rgba(220,38,38,0.1)] rounded-xl text-sm font-medium text-[#f4f4f5] hover:bg-[rgba(220,38,38,0.2)] transition-colors"
               >

@@ -357,94 +357,8 @@ describe('useApplications', () => {
     expect(setItemSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('notifies for 1, 3, and 7 day deadlines and deduplicates across hourly checks', async () => {
-    vi.setSystemTime(new Date(2026, 5, 1, 9, 0, 0)); // 2026-06-01 09:00 local
-
-    const showNotification = vi.fn();
-    const loadData = vi.fn().mockResolvedValue({
-      version: 3,
-      lastUpdated: '2026-06-01T00:00:00.000Z',
-      applications: [
-        { ...createApplication(), id: 'a1', universityName: 'MIT', deadline: '2026-06-02' }, // 1 day
-        { ...createApplication(), id: 'a3', universityName: 'Stanford', deadline: '2026-06-04' }, // 3 days
-        { ...createApplication(), id: 'a7', universityName: 'CMU', deadline: '2026-06-08' }, // 7 days
-        { ...createApplication(), id: 'a2', universityName: 'Yale', deadline: '2026-06-03' }, // 2 days (ignored)
-        {
-          ...createApplication(),
-          id: 'sub',
-          universityName: 'Harvard',
-          deadline: '2026-06-02',
-          status: ApplicationStatus.Submitted, // submitted (ignored)
-        },
-      ],
-    });
-
-    window.desktop = {
-      loadData,
-      saveData: vi.fn().mockResolvedValue(undefined),
-      autoBackup: vi.fn().mockResolvedValue({ success: true }),
-      showNotification,
-    } as any;
-
-    renderHook(() => useApplications());
-
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(showNotification).toHaveBeenCalledTimes(3);
-    expect(showNotification).toHaveBeenCalledWith(
-      'Upcoming Deadline',
-      'Application for MIT is due in 1 day!'
-    );
-    expect(showNotification).toHaveBeenCalledWith(
-      'Upcoming Deadline',
-      'Application for Stanford is due in 3 days!'
-    );
-    expect(showNotification).toHaveBeenCalledWith(
-      'Upcoming Deadline',
-      'Application for CMU is due in 1 week!'
-    );
-
-    // Advance 1 hour: hourly check runs again, but already-notified deadlines must be deduplicated
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
-      await Promise.resolve();
-    });
-
-    expect(showNotification).toHaveBeenCalledTimes(3);
-  });
-
-  it('suppresses deadline notifications when deadline-notifications-enabled is false', async () => {
-    vi.setSystemTime(new Date(2026, 5, 1, 9, 0, 0));
-    localStorage.setItem('deadline-notifications-enabled', 'false');
-
-    const showNotification = vi.fn();
-    const loadData = vi.fn().mockResolvedValue({
-      version: 3,
-      lastUpdated: '2026-06-01T00:00:00.000Z',
-      applications: [
-        { ...createApplication(), id: 'a1', universityName: 'MIT', deadline: '2026-06-02' },
-      ],
-    });
-
-    window.desktop = {
-      loadData,
-      saveData: vi.fn().mockResolvedValue(undefined),
-      autoBackup: vi.fn().mockResolvedValue({ success: true }),
-      showNotification,
-    } as any;
-
-    renderHook(() => useApplications());
-
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(showNotification).not.toHaveBeenCalled();
-  });
+  // Note: deadline notification scheduling moved from useApplications to the Rust
+  // DeadlineScheduler + useAlerts hook (tested in AlertCenter.test.tsx and Rust scheduler tests).
 
   it('validates and normalizes records in importApplications', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -461,9 +375,8 @@ describe('useApplications', () => {
     expect(() => {
       act(() => {
         result.current.importApplications([
-          { id: '', universityName: 'MIT', programName: 'CS' } as any,
           { id: '2', universityName: '', programName: 'CS' } as any,
-          { id: '3', universityName: 'MIT', programName: '' } as any,
+          { id: '3', universityName: '   ', programName: 'CS' } as any,
         ]);
       });
     }).toThrow('No valid applications found in imported data');
@@ -471,12 +384,13 @@ describe('useApplications', () => {
     act(() => {
       result.current.importApplications([
         { id: 'valid-1', universityName: 'Princeton', programName: 'CS PhD' } as any,
-        { id: 'invalid-no-program', universityName: 'Cornell' } as any,
+        { id: '', universityName: 'Cornell' } as any,
+        { id: 'missing-uni', universityName: '', programName: 'Bio' } as any,
       ]);
     });
 
     expect(warnSpy).toHaveBeenCalled();
-    expect(result.current.applications).toHaveLength(1);
+    expect(result.current.applications).toHaveLength(2);
     expect(result.current.applications[0]).toMatchObject({
       id: 'valid-1',
       universityName: 'Princeton',
@@ -484,6 +398,13 @@ describe('useApplications', () => {
       status: ApplicationStatus.NotStarted,
       applicationFee: 0,
     });
+    expect(result.current.applications[1]).toMatchObject({
+      universityName: 'Cornell',
+      programName: 'General',
+      status: ApplicationStatus.NotStarted,
+      applicationFee: 0,
+    });
+    expect(result.current.applications[1].id).toBeTruthy();
   });
 
   it('validates, appends, and assigns ids without mutating input in mergeApplications', () => {

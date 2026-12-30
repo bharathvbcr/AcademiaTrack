@@ -78,8 +78,6 @@ const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ isOpen, onClose, 
         inputRef.current?.focus();
     }, [initialText]);
 
-    useLockBodyScroll(isOpen);
-    useEscapeKey(isOpen, requestClose);
 
     useEffect(() => {
         if (!isOpen) {

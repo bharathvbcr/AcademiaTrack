@@ -46,13 +46,16 @@ describe('QuickCaptureModal', () => {
     });
 
     it('closes immediately on backdrop click when clean', () => {
-        render(<QuickCaptureModal isOpen={true} onClose={mockOnClose} onSave={mockOnSave} />);
-        fireEvent.click(screen.getByTestId('quick-capture-backdrop'));
+        const { container } = render(<QuickCaptureModal isOpen={true} onClose={mockOnClose} onSave={mockOnSave} />);
+        const dialog = container.querySelector('dialog')!;
+        fireEvent.mouseDown(dialog);
+        fireEvent.click(dialog);
         expect(mockOnClose).toHaveBeenCalledTimes(1);
     });
 
-    it('prompts before discarding unsaved input on Escape and backdrop click, and stacks Escape', () => {
-        render(<QuickCaptureModal isOpen={true} onClose={mockOnClose} onSave={mockOnSave} />);
+    it('prompts before discarding unsaved input on Escape and backdrop click, and stacks Escape', async () => {
+        const { container } = render(<QuickCaptureModal isOpen={true} onClose={mockOnClose} onSave={mockOnSave} />);
+        const quickCaptureDialog = container.querySelector('dialog')!;
         const input = screen.getByPlaceholderText(/e.g. Stanford University/i);
         fireEvent.change(input, { target: { value: 'Stanford, PhD in CS' } });
 
@@ -61,17 +64,21 @@ describe('QuickCaptureModal', () => {
         expect(mockOnClose).not.toHaveBeenCalled();
         expect(screen.getByText('Discard quick capture?')).toBeInTheDocument();
 
-        // ConfirmationModal renders above QuickCaptureModal (z-[60])
-        const confirmDialog = screen.getByRole('dialog');
-        expect(confirmDialog.className).toContain('z-[70]');
+        // ConfirmationModal renders as a top-layer native alertdialog above QuickCaptureModal
+        const confirmDialog = screen.getByRole('alertdialog', { name: 'Discard quick capture?' });
+        expect(confirmDialog.tagName).toBe('DIALOG');
+        expect(confirmDialog).toHaveAttribute('open');
 
         // Pressing Escape inside the confirmation dismisses only the confirmation
         fireEvent.keyDown(document, { key: 'Escape' });
-        expect(screen.queryByText('Discard quick capture?')).not.toBeInTheDocument();
+        await waitFor(() => {
+            expect(screen.queryByText('Discard quick capture?')).not.toBeInTheDocument();
+        });
         expect(mockOnClose).not.toHaveBeenCalled();
 
         // Backdrop click opens confirmation again
-        fireEvent.click(screen.getByTestId('quick-capture-backdrop'));
+        fireEvent.mouseDown(quickCaptureDialog);
+        fireEvent.click(quickCaptureDialog);
         expect(screen.getByText('Discard quick capture?')).toBeInTheDocument();
 
         // Confirming discard clears sessionStorage draft and closes modal

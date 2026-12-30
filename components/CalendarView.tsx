@@ -273,7 +273,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
                                     isActive
                                         ? style.toggleActiveClass
-                                        : 'border-[#27272a] bg-transparent text-[#71717a] hover:text-[#a1a1aa] hover:border-[#3f3f46]'
+                                        : 'border-[#27272a] bg-transparent text-text-muted hover:text-[#a1a1aa] hover:border-[#3f3f46]'
                                 }`}
                             >
                                 <span
@@ -339,7 +339,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                                 <span className={`text-sm font-semibold ${isTodayDate ? 'text-accent-text' : isCurrentMonth ? 'text-[#f4f4f5]' : 'text-[#a1a1aa]'}`}>
                                     {format(day, 'd')}
                                 </span>
-                                <MaterialIcon name="add" className="text-xs text-[#71717a] opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity" aria-hidden="true" />
+                                <MaterialIcon name="add" className="text-xs text-text-muted opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity" aria-hidden="true" />
                             </div>
 
                             <div className="flex-1 overflow-y-auto custom-scrollbar space-y-1 min-h-0">
@@ -460,7 +460,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                                                 value={reminderText}
                                                 onChange={(e) => setReminderText(e.target.value)}
                                                 placeholder="e.g. Follow up with recommender"
-                                                className="w-full rounded-lg border border-[#27272a] bg-[#09090b] px-3 py-2 text-sm text-[#f4f4f5] placeholder:text-[#71717a] focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
+                                                className="w-full rounded-lg border border-[#27272a] bg-[#09090b] px-3 py-2 text-sm text-[#f4f4f5] placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
                                             />
                                         </div>
                                         <div className="flex justify-end gap-2">

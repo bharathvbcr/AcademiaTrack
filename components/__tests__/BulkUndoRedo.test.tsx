@@ -139,8 +139,10 @@ describe('Atomic bulk undo and redo integration', () => {
       </CommandProvider>
     );
 
-    const csCard = await screen.findByRole('button', { name: 'Application for Stanford, CS PhD' });
-    const eeCard = await screen.findByRole('button', { name: 'Application for Stanford, EE PhD' });
+    const csCardButton = await screen.findByRole('button', { name: 'Stanford, CS PhD' });
+    const eeCardButton = await screen.findByRole('button', { name: 'Stanford, EE PhD' });
+    const csCard = csCardButton.closest('article')!;
+    const eeCard = eeCardButton.closest('article')!;
 
     const header = screen.getByRole('banner');
 
@@ -211,7 +213,8 @@ describe('Atomic bulk undo and redo integration', () => {
       </CommandProvider>
     );
 
-    const mitCard = await screen.findByRole('button', { name: 'Application for MIT, CS PhD' });
+    const mitCardButton = await screen.findByRole('button', { name: 'MIT, CS PhD' });
+    const mitCard = mitCardButton.closest('article')!;
 
     fireEvent.click(within(mitCard).getByRole('button', { name: 'Delete application' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
@@ -219,10 +222,12 @@ describe('Atomic bulk undo and redo integration', () => {
     const toastAlert = await screen.findByRole('alert');
     expect(toastAlert).toHaveTextContent('Deleted 1 application.');
     expect(toastAlert).not.toHaveTextContent('Undo with Ctrl+Z');
-    expect(screen.queryByRole('button', { name: 'Application for MIT, CS PhD' })).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'MIT, CS PhD' })).not.toBeInTheDocument();
+    });
 
     fireEvent.click(within(toastAlert).getByRole('button', { name: 'Undo' }));
 
-    expect(await screen.findByRole('button', { name: 'Application for MIT, CS PhD' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'MIT, CS PhD' })).toBeInTheDocument();
   });
 });

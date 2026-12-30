@@ -286,6 +286,9 @@ export function parseAndValidateDocument(data: unknown): StrictDocumentParseResu
             ...candidate,
             version: loadedVersion,
             applications: candidate.applications as Application[],
+            recommenders: Array.isArray(candidate.recommenders)
+                ? (candidate.recommenders as GlobalRecommender[])
+                : [],
             lastUpdated: typeof candidate.lastUpdated === 'string'
                 ? candidate.lastUpdated
                 : new Date().toISOString(),
@@ -375,7 +378,13 @@ export function detectDataVersion(data: unknown): number {
  * Migrates data from its current version to the latest version
  */
 export function migrateData(data: unknown): DataSchema {
-    let currentVersion = detectDataVersion(data);
+    const strictVersion = detectStrictDataVersion(data);
+    if (strictVersion === null && data && typeof data === 'object' && 'version' in data) {
+        if (process.env.NODE_ENV !== 'production') {
+            console.warn(`Invalid schema version "${String((data as { version: unknown }).version)}"; normalizing safely`);
+        }
+    }
+    let currentVersion = strictVersion === null ? 0 : strictVersion;
     let currentData = data;
 
     // Data from a NEWER app version: don't attempt to downgrade or blindly cast
@@ -384,9 +393,12 @@ export function migrateData(data: unknown): DataSchema {
     // otherwise fall back to an empty schema rather than corrupting state.
     if (currentVersion >= CURRENT_DATA_VERSION) {
         if (validateDataSchema(currentData)) {
+            if (currentVersion > CURRENT_DATA_VERSION || Array.isArray(currentData.recommenders)) {
+                return currentData;
+            }
             return {
                 ...currentData,
-                recommenders: Array.isArray(currentData.recommenders) ? currentData.recommenders : [],
+                recommenders: [],
             };
         }
         if (process.env.NODE_ENV !== 'production') {

@@ -2756,7 +2756,13 @@ mod tests {
   fn search_import_and_deadlines_round_trip() {
     let dir = TempDir::new();
     let store = dir.store();
-    let added = store.add_application(sample("Carnegie Mellon", "Machine Learning")).unwrap();
+    let mut app = sample("Carnegie Mellon", "Machine Learning");
+    app.deadline = Some(
+      (chrono::Local::now().date_naive() + ChronoDuration::days(30))
+        .format("%Y-%m-%d")
+        .to_string(),
+    );
+    let added = store.add_application(app).unwrap();
     let found = store.search_applications("carnegie").unwrap();
     assert_eq!(found["count"], 1);
     let upcoming = store.upcoming_deadlines(3650).unwrap();
@@ -2913,11 +2919,12 @@ mod tests {
   }
 
   #[test]
-  fn save_document_preserves_v4_envelope_and_unknown_application_fields() {
+  fn save_document_preserves_future_version_envelope_and_unknown_application_fields() {
     let dir = TempDir::new();
     let store = dir.store();
-    let v4_payload = json!({
-      "version": 4,
+    let future_version = CURRENT_DATA_VERSION + 1;
+    let future_payload = json!({
+      "version": future_version,
       "workspaceId": "ws-future-42",
       "futureMeta": { "flag": true },
       "lastUpdated": "2026-01-01T00:00:00Z",
@@ -2930,17 +2937,17 @@ mod tests {
         }
       ]
     });
-    store.save_raw(&v4_payload).unwrap();
+    store.save_raw(&future_payload).unwrap();
 
     let loaded = store.load_document().unwrap();
     assert_eq!(loaded.status, "newer_version");
-    assert_eq!(loaded.loaded_version, 4);
+    assert_eq!(loaded.loaded_version, future_version);
     assert_eq!(loaded.current_version, CURRENT_DATA_VERSION);
     let envelope = loaded.envelope.clone().unwrap();
     assert_eq!(envelope.get("workspaceId"), Some(&json!("ws-future-42")));
 
     let mut apps = loaded.document.unwrap()["applications"].as_array().unwrap().clone();
-    apps[0].as_object_mut().unwrap().insert("notes".to_string(), json!("Updated on v3 client"));
+    apps[0].as_object_mut().unwrap().insert("notes".to_string(), json!("Updated on current client"));
 
     let saved = store
       .save_document(SaveDocumentRequest {
@@ -2952,14 +2959,14 @@ mod tests {
       })
       .unwrap();
 
-    assert_eq!(saved.version, 4);
+    assert_eq!(saved.version, future_version);
     assert_eq!(saved.envelope.get("workspaceId"), Some(&json!("ws-future-42")));
 
     let raw = store.load_raw().unwrap().unwrap();
-    assert_eq!(raw["version"], 4);
+    assert_eq!(raw["version"], future_version);
     assert_eq!(raw["workspaceId"], "ws-future-42");
     assert_eq!(raw["futureMeta"]["flag"], true);
-    assert_eq!(raw["applications"][0]["notes"], "Updated on v3 client");
+    assert_eq!(raw["applications"][0]["notes"], "Updated on current client");
     assert_eq!(raw["applications"][0]["futureAppField"]["rank"], 1);
   }
 
@@ -2967,44 +2974,45 @@ mod tests {
   fn save_document_rejects_version_downgrade_and_stale_fingerprint() {
     let dir = TempDir::new();
     let store = dir.store();
-    let v4_payload = json!({
-      "version": 4,
+    let future_version = CURRENT_DATA_VERSION + 1;
+    let future_payload = json!({
+      "version": future_version,
       "lastUpdated": "2026-01-01T00:00:00Z",
       "applications": []
     });
-    store.save_raw(&v4_payload).unwrap();
+    store.save_raw(&future_payload).unwrap();
 
     let loaded = store.load_document().unwrap();
-    assert_eq!(loaded.loaded_version, 4);
+    assert_eq!(loaded.loaded_version, future_version);
 
-    // Attempting to save version 3 over version 4 must be rejected
+    // Attempting to save current version over a newer schema version must be rejected
     let mut downgrade_env = Map::new();
-    downgrade_env.insert("version".to_string(), json!(3));
+    downgrade_env.insert("version".to_string(), json!(CURRENT_DATA_VERSION));
     let downgrade_err = store
       .save_document(SaveDocumentRequest {
         applications: vec![],
         envelope: Some(downgrade_env),
         expected_fingerprint: loaded.fingerprint.clone(),
-        loaded_version: Some(3),
+        loaded_version: Some(CURRENT_DATA_VERSION),
         force: None,
       })
       .unwrap_err();
     assert!(downgrade_err.contains("downgrade"), "{downgrade_err}");
 
     // External modification causes stale fingerprint rejection
-    let updated_v4 = json!({
-      "version": 4,
+    let updated_future = json!({
+      "version": future_version,
       "lastUpdated": "2026-01-02T00:00:00Z",
       "applications": [{ "id": "ext", "universityName": "CMU", "programName": "ML" }]
     });
-    store.save_raw(&updated_v4).unwrap();
+    store.save_raw(&updated_future).unwrap();
 
     let stale_err = store
       .save_document(SaveDocumentRequest {
         applications: vec![],
         envelope: loaded.envelope,
         expected_fingerprint: loaded.fingerprint,
-        loaded_version: Some(4),
+        loaded_version: Some(future_version),
         force: None,
       })
       .unwrap_err();

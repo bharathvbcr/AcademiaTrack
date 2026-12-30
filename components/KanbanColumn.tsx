@@ -5,6 +5,7 @@ import KanbanCard, { KanbanCardView } from './KanbanCard';
 import { KanbanStatusConfig } from '../hooks/useKanbanConfig';
 import { useStatusRegistryContext } from '../contexts/StatusRegistryContext';
 import VirtualizedList from './VirtualizedList';
+import { MaterialIcon } from './ApplicationFormUI';
 
 interface KanbanColumnProps {
     status: ApplicationStatus | string;
@@ -116,7 +117,7 @@ const KanbanColumn: React.FC<KanbanColumnProps> = React.memo(({ status, applicat
                     aria-label={`Add application to ${statusName}`}
                     className="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]/70 border border-dashed border-[#3f3f46] hover:border-[#52525b] transition-colors focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
                 >
-                    <span className="material-symbols-outlined text-sm" aria-hidden="true">add</span>
+                    <MaterialIcon name="add" className="text-sm" aria-hidden="true" />
                     <span>Add application</span>
                 </button>
             )}

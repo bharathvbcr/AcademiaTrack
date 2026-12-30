@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ApplicationModal from '../ApplicationModal';
 import { emptyApplication, getApplicationDraftKey } from '../../hooks/useApplicationForm';
@@ -49,7 +49,7 @@ describe('ApplicationModal', () => {
   });
 
   it('closes immediately on Escape, backdrop click, close button, and Cancel when clean', () => {
-    render(
+    const { container } = render(
       <ApplicationModal
         isOpen={true}
         onClose={mockOnClose}
@@ -58,8 +58,10 @@ describe('ApplicationModal', () => {
       />
     );
 
+    const dialog = container.querySelector('dialog')!;
     fireEvent.keyDown(document, { key: 'Escape' });
-    fireEvent.click(screen.getByTestId('application-modal-backdrop'));
+    fireEvent.mouseDown(dialog);
+    fireEvent.click(dialog);
     fireEvent.click(screen.getByRole('button', { name: 'Close modal' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel and close modal' }));
 
@@ -67,8 +69,8 @@ describe('ApplicationModal', () => {
     expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
   });
 
-  it('guards all dismiss paths when dirty and stacks Escape on ConfirmationModal', () => {
-    render(
+  it('guards all dismiss paths when dirty and stacks Escape on ConfirmationModal', async () => {
+    const { container } = render(
       <ApplicationModal
         isOpen={true}
         onClose={mockOnClose}
@@ -77,6 +79,7 @@ describe('ApplicationModal', () => {
       />
     );
 
+    const dialog = container.querySelector('dialog')!;
     const uniInput = screen.getByLabelText(/University Name/i);
     fireEvent.change(uniInput, { target: { value: 'Stanford University' } });
 
@@ -87,19 +90,27 @@ describe('ApplicationModal', () => {
 
     // Pressing Escape again closes only ConfirmationModal
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+    });
     expect(mockOnClose).not.toHaveBeenCalled();
 
     // 2. Backdrop click opens confirmation
-    fireEvent.click(screen.getByTestId('application-modal-backdrop'));
+    fireEvent.mouseDown(dialog);
+    fireEvent.click(dialog);
     expect(screen.getByText('Discard unsaved changes?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
-    expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+    });
 
     // 3. Header close button opens confirmation
     fireEvent.click(screen.getByRole('button', { name: 'Close modal' }));
     expect(screen.getByText('Discard unsaved changes?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Discard unsaved changes?')).not.toBeInTheDocument();
+    });
 
     // 4. Cancel button opens confirmation, and confirming discard clears draft & closes
     fireEvent.click(screen.getByRole('button', { name: 'Cancel and close modal' }));

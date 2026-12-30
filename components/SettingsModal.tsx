@@ -11,6 +11,7 @@ import { BackupInfo, CustomFieldDefinition, ProgramType, TestStatus } from '../t
 import { PROGRAM_TYPE_OPTIONS, TEST_STATUS_OPTIONS } from '../constants';
 import AISettingsPanel from './AISettingsPanel';
 import { UseAIReturn } from '../hooks/useAI';
+import appLogoUrl from '../src/assets/logo';
 import {
   MaterialIcon,
   formActiveTabClass,

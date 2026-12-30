@@ -20,6 +20,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 
 - `.github/dependabot.yml` — Build/Operations
 - `.github/release-notes.md` — Build/Operations
+- `.github/workflows/auto-merge.yml` — Build/Operations
 - `.github/workflows/build.yml` — Build/Operations
 - `.github/workflows/bun-audit.yml` — Build/Operations
 - `.github/workflows/release.yml` — Build/Operations
@@ -63,18 +64,17 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `metadata.json` — Data/Model
 - `package.json` — Build/Operations
 - `playwright.config.ts` — Testing
-- `public/AcademiaTrack.png` — Map/Maps
 - `public/favicon.ico` — Map/Maps
 - `public/social-preview.png` — Renderer-UI
-- `scripts/build-profiler.cjs` — Build/Operations
 - `scripts/check-version-consistency.cjs` — Build/Operations
 - `scripts/dev.mjs` — Build/Operations
 - `scripts/generate-release-notes.cjs` — Build/Operations
 - `scripts/import-apple-cert.sh` — Build/Operations
-- `scripts/log-analyzer.cjs` — Build/Operations
-- `scripts/measure-build.cjs` — Build/Operations
+- `scripts/verify-dist-assets.mjs` — Build/Operations
 - `scripts/verify-map-coverage.js` — Build/Operations + Map/Maps
 - `scripts/vite-plugin-semantic-sidecar.mjs` — Build/Operations
+- `src/assets/logo.png` — Renderer-UI
+- `src/assets/logo.ts` — Renderer-UI
 - `src/data/universities.json` — Data/Model
 - `src/test/setup.ts` — Testing
 - `tsconfig.json` — Shell & App Compose
@@ -95,6 +95,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/AdvancedAnalyticsPanel.tsx` — Renderer-UI + State/Hook
 - `components/AIAssistantModal.tsx` — Renderer-UI
 - `components/AISettingsPanel.tsx` — Renderer-UI
+- `components/AlertCenter.tsx` — Renderer-UI
 - `components/AdvancedSearchBar.tsx` — Renderer-UI + Search/Index
 - `components/ApplicationFormUI.tsx` — Renderer-UI
 - `components/ApplicationList.tsx` — Renderer-UI
@@ -129,6 +130,9 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/GeneralNotesSection.tsx` — Renderer-UI
 - `components/Header.tsx` — Renderer-UI
 - `components/HelpModal.tsx` — Renderer-UI
+- `components/icons.ts` — Renderer-UI
+- `components/ImportModal.tsx` — Renderer-UI
+- `components/InteractiveCard.tsx` — Renderer-UI
 - `components/KanbanBoard.tsx` — Renderer-UI
 - `components/KanbanCard.tsx` — Renderer-UI
 - `components/KanbanColumn.tsx` — Renderer-UI
@@ -136,6 +140,8 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/LoadingSpinner.tsx` — Renderer-UI
 - `components/MainContent.tsx` — Renderer-UI
 - `components/MarkdownEditor.tsx` — Renderer-UI
+- `components/NativeDialog.tsx` — Renderer-UI
+- `components/OnboardingWizard.tsx` — Renderer-UI
 - `components/ProgramDetailsSection.tsx` — Renderer-UI
 - `components/QuickCaptureModal.tsx` — Renderer-UI
 - `components/RankingsStatusSection.tsx` — Renderer-UI
@@ -146,6 +152,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/SkeletonLoader.tsx` — Renderer-UI
 - `components/SortControls.tsx` — Renderer-UI
 - `components/StatusBadge.tsx` — Renderer-UI
+- `components/StorageRecoveryModal.tsx` — Renderer-UI + Persistence
 - `components/SubmissionDetailsSection.tsx` — Renderer-UI
 - `components/TimelineView.tsx` — Renderer-UI
 - `components/TitleBar.tsx` — Renderer-UI + Desktop Runtime
@@ -155,22 +162,48 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `components/UniversitySearchInput.tsx` — Renderer-UI + Search/Index
 - `components/ViewPresetModal.tsx` — Renderer-UI
 - `components/VirtualizedList.tsx` — Renderer-UI
-- `components/__tests__/App.view-switching.test.tsx` — Testing
-- `components/__tests__/CommandPalette.test.tsx` — Testing
 - `components/__tests__/AdvancedSearchBar.test.tsx` — Testing
+- `components/__tests__/AlertCenter.test.tsx` — Testing
+- `components/__tests__/App.search-and-filter.test.tsx` — Testing
+- `components/__tests__/App.view-switching.test.tsx` — Testing
 - `components/__tests__/ApplicationList.wiring.test.tsx` — Testing
+- `components/__tests__/ApplicationModal.test.tsx` — Testing
+- `components/__tests__/BulkOperationsModal.test.tsx` — Testing
+- `components/__tests__/BulkUndoRedo.test.tsx` — Testing
+- `components/__tests__/CalendarView.test.tsx` — Testing
+- `components/__tests__/CommandPalette.test.tsx` — Testing
 - `components/__tests__/DashboardAIBriefing.test.tsx` — Testing
+- `components/__tests__/DataValidationPanel.test.tsx` — Testing
+- `components/__tests__/DocumentsSection.test.tsx` — Testing
+- `components/__tests__/ExportConfigModal.test.tsx` — Testing
 - `components/__tests__/FacultyContactModal.test.tsx` — Testing
+- `components/__tests__/FinancialViews.test.tsx` — Testing
 - `components/__tests__/Header.view-switching.test.tsx` — Testing
+- `components/__tests__/HelpModal.test.tsx` — Testing
+- `components/__tests__/ImportModal.test.tsx` — Testing
+- `components/__tests__/KanbanAndCustomStatus.test.tsx` — Testing
+- `components/__tests__/KanbanCard.test.tsx` — Testing
+- `components/__tests__/MaterialIcon.test.tsx` — Testing
+- `components/__tests__/NativeDialog.test.tsx` — Testing
+- `components/__tests__/OnboardingWizard.test.tsx` — Testing
 - `components/__tests__/QuickCaptureModal.test.tsx` — Testing
+- `components/__tests__/RecommendersDirectory.test.tsx` — Testing
 - `components/__tests__/row-delete.test.tsx` — Testing
 - `components/__tests__/SettingsWiring.test.tsx` — Testing
+- `components/__tests__/SortControls.test.tsx` — Testing
+- `components/__tests__/StorageRecoveryModal.test.tsx` — Testing
+- `components/__tests__/TimelineView.test.tsx` — Testing
+- `components/__tests__/Toast.test.tsx` — Testing
+- `components/__tests__/Tooltip.test.tsx` — Testing
+- `components/__tests__/UniversitySearchInput.test.tsx` — Testing
+- `components/__tests__/Virtualization.test.tsx` — Testing
 
 ## Contexts
 
 - `contexts/ApplicationActionsContext.tsx` — State/Hook
 - `contexts/BulkSelectionContext.tsx` — State/Hook
 - `contexts/CommandContext.tsx` — Renderer-Commands
+- `contexts/StatusRegistryContext.tsx` — State/Hook
 - `contexts/__tests__/CommandContext.test.tsx` — Testing
 
 ## Desktop Runtime
@@ -204,19 +237,27 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `src-tauri/src/cli.rs` — Desktop Runtime
 - `src-tauri/src/lib.rs` — Desktop Runtime
 - `src-tauri/src/main.rs` — Desktop Runtime
+- `src-tauri/src/scheduler.rs` — Desktop Runtime
 - `src-tauri/src/semantic_sidecar.rs` — Desktop Runtime
 - `src-tauri/src/store.rs` — Desktop Runtime
 - `src-tauri/tauri.conf.json` — Desktop Runtime
 
 ## Hooks
 
+- `hooks/__tests__/terminalStatusFiltering.test.tsx` — Testing
 - `hooks/__tests__/useAI.test.tsx` — Testing
+- `hooks/__tests__/useApplicationForm.test.tsx` — Testing
 - `hooks/__tests__/useApplications.test.tsx` — Testing
+- `hooks/__tests__/useDataValidation.test.ts` — Testing
+- `hooks/__tests__/useDataValidation.test.tsx` — Testing
 - `hooks/__tests__/useEscapeKey.test.tsx` — Testing
 - `hooks/__tests__/useKeyboardShortcuts.test.tsx` — Testing
 - `hooks/__tests__/useLocalStorage.test.tsx` — Testing
+- `hooks/__tests__/useSortAndFilter.test.ts` — Testing
+- `hooks/__tests__/useUniversityData.test.tsx` — Testing
 - `hooks/useAdvancedAnalytics.ts` — State/Hook
 - `hooks/useAI.ts` — State/Hook + Persistence
+- `hooks/useAlerts.ts` — State/Hook + Desktop Runtime
 - `hooks/useAdvancedFilter.ts` — State/Hook + Persistence
 - `hooks/useAdvancedSearch.ts` — State/Hook + Search/Index + Persistence
 - `hooks/useAnimations.ts` — State/Hook
@@ -231,6 +272,7 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 - `hooks/useClickOutside.ts` — State/Hook
 - `hooks/useCommandPalette.ts` — Renderer-Commands
 - `hooks/useConfirmation.ts` — State/Hook
+- `hooks/useCurrencySettings.ts` — State/Hook + Persistence
 - `hooks/useCustomFields.ts` — State/Hook + Persistence
 - `hooks/useDarkMode.ts` — State/Hook
 - `hooks/useDataValidation.ts` — State/Hook
@@ -305,24 +347,40 @@ Purpose: deterministic ownership mapping for every tracked file in this reposito
 ## Utils
 
 - `utils/__tests__/browserStorage.test.ts` — Testing
+- `utils/__tests__/calendarExport.test.ts` — Testing
+- `utils/__tests__/contrastTokens.test.ts` — Testing
 - `utils/__tests__/dataMigration.test.ts` — Testing
 - `utils/__tests__/dateUtils.test.ts` — Testing
+- `utils/__tests__/financialCalculator.test.ts` — Testing
 - `utils/__tests__/getDeadlineInfo.test.ts` — Testing
+- `utils/__tests__/importParser.test.ts` — Testing
 - `utils/__tests__/parseCSV.test.ts` — Testing
+- `utils/__tests__/recommenderUtils.test.ts` — Testing
+- `utils/__tests__/scheduleEvents.test.ts` — Testing
+- `utils/__tests__/searchIndexCore.test.ts` — Testing
+- `utils/__tests__/searchIndexWrapper.test.ts` — Testing
+- `utils/__tests__/storageAdapter.test.ts` — Testing
 - `utils/__tests__/universityBatch.test.ts` — Testing
+- `utils/applicationDefaults.ts` — Persistence
 - `utils/browserStorage.ts` — Persistence
 - `utils/calendarExport.ts` — Data/Model
-- `utils/applicationDefaults.ts` — Persistence
 - `utils/dataMigration.ts` — Persistence
 - `utils/dateUtils.ts` — Data/Model
 - `utils/exportFields.ts` — Data/Model
 - `utils/exportFormats.ts` — Data/Model
+- `utils/financialCalculator.ts` — Data/Model
 - `utils/formatters.ts` — Data/Model
+- `utils/importParser.ts` — Data/Model
 - `utils/locationService.ts` — Data/Model
+- `utils/recommenderUtils.ts` — Data/Model
+- `utils/sampleApplications.ts` — Data/Model
+- `utils/scheduleEvents.ts` — Data/Model
 - `utils/searchIndex.ts` — Search/Index
+- `utils/searchIndexCore.ts` — Search/Index
 - `utils/searchIndex.worker.ts` — Search/Index
 - `utils/searchIndexWorker.ts` — Search/Index
 - `utils/searchIndexWrapper.ts` — Search/Index
+- `utils/storageAdapter.ts` — Persistence
 - `utils/universityBatch.ts` — Data/Model
 
 ## Test Suites

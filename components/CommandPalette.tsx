@@ -4,7 +4,6 @@ import NativeDialog from './NativeDialog';
 import { useCommandRegistry } from '../contexts/CommandContext';
 import { CommandSearchResult } from '../types/commands';
 import { useEnhancedKeyboardShortcuts } from '../hooks/useEnhancedKeyboardShortcuts';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { MaterialIcon } from './ApplicationFormUI';
 import { isIconName } from './icons';
 
@@ -36,7 +35,6 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     const [query, setQuery] = useState('');
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [applicationLimit, setApplicationLimit] = useState(DEFAULT_APPLICATION_LIMIT);
-    useEscapeKey(isOpen, onClose);
     const { searchCommands, getCommandShortcuts } = useCommandRegistry();
     const { shortcuts } = useEnhancedKeyboardShortcuts({}, { listen: false });
     const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -157,7 +155,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     }, [selectedIndex]);
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
-        // Escape is handled globally by useEscapeKey.
+        // Escape is handled natively by NativeDialog's cancel event.
         const itemCount = renderedGroups.flattened.length;
         if (!itemCount) {
             return;

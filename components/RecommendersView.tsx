@@ -927,7 +927,7 @@ const RecommendersView: React.FC<RecommendersViewProps> = ({
                                             <td className="px-4 py-3 text-sm text-[#a1a1aa]">
                                                 <div>{formatLocalDate(recommender.deadline)}</div>
                                                 {recommender.lastRemindedDate && (
-                                                    <div className="text-[11px] text-[#71717a]">
+                                                    <div className="text-[11px] text-text-muted">
                                                         Reminded {formatLocalDate(recommender.lastRemindedDate)}
                                                     </div>
                                                 )}

@@ -72,7 +72,7 @@ describe('ImportModal wizard and entry points', () => {
           onImport={onOpenImport}
           viewMode="list"
           onViewChange={vi.fn()}
-          applications={[]}
+          applications={[makeExistingApp()]}
           onSearch={vi.fn()}
         />
         <ApplicationList
@@ -88,7 +88,7 @@ describe('ImportModal wizard and entry points', () => {
     );
 
     // Open from EmptyState
-    fireEvent.click(screen.getByRole('button', { name: 'Import CSV / JSON' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
     expect(onOpenImport).toHaveBeenCalledTimes(1);
 
     // Open from Header More menu

@@ -816,7 +816,7 @@ const App: React.FC = () => {
             className="mb-4 rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="flex items-start gap-2.5 text-sm text-red-200">
-              <span className="material-symbols-outlined text-red-400 text-[20px] shrink-0 mt-0.5">warning</span>
+              <MaterialIcon name="warning" className="text-red-400 text-[20px] shrink-0 mt-0.5" />
               <div>
                 <span className="font-semibold">Auto-save is paused until data recovery is resolved.</span>{' '}
                 <span className="text-red-200/80">
@@ -841,7 +841,7 @@ const App: React.FC = () => {
             className="mb-4 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 flex items-start sm:items-center justify-between gap-3"
           >
             <div className="flex items-start gap-2.5 text-sm text-amber-100">
-              <span className="material-symbols-outlined text-amber-400 text-[20px] shrink-0 mt-0.5">info</span>
+              <MaterialIcon name="info" className="text-amber-400 text-[20px] shrink-0 mt-0.5" />
               <div>
                 <span className="font-semibold">
                   Newer workspace format detected (v{storageRecovery.loadedVersion}).
@@ -857,7 +857,7 @@ const App: React.FC = () => {
               className="p-1 rounded-lg text-amber-300/80 hover:text-amber-100 hover:bg-amber-500/20 transition-colors shrink-0"
               aria-label="Dismiss compatibility warning"
             >
-              <span className="material-symbols-outlined text-[18px]">close</span>
+              <MaterialIcon name="close" className="text-[18px]" />
             </button>
           </div>
         )}

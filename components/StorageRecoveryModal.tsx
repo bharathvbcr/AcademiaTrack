@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { MaterialIcon } from './ApplicationFormUI';
 import { RecoverySnapshot } from '../types';
 import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 
@@ -89,7 +90,7 @@ const StorageRecoveryModal: React.FC<StorageRecoveryModalProps> = ({
         <div className="p-5 border-b border-[#27272a] flex items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0 text-amber-400">
-              <span className="material-symbols-outlined">shield_question</span>
+              <MaterialIcon name="shield_question" />
             </div>
             <div>
               <h2 id="storage-recovery-title" className="text-lg font-bold text-[#f4f4f5]">
@@ -107,7 +108,7 @@ const StorageRecoveryModal: React.FC<StorageRecoveryModalProps> = ({
               className="p-1.5 rounded-lg text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
               aria-label="Close recovery modal"
             >
-              <span className="material-symbols-outlined text-[20px]">close</span>
+              <MaterialIcon name="close" className="text-[20px]" />
             </button>
           )}
         </div>
@@ -117,7 +118,7 @@ const StorageRecoveryModal: React.FC<StorageRecoveryModalProps> = ({
           {/* Diagnostic summary */}
           <div className="rounded-xl bg-red-500/10 border border-red-500/25 p-3.5 text-sm">
             <div className="font-medium text-red-300 flex items-center gap-2">
-              <span className="material-symbols-outlined text-[18px]">error</span>
+              <MaterialIcon name="error" className="text-[18px]" />
               <span>{error || 'Stored data failed validation.'}</span>
             </div>
             {quarantinedSnapshot && (
@@ -181,7 +182,7 @@ const StorageRecoveryModal: React.FC<StorageRecoveryModalProps> = ({
                         <span>•</span>
                         <span>{formatBytes(snapshot.size)}</span>
                       </div>
-                      <div className="text-[11px] text-[#71717a] font-mono truncate mt-0.5">
+                      <div className="text-[11px] text-text-muted font-mono truncate mt-0.5">
                         {snapshot.id}
                       </div>
                     </div>
