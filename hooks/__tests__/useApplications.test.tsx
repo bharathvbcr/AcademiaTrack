@@ -230,9 +230,10 @@ describe('useApplications', () => {
   it('blocks persistence during quarantined startup even after mutations until resolved via restore or startFresh', async () => {
     localStorage.clear();
     const validDoc = {
-      version: 3,
+      version: 4,
       lastUpdated: '2026-01-01T00:00:00Z',
       applications: [{ ...createApplication(), id: 'saved-1', universityName: 'Berkeley' }],
+      recommenders: [],
     };
     localStorage.setItem('phd-applications__auto-backup', JSON.stringify(validDoc));
     localStorage.setItem('phd-applications', '{broken json');
@@ -272,32 +273,33 @@ describe('useApplications', () => {
     expect(result.current.applications[0].universityName).toBe('Berkeley');
   });
 
-  it('preserves v4 envelope, extra root keys, and unknown application fields when editing via desktopBridge', async () => {
+  it('preserves newer-version envelope, extra root keys, and unknown application fields when editing via desktopBridge', async () => {
     const loadDocument = vi.fn().mockResolvedValue({
       status: 'newer_version',
       document: {
-        version: 4,
+        version: 5,
         workspaceId: 'ws-future',
         lastUpdated: '2026-01-01T00:00:00Z',
         applications: [
-          { ...createApplication(), id: 'app-v4', universityName: 'Caltech', futureField: 'keep-me' },
+          { ...createApplication(), id: 'app-v5', universityName: 'Caltech', futureField: 'keep-me' },
         ],
+        recommenders: [],
       },
       envelope: {
-        version: 4,
+        version: 5,
         workspaceId: 'ws-future',
         lastUpdated: '2026-01-01T00:00:00Z',
       },
-      fingerprint: 'fp-v4-1',
-      loadedVersion: 4,
-      currentVersion: 3,
+      fingerprint: 'fp-v5-1',
+      loadedVersion: 5,
+      currentVersion: 4,
     });
     const saveDocument = vi.fn().mockResolvedValue({
-      fingerprint: 'fp-v4-2',
-      version: 4,
+      fingerprint: 'fp-v5-2',
+      version: 5,
       lastUpdated: '2026-01-02T00:00:00Z',
       envelope: {
-        version: 4,
+        version: 5,
         workspaceId: 'ws-future',
         lastUpdated: '2026-01-02T00:00:00Z',
       },
@@ -321,7 +323,7 @@ describe('useApplications', () => {
     });
 
     expect(result.current.storageRecovery.isNewerVersion).toBe(true);
-    expect(result.current.storageRecovery.loadedVersion).toBe(4);
+    expect(result.current.storageRecovery.loadedVersion).toBe(5);
     expect(result.current.applications).toHaveLength(1);
 
     act(() => {
@@ -338,10 +340,170 @@ describe('useApplications', () => {
 
     expect(saveDocument).toHaveBeenCalledTimes(1);
     const saveArg = saveDocument.mock.calls[0][0];
-    expect(saveArg.expectedFingerprint).toBe('fp-v4-1');
-    expect(saveArg.loadedVersion).toBe(4);
-    expect(saveArg.envelope).toMatchObject({ version: 4, workspaceId: 'ws-future' });
+    expect(saveArg.expectedFingerprint).toBe('fp-v5-1');
+    expect(saveArg.loadedVersion).toBe(5);
+    expect(saveArg.envelope).toMatchObject({ version: 5, workspaceId: 'ws-future' });
     expect(saveArg.applications[0].notes).toBe('Updated notes');
     expect((saveArg.applications[0] as any).futureField).toBe('keep-me');
+  });
+
+  it('migrates v3 localStorage payload to v4 and persists recommenders alongside applications', async () => {
+    localStorage.clear();
+    localStorage.setItem(
+      'phd-applications',
+      JSON.stringify({
+        version: 3,
+        lastUpdated: '2026-01-01T00:00:00Z',
+        applications: [
+          {
+            ...createApplication(),
+            id: 'app-1',
+            universityName: 'MIT',
+            recommenders: [
+              {
+                id: 'r-1',
+                name: 'Prof. Ada',
+                title: 'Professor',
+                email: 'ada@mit.edu',
+                relationship: 'Advisor',
+                status: 'Requested',
+                dateRequested: '2026-10-01',
+                dateSubmitted: null,
+                notes: '',
+              },
+            ],
+          },
+          {
+            ...createApplication(),
+            id: 'app-2',
+            universityName: 'Stanford',
+            recommenders: [
+              {
+                id: 'r-2',
+                name: 'Prof. Ada',
+                title: 'Professor',
+                email: 'ADA@MIT.EDU',
+                relationship: 'Advisor',
+                status: 'Not Started',
+                dateRequested: null,
+                dateSubmitted: null,
+                notes: '',
+              },
+            ],
+          },
+        ],
+      })
+    );
+
+    const { result } = renderHook(() => useApplications());
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.recommenders).toHaveLength(1);
+    expect(result.current.recommenders[0].applicationIds).toEqual(['app-1', 'app-2']);
+    expect(result.current.applications[0].recommenders?.[0].globalRecommenderId).toBe(
+      result.current.recommenders[0].id
+    );
+    expect(result.current.applications[1].recommenders?.[0].globalRecommenderId).toBe(
+      result.current.recommenders[0].id
+    );
+  });
+
+  it('updates a global recommender across all linked apps and undoes in one step', () => {
+    localStorage.clear();
+    const { result } = renderHook(() => useApplications());
+
+    let globalId = '';
+    act(() => {
+      result.current.addApplication({ ...createApplication(), universityName: 'MIT', programName: 'CS' });
+      result.current.addApplication({ ...createApplication(), universityName: 'Stanford', programName: 'CS' });
+      const created = result.current.addGlobalRecommender({
+        name: 'Dr. Grace Hopper',
+        title: 'Associate Professor',
+        institution: 'Yale',
+        email: 'grace@yale.edu',
+        relationship: 'Advisor',
+        notes: '',
+      });
+      globalId = created.id;
+    });
+
+    const appIds = result.current.applications.map(a => a.id);
+    let assigned = 0;
+    act(() => {
+      assigned = result.current.assignGlobalRecommenderToApplications(globalId, appIds);
+    });
+    expect(assigned).toBe(2);
+    expect(result.current.recommenders[0].applicationIds).toEqual(appIds);
+
+    // Edit global contact — should propagate to both apps immediately
+    act(() => {
+      result.current.updateGlobalRecommender({
+        ...result.current.recommenders[0],
+        title: 'Full Professor',
+        email: 'hopper@yale.edu',
+      });
+    });
+
+    expect(result.current.applications[0].recommenders?.[0].title).toBe('Full Professor');
+    expect(result.current.applications[0].recommenders?.[0].email).toBe('hopper@yale.edu');
+    expect(result.current.applications[1].recommenders?.[0].title).toBe('Full Professor');
+    expect(result.current.applications[1].recommenders?.[0].email).toBe('hopper@yale.edu');
+
+    // Undo in a single step
+    act(() => {
+      result.current.undo();
+    });
+
+    expect(result.current.recommenders[0].title).toBe('Associate Professor');
+    expect(result.current.applications[0].recommenders?.[0].email).toBe('grace@yale.edu');
+    expect(result.current.applications[1].recommenders?.[0].email).toBe('grace@yale.edu');
+  });
+
+  it('supports deleting a global recommender by unlinking or removing inline entries cleanly', () => {
+    localStorage.clear();
+    const { result } = renderHook(() => useApplications());
+
+    let globalId = '';
+    act(() => {
+      result.current.addApplication({ ...createApplication(), universityName: 'MIT', programName: 'CS' });
+      const created = result.current.addGlobalRecommender({
+        name: 'Dr. Alan Turing',
+        title: 'Professor',
+        institution: 'Cambridge',
+        email: 'alan@cam.ac.uk',
+        relationship: 'Mentor',
+        notes: '',
+      });
+      globalId = created.id;
+    });
+
+    act(() => {
+      result.current.assignGlobalRecommenderToApplications(globalId, [result.current.applications[0].id]);
+    });
+
+    // Unlink mode keeps inline recommender but clears globalRecommenderId
+    act(() => {
+      result.current.deleteGlobalRecommender(globalId, 'unlink');
+    });
+    expect(result.current.recommenders).toHaveLength(0);
+    expect(result.current.applications[0].recommenders).toHaveLength(1);
+    expect(result.current.applications[0].recommenders?.[0].globalRecommenderId).toBeUndefined();
+
+    // Undo restores link, then test remove mode
+    act(() => {
+      result.current.undo();
+    });
+    expect(result.current.recommenders).toHaveLength(1);
+    expect(result.current.applications[0].recommenders?.[0].globalRecommenderId).toBe(globalId);
+
+    act(() => {
+      result.current.deleteGlobalRecommender(globalId, 'remove');
+    });
+    expect(result.current.recommenders).toHaveLength(0);
+    expect(result.current.applications[0].recommenders).toHaveLength(0);
   });
 });

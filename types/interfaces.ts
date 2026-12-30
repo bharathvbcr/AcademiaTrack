@@ -96,8 +96,11 @@ export interface UniversityResult {
     domains: string[];
 }
 
+export type FerpaWaiverStatus = 'Waived' | 'Not Waived' | 'Unknown';
+
 export interface Recommender {
     id: string | number;
+    globalRecommenderId?: string;
     name: string;
     title: string;
     email: string;
@@ -105,6 +108,9 @@ export interface Recommender {
     status: RecommenderStatus;
     dateRequested: string | null;
     dateSubmitted: string | null;
+    lastRemindedDate?: string | null;
+    portalLink?: string;
+    ferpaWaiver?: FerpaWaiverStatus;
     notes: string;
 }
 
