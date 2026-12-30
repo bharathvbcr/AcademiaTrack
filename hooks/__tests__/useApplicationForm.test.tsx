@@ -1,6 +1,11 @@
-import { renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { useApplicationForm } from '../useApplicationForm';
+import { renderHook, act } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  useApplicationForm,
+  getApplicationDraftKey,
+  clearApplicationDraft,
+} from '../useApplicationForm';
+import { createDefaultApplication } from '../../utils/applicationDefaults';
 import {
   Application,
   ApplicationStatus,
@@ -12,7 +17,20 @@ import {
   TestStatus,
 } from '../../types';
 
+const makeApp = (overrides: Partial<Application> = {}): Application =>
+  createDefaultApplication({
+    id: 'app-123',
+    universityName: 'MIT',
+    programName: 'Computer Science',
+    programType: ProgramType.PhD,
+    ...overrides,
+  });
+
 describe('useApplicationForm', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+  });
+
   it('initializes with canonical defaults when opened for a new application', () => {
     const first = renderHook(() => useApplicationForm(true));
     const second = renderHook(() => useApplicationForm(true));
@@ -149,5 +167,138 @@ describe('useApplicationForm', () => {
     expect(result.current.isFacultyOpen).toEqual([false, false]);
     expect(result.current.isRecommenderOpen).toEqual([false]);
     expect(result.current.isScholarshipOpen).toEqual([false]);
+  });
+
+  it('starts clean and marks form dirty when a field changes', () => {
+    const { result } = renderHook(() => useApplicationForm(true));
+
+    expect(result.current.isDirty).toBe(false);
+    expect(result.current.hasDraft).toBe(false);
+
+    act(() => {
+      result.current.handleChange({
+        target: { name: 'universityName', value: 'Stanford University' },
+      } as React.ChangeEvent<HTMLInputElement>);
+    });
+
+    expect(result.current.isDirty).toBe(true);
+    const saved = window.sessionStorage.getItem(getApplicationDraftKey());
+    expect(saved).not.toBeNull();
+    expect(JSON.parse(saved!).universityName).toBe('Stanford University');
+
+    act(() => {
+      result.current.handleChange({
+        target: { name: 'universityName', value: '' },
+      } as React.ChangeEvent<HTMLInputElement>);
+    });
+
+    expect(result.current.isDirty).toBe(false);
+    expect(window.sessionStorage.getItem(getApplicationDraftKey())).toBeNull();
+  });
+
+  it('scopes drafts by application id and restores them on reopen', () => {
+    const app = makeApp();
+    const key = getApplicationDraftKey(app.id);
+
+    const { result, rerender } = renderHook(
+      ({ isOpen, applicationToEdit }) => useApplicationForm(isOpen, applicationToEdit),
+      { initialProps: { isOpen: true, applicationToEdit: app } }
+    );
+
+    expect(result.current.isDirty).toBe(false);
+
+    act(() => {
+      result.current.handleChange({
+        target: { name: 'department', value: 'EECS' },
+      } as React.ChangeEvent<HTMLInputElement>);
+    });
+
+    expect(result.current.isDirty).toBe(true);
+    expect(window.sessionStorage.getItem(key)).toContain('EECS');
+    expect(window.sessionStorage.getItem(getApplicationDraftKey())).toBeNull();
+
+    rerender({ isOpen: false, applicationToEdit: app });
+    rerender({ isOpen: true, applicationToEdit: app });
+
+    expect(result.current.hasDraft).toBe(true);
+    expect(result.current.isDirty).toBe(true);
+    expect(result.current.appData.department).toBe('EECS');
+  });
+
+  it('discardDraft restores baseline values and removes stored draft', () => {
+    const app = makeApp({ department: 'CS' });
+    const key = getApplicationDraftKey(app.id);
+
+    const { result } = renderHook(() => useApplicationForm(true, app));
+
+    act(() => {
+      result.current.handleChange({
+        target: { name: 'department', value: 'Physics' },
+      } as React.ChangeEvent<HTMLInputElement>);
+    });
+
+    expect(result.current.isDirty).toBe(true);
+    expect(window.sessionStorage.getItem(key)).not.toBeNull();
+
+    act(() => {
+      result.current.discardDraft();
+    });
+
+    expect(result.current.isDirty).toBe(false);
+    expect(result.current.hasDraft).toBe(false);
+    expect(result.current.appData.department).toBe('CS');
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+  });
+
+  it('clearDraft removes stored draft and prevents immediate re-persistence', () => {
+    const key = getApplicationDraftKey();
+    const { result } = renderHook(() => useApplicationForm(true));
+
+    act(() => {
+      result.current.handleChange({
+        target: { name: 'universityName', value: 'Harvard' },
+      } as React.ChangeEvent<HTMLInputElement>);
+    });
+
+    expect(window.sessionStorage.getItem(key)).not.toBeNull();
+
+    act(() => {
+      result.current.clearDraft();
+    });
+
+    expect(result.current.hasDraft).toBe(false);
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+  });
+
+  it('clearApplicationDraft removes draft for a specific application id', () => {
+    const key = getApplicationDraftKey('app-999');
+    window.sessionStorage.setItem(key, JSON.stringify({ universityName: 'Draft' }));
+
+    clearApplicationDraft('app-999');
+    expect(window.sessionStorage.getItem(key)).toBeNull();
+  });
+
+  it('tolerates sessionStorage quota and security errors without breaking editing', () => {
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    const getItemSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+
+    try {
+      const { result } = renderHook(() => useApplicationForm(true));
+      act(() => {
+        result.current.handleChange({
+          target: { name: 'universityName', value: 'Caltech' },
+        } as React.ChangeEvent<HTMLInputElement>);
+      });
+
+      expect(result.current.appData.universityName).toBe('Caltech');
+      expect(result.current.isDirty).toBe(true);
+    } finally {
+      setItemSpy.mockRestore();
+      getItemSpy.mockRestore();
+    }
   });
 });

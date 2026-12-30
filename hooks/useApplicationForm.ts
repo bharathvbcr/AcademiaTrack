@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
     Application,
     ApplicationStatus,
@@ -13,6 +13,74 @@ import { createDefaultApplication, ensureApplicationDefaults } from '../utils/ap
 import { todayLocalDateString } from '../utils/dateUtils';
 import { applyRecommenderStatusChange } from '../utils/recommenderUtils';
 
+export const getApplicationDraftKey = (id?: string): string =>
+    `academiatrack:draft:app:${id || 'new'}`;
+
+export const clearApplicationDraft = (id?: string): void => {
+    try {
+        window.sessionStorage.removeItem(getApplicationDraftKey(id));
+    } catch {
+        // Ignore storage errors in restricted environments
+    }
+};
+
+const readApplicationDraft = (key: string): Partial<Application> | null => {
+    try {
+        const raw = window.sessionStorage.getItem(key);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            window.sessionStorage.removeItem(key);
+            return null;
+        }
+        return parsed as Partial<Application>;
+    } catch {
+        return null;
+    }
+};
+
+const writeApplicationDraft = (key: string, data: Application): void => {
+    try {
+        window.sessionStorage.setItem(key, JSON.stringify(data));
+    } catch {
+        // Ignore quota or restricted storage errors so editing is never blocked
+    }
+};
+
+const removeApplicationDraftByKey = (key: string): void => {
+    try {
+        window.sessionStorage.removeItem(key);
+    } catch {
+        // Ignore storage errors
+    }
+};
+
+const normalizeApplication = (
+    applicationToEdit?: Application,
+    initialDeadline?: string | null,
+    initialStatus?: ApplicationStatus | string
+): Application => {
+    if (!applicationToEdit) {
+        return createDefaultApplication({
+            deadline: initialDeadline ?? null,
+            ...(initialStatus ? { status: initialStatus as ApplicationStatus } : {}),
+        });
+    }
+
+    const normalized = ensureApplicationDefaults(applicationToEdit);
+    const migratedFaculty = normalized.facultyContacts.map(f => ({
+        ...f,
+        contactStatus: f.contactStatus || FacultyContactStatus.NotContacted,
+        contactDate: f.contactDate || null
+    }));
+
+    return {
+        ...normalized,
+        currency: applicationToEdit.currency || normalized.currency || 'USD',
+        facultyContacts: migratedFaculty,
+    };
+};
+
 export const useApplicationForm = (
     isOpen: boolean,
     applicationToEdit?: Application,
@@ -20,48 +88,130 @@ export const useApplicationForm = (
     initialStatus?: ApplicationStatus | string
 ) => {
     const [appData, setAppData] = useState<Application>(() =>
-        createDefaultApplication({
-            deadline: initialDeadline ?? null,
-            ...(initialStatus ? { status: initialStatus as ApplicationStatus } : {}),
-        })
+        normalizeApplication(undefined, initialDeadline, initialStatus)
     );
     const [isFacultyOpen, setIsFacultyOpen] = useState<boolean[]>([]);
     const [isRecommenderOpen, setIsRecommenderOpen] = useState<boolean[]>([]);
     const [isScholarshipOpen, setIsScholarshipOpen] = useState<boolean[]>([]);
+    const [initialSnapshot, setInitialSnapshot] = useState<string>(() =>
+        JSON.stringify(normalizeApplication(undefined, initialDeadline, initialStatus))
+    );
+    const [hasDraft, setHasDraft] = useState<boolean>(false);
+    const [activeDraftKey, setActiveDraftKey] = useState<string | null>(null);
 
-    // Initialize form data
+    const initialAppRef = useRef<Application>(normalizeApplication(undefined, initialDeadline, initialStatus));
+    const suppressDraftPersistRef = useRef<boolean>(false);
+    const draftKey = getApplicationDraftKey(applicationToEdit?.id);
+
+    // Initialize form data and restore any saved sessionStorage draft
     useEffect(() => {
-        if (isOpen) {
-            if (applicationToEdit) {
-                const normalized = ensureApplicationDefaults(applicationToEdit);
-                const migratedFaculty = normalized.facultyContacts.map(f => ({
-                    ...f,
-                    contactStatus: f.contactStatus || FacultyContactStatus.NotContacted,
-                    contactDate: f.contactDate || null
-                }));
-
-                setAppData({
-                    ...normalized,
-                    currency: applicationToEdit.currency || normalized.currency || 'USD',
-                    facultyContacts: migratedFaculty,
-                });
-
-                setIsFacultyOpen(new Array(migratedFaculty.length).fill(false));
-                setIsRecommenderOpen(new Array(normalized.recommenders?.length || 0).fill(false));
-                setIsScholarshipOpen(new Array(normalized.scholarships?.length || 0).fill(false));
-            } else {
-                setAppData(
-                    createDefaultApplication({
-                        deadline: initialDeadline ?? null,
-                        ...(initialStatus ? { status: initialStatus as ApplicationStatus } : {}),
-                    })
-                );
-                setIsFacultyOpen([]);
-                setIsRecommenderOpen([]);
-                setIsScholarshipOpen([]);
-            }
+        if (!isOpen) {
+            setActiveDraftKey(null);
+            setHasDraft(false);
+            suppressDraftPersistRef.current = false;
+            return;
         }
-    }, [isOpen, applicationToEdit, initialDeadline, initialStatus]);
+
+        suppressDraftPersistRef.current = false;
+        const normalizedInitial = normalizeApplication(applicationToEdit, initialDeadline, initialStatus);
+        const snapshot = JSON.stringify(normalizedInitial);
+        initialAppRef.current = normalizedInitial;
+        setInitialSnapshot(snapshot);
+
+        const savedDraft = readApplicationDraft(draftKey);
+        if (savedDraft) {
+            const restored: Application = {
+                ...normalizedInitial,
+                ...savedDraft,
+                documents: {
+                    ...normalizedInitial.documents,
+                    ...(savedDraft.documents || {})
+                },
+                gre: {
+                    ...normalizedInitial.gre,
+                    ...(savedDraft.gre || {})
+                },
+                englishTest: {
+                    ...normalizedInitial.englishTest,
+                    ...(savedDraft.englishTest || {})
+                },
+                financialOffer: normalizedInitial.financialOffer
+                    ? {
+                        ...normalizedInitial.financialOffer,
+                        ...(savedDraft.financialOffer || {})
+                    }
+                    : savedDraft.financialOffer,
+                facultyContacts: Array.isArray(savedDraft.facultyContacts)
+                    ? savedDraft.facultyContacts
+                    : normalizedInitial.facultyContacts,
+                recommenders: Array.isArray(savedDraft.recommenders)
+                    ? savedDraft.recommenders
+                    : normalizedInitial.recommenders,
+                reminders: Array.isArray(savedDraft.reminders)
+                    ? savedDraft.reminders
+                    : normalizedInitial.reminders,
+                scholarships: Array.isArray(savedDraft.scholarships)
+                    ? savedDraft.scholarships
+                    : normalizedInitial.scholarships,
+                customFields: savedDraft.customFields && typeof savedDraft.customFields === 'object'
+                    ? savedDraft.customFields
+                    : normalizedInitial.customFields
+            };
+
+            const restoredSnapshot = JSON.stringify(restored);
+            if (restoredSnapshot !== snapshot) {
+                setAppData(restored);
+                setHasDraft(true);
+                setIsFacultyOpen(new Array(restored.facultyContacts.length).fill(false));
+                setIsRecommenderOpen(new Array(restored.recommenders?.length || 0).fill(false));
+                setIsScholarshipOpen(new Array(restored.scholarships?.length || 0).fill(false));
+                setActiveDraftKey(draftKey);
+                return;
+            }
+            removeApplicationDraftByKey(draftKey);
+        }
+
+        setAppData(normalizedInitial);
+        setHasDraft(false);
+        setIsFacultyOpen(new Array(normalizedInitial.facultyContacts.length).fill(false));
+        setIsRecommenderOpen(new Array(normalizedInitial.recommenders?.length || 0).fill(false));
+        setIsScholarshipOpen(new Array(normalizedInitial.scholarships?.length || 0).fill(false));
+        setActiveDraftKey(draftKey);
+    }, [isOpen, applicationToEdit, initialDeadline, initialStatus, draftKey]);
+
+    const isDirty = useMemo(
+        () => isOpen && activeDraftKey === draftKey && JSON.stringify(appData) !== initialSnapshot,
+        [isOpen, activeDraftKey, draftKey, appData, initialSnapshot]
+    );
+
+    // Persist dirty changes to sessionStorage; clear when edits return to clean
+    useEffect(() => {
+        if (!isOpen || activeDraftKey !== draftKey || suppressDraftPersistRef.current) {
+            return;
+        }
+        if (isDirty) {
+            writeApplicationDraft(draftKey, appData);
+        } else {
+            removeApplicationDraftByKey(draftKey);
+            setHasDraft(false);
+        }
+    }, [isOpen, activeDraftKey, draftKey, isDirty, appData]);
+
+    const clearDraft = useCallback(() => {
+        suppressDraftPersistRef.current = true;
+        removeApplicationDraftByKey(draftKey);
+        setHasDraft(false);
+    }, [draftKey]);
+
+    const discardDraft = useCallback(() => {
+        const baseline = initialAppRef.current;
+        removeApplicationDraftByKey(draftKey);
+        setHasDraft(false);
+        setAppData(baseline);
+        setIsFacultyOpen(new Array(baseline.facultyContacts.length).fill(false));
+        setIsRecommenderOpen(new Array(baseline.recommenders?.length || 0).fill(false));
+        setIsScholarshipOpen(new Array(baseline.scholarships?.length || 0).fill(false));
+    }, [draftKey]);
 
     const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
@@ -611,6 +761,10 @@ export const useApplicationForm = (
     return {
         appData,
         setAppData,
+        isDirty,
+        hasDraft,
+        discardDraft,
+        clearDraft,
         isFacultyOpen,
         setIsFacultyOpen,
         isRecommenderOpen,
