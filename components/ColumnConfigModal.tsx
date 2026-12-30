@@ -1,7 +1,7 @@
 import React, { useId, useState, useMemo } from 'react';
 import NativeDialog from './NativeDialog';
 import { useViewState, ViewMode } from '../hooks/useViewState';
-import { ToggleSwitch, MaterialIcon, formPrimaryBtnClass, formSecondaryBtnClass, formIconBtnClass, formCardClass, formMutedTextClass } from './ApplicationFormUI';
+import { ToggleSwitch, MaterialIcon, formPrimaryBtnClass, formSecondaryBtnClass, formIconBtnClass, formCardClass, formMutedTextClass, type IconName } from './ApplicationFormUI';
 
 interface ColumnConfigModalProps {
   isOpen: boolean;
@@ -10,7 +10,7 @@ interface ColumnConfigModalProps {
 }
 
 // Available columns for list view
-const AVAILABLE_COLUMNS = [
+const AVAILABLE_COLUMNS: Array<{ id: string; label: string; icon: IconName; defaultVisible: boolean }> = [
   { id: 'universityName', label: 'University Name', icon: 'school', defaultVisible: true },
   { id: 'programName', label: 'Program Name', icon: 'book', defaultVisible: true },
   { id: 'programType', label: 'Program Type', icon: 'category', defaultVisible: true },

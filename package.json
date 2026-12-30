@@ -15,7 +15,8 @@
   },
   "packageManager": "bun@1.4.2",
   "scripts": {
-    "ci:local": "bun run check:version && bun run typecheck && bun run test:run && bun run map:verify && bun run build",
+    "ci:local": "bun run check:version && bun run typecheck && bun run test:run && bun run map:verify && bun run build && bun run check:assets",
+    "check:assets": "node scripts/verify-dist-assets.mjs",
     "map:verify": "node scripts/verify-map-coverage.js",
     "map:status": "devmap status --json && bun run map:verify",
     "map:refresh": "devmap build --manifest && bun run graphify:hook-status && bun run map:verify",
@@ -46,7 +47,6 @@
     "canvas-confetti": "^1.9.4",
     "date-fns": "^4.4.0",
     "framer-motion": "^14.14.0",
-    "material-symbols": "^0.48.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",

@@ -37,7 +37,7 @@ interface HeaderProps {
 
 interface ViewIconButtonProps {
   mode: ViewMode;
-  icon: string;
+  icon: IconName;
   label: string;
   viewMode: ViewMode;
   onPointerDown: (event: React.PointerEvent<HTMLButtonElement>, mode: ViewMode) => void;
@@ -324,7 +324,7 @@ const Header: React.FC<HeaderProps> = ({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-3">
         <div className="flex items-center gap-3">
           <img
-            src="./AcademiaTrack.png"
+            src={appLogoUrl}
             alt="AcademiaTrack"
             className="w-10 h-10 object-contain"
           />

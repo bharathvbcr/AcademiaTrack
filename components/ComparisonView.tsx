@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { MaterialIcon } from './ApplicationFormUI';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Application } from '../types';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
@@ -42,7 +43,7 @@ const ComparisonView: React.FC<ComparisonViewProps> = ({
         return (
             <div className="liquid-glass-card p-6 rounded-3xl mb-0">
                 <div className="text-center py-8">
-                    <span className="material-symbols-outlined text-4xl text-[#a1a1aa] mb-4 block">compare_arrows</span>
+                    <MaterialIcon name="compare_arrows" className="text-4xl text-[#a1a1aa] mb-4 mx-auto block" />
                     <h3 className="text-lg font-semibold text-[#a1a1aa] mb-2">No Offers to Compare</h3>
                     <p className="text-[#a1a1aa]">
                         Mark applications as "Accepted" and add financial offer details to see a comparison.
@@ -56,7 +57,7 @@ const ComparisonView: React.FC<ComparisonViewProps> = ({
         <div className="liquid-glass-card p-6 rounded-3xl mb-0">
             <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-semibold text-[#f4f4f5] flex items-center gap-2">
-                    <span className="material-symbols-outlined">compare_arrows</span>
+                    <MaterialIcon name="compare_arrows" />
                     Accepted Offers Comparison
                 </h2>
                 <button
@@ -65,9 +66,7 @@ const ComparisonView: React.FC<ComparisonViewProps> = ({
                     aria-controls="comparison-view-content"
                     className="flex items-center gap-2 text-sm font-medium text-[#a1a1aa] hover:text-[#f4f4f5] transition-colors"
                 >
-                    <span className="material-symbols-outlined text-lg" aria-hidden="true">
-                        {showView ? 'expand_less' : 'expand_more'}
-                    </span>
+                    <MaterialIcon name={showView ? 'expand_less' : 'expand_more'} className="text-lg" aria-hidden="true" />
                     {showView ? 'Hide' : 'Show'}
                 </button>
             </div>

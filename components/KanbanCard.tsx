@@ -1,4 +1,5 @@
 import React from 'react';
+import { MaterialIcon } from './ApplicationFormUI';
 import { Draggable, DraggableProvided, DraggableStateSnapshot } from '@hello-pangea/dnd';
 import { Application } from '../types';
 import { getDeadlineInfo } from '../constants';
@@ -85,7 +86,7 @@ export const KanbanCardView: React.FC<KanbanCardViewProps> = ({
           )}
           {application.isPinned && (
             <span className="text-[#a1a1aa] mr-1 inline-block align-text-bottom shrink-0" aria-hidden="true">
-              <span className="material-symbols-outlined text-sm">push_pin</span>
+              <MaterialIcon name="push_pin" className="text-sm" />
             </span>
           )}
           <InteractiveCardPrimaryButton
@@ -108,7 +109,7 @@ export const KanbanCardView: React.FC<KanbanCardViewProps> = ({
               title="Delete"
               aria-label={`Delete ${application.universityName}`}
             >
-              <span className="material-symbols-outlined text-sm" aria-hidden="true">delete</span>
+              <MaterialIcon name="delete" className="text-sm" aria-hidden="true" />
             </button>
           )}
           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 max-sm:opacity-100 transition-opacity">
@@ -120,7 +121,7 @@ export const KanbanCardView: React.FC<KanbanCardViewProps> = ({
                 title="Duplicate"
                 aria-label="Duplicate application"
               >
-                <span className="material-symbols-outlined text-sm" aria-hidden="true">content_copy</span>
+                <MaterialIcon name="content_copy" className="text-sm" aria-hidden="true" />
               </button>
             )}
             {onUpdate && (
@@ -134,7 +135,7 @@ export const KanbanCardView: React.FC<KanbanCardViewProps> = ({
                 title={application.isPinned ? 'Unpin' : 'Pin to top'}
                 aria-label={application.isPinned ? 'Unpin' : 'Pin to top'}
               >
-                <span className="material-symbols-outlined text-sm" aria-hidden="true">push_pin</span>
+                <MaterialIcon name="push_pin" className="text-sm" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -147,7 +148,7 @@ export const KanbanCardView: React.FC<KanbanCardViewProps> = ({
       <div className="flex justify-between items-center text-xs gap-1">
         {application.tags && application.tags.length > 0 && (
           <span className="text-xs text-[#f4f4f5]" title={application.tags.join(', ')}>
-            <span className="material-symbols-outlined text-xs" aria-hidden="true">sell</span>
+            <MaterialIcon name="sell" className="text-xs" aria-hidden="true" />
           </span>
         )}
         {deadlineDate ? (
@@ -162,7 +163,7 @@ export const KanbanCardView: React.FC<KanbanCardViewProps> = ({
           title={`Drag ${application.universityName}`}
           aria-label={`Drag ${application.universityName}`}
         >
-          <span className="material-symbols-outlined text-sm block" aria-hidden="true">drag_indicator</span>
+          <MaterialIcon name="drag_indicator" className="text-sm block" aria-hidden="true" />
         </button>
       </div>
     </InteractiveCard>

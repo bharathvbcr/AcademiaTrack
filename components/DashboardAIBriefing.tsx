@@ -142,7 +142,7 @@ const DashboardAIBriefing: React.FC<DashboardAIBriefingProps> = ({
                                                 </div>
                                             ) : (
                                                 <span className="inline-flex items-center gap-2 text-text-muted text-sm">
-                                                    <span className="material-symbols-outlined animate-spin text-sm">progress_activity</span>
+                                                    <MaterialIcon name="progress_activity" className="animate-spin text-sm" />
                                                     Reading your portfolio…
                                                 </span>
                                             )}

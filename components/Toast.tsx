@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Toast as ToastType } from '../hooks/useToast';
+import { MaterialIcon, type IconName } from './ApplicationFormUI';
 
 interface ToastProps {
   toast: ToastType;
@@ -67,7 +68,7 @@ const Toast: React.FC<ToastProps> = ({ toast, onRemove }) => {
     onRemove(toast.id);
   };
 
-  const getIcon = () => {
+  const getIcon = (): IconName => {
     switch (toast.type) {
       case 'success':
         return 'check_circle';
@@ -112,9 +113,7 @@ const Toast: React.FC<ToastProps> = ({ toast, onRemove }) => {
       role="alert"
       aria-live="polite"
     >
-      <span className={`material-symbols-outlined flex-shrink-0 ${style.icon}`}>
-        {getIcon()}
-      </span>
+      <MaterialIcon name={getIcon()} className={`flex-shrink-0 text-xl ${style.icon}`} />
       <div className="flex-1 min-w-0">
         {toast.title && (
           <h4 className="font-semibold text-sm mb-1">{toast.title}</h4>
@@ -136,7 +135,7 @@ const Toast: React.FC<ToastProps> = ({ toast, onRemove }) => {
         className="flex-shrink-0 p-1 rounded hover:bg-white/10 transition-colors"
         aria-label={`Dismiss ${toast.type} notification: ${toast.message}`}
       >
-        <span className="material-symbols-outlined text-sm" aria-hidden="true">close</span>
+        <MaterialIcon name="close" className="text-sm" aria-hidden="true" />
       </button>
     </motion.div>
   );

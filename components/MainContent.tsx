@@ -1,4 +1,5 @@
 import React, { Suspense, lazy } from 'react';
+import { MaterialIcon } from './ApplicationFormUI';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Application, ApplicationStatus, GlobalRecommender } from '../types';
 import { SortConfig, SortKey } from '../hooks/useSortAndFilter';
@@ -285,7 +286,7 @@ const MainContent: React.FC<MainContentProps> = ({
             {sampleCount > 0 && onRemoveSampleData && (
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-sm">
                     <div className="flex items-center gap-2.5 text-amber-200">
-                        <span className="material-symbols-outlined text-lg text-amber-400">science</span>
+                        <MaterialIcon name="science" className="text-lg text-amber-400" />
                         <span>
                             <strong>Sample workspace active:</strong> {sampleCount} sample application{sampleCount === 1 ? '' : 's'} tagged &ldquo;Sample Data&rdquo;. Removing sample data will keep your manually added programs.
                         </span>
@@ -303,7 +304,7 @@ const MainContent: React.FC<MainContentProps> = ({
             {viewMode !== 'list' && applications.length > 0 && (
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 liquid-glass-card rounded-xl text-sm">
                     <span className="font-medium text-[#f4f4f5] flex items-center gap-2">
-                        <span className="material-symbols-outlined text-base text-accent-text">view_module</span>
+                        <MaterialIcon name="view_module" className="text-base text-accent-text" />
                         {viewLabels[viewMode]} view
                     </span>
                     <span className="text-[#a1a1aa]">

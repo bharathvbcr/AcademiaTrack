@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { MaterialIcon } from './ApplicationFormUI';
 import {
     format,
     startOfMonth,
@@ -234,7 +235,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                             aria-label="Previous month"
                             className="p-2 rounded-full hover:bg-[#27272a] text-[#a1a1aa] hover:text-[#f4f4f5] transition-colors"
                         >
-                            <span className="material-symbols-outlined" aria-hidden="true">chevron_left</span>
+                            <MaterialIcon name="chevron_left" aria-hidden="true" />
                         </button>
                         <button
                             type="button"
@@ -249,7 +250,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                             aria-label="Next month"
                             className="p-2 rounded-full hover:bg-[#27272a] text-[#a1a1aa] hover:text-[#f4f4f5] transition-colors"
                         >
-                            <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+                            <MaterialIcon name="chevron_right" aria-hidden="true" />
                         </button>
                     </div>
                 </div>
@@ -338,12 +339,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                                 <span className={`text-sm font-semibold ${isTodayDate ? 'text-accent-text' : isCurrentMonth ? 'text-[#f4f4f5]' : 'text-[#a1a1aa]'}`}>
                                     {format(day, 'd')}
                                 </span>
-                                <span
-                                    aria-hidden="true"
-                                    className="material-symbols-outlined text-xs text-[#71717a] opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity"
-                                >
-                                    add
-                                </span>
+                                <MaterialIcon name="add" className="text-xs text-[#71717a] opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity" aria-hidden="true" />
                             </div>
 
                             <div className="flex-1 overflow-y-auto custom-scrollbar space-y-1 min-h-0">
@@ -402,7 +398,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                                 aria-label="Close schedule action popover"
                                 className="p-1.5 rounded-lg text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
                             >
-                                <span className="material-symbols-outlined text-lg" aria-hidden="true">close</span>
+                                <MaterialIcon name="close" className="text-lg" aria-hidden="true" />
                             </button>
                         </div>
 
@@ -413,7 +409,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                                 className="w-full flex items-center justify-between px-4 py-3 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white font-medium text-sm transition-colors"
                             >
                                 <span className="flex items-center gap-2">
-                                    <span className="material-symbols-outlined text-lg" aria-hidden="true">add_circle</span>
+                                    <MaterialIcon name="add_circle" className="text-lg" aria-hidden="true" />
                                     New Application with Deadline
                                 </span>
                                 <span className="text-xs opacity-90">{selectedDate}</span>

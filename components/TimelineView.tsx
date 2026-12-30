@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { MaterialIcon } from './ApplicationFormUI';
 import { Application, ApplicationStatus } from '../types';
 import { STATUS_COLORS } from '../constants';
 import { formatLocalDate, parseLocalDate } from '../utils/dateUtils';
@@ -98,7 +99,7 @@ const TimelineView: React.FC<TimelineViewProps> = ({ applications, onEdit }) => 
     if (applications.length === 0) {
         return (
             <div className="flex flex-col items-center justify-center h-64 text-[#a1a1aa]/70">
-                <span className="material-symbols-outlined text-4xl mb-2">timeline</span>
+                <MaterialIcon name="timeline" className="text-4xl mb-2" />
                 <p>No applications to display on timeline.</p>
             </div>
         );
