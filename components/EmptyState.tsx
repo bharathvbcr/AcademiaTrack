@@ -9,7 +9,10 @@ interface EmptyStateProps {
   onAction?: () => void;
   secondaryActionLabel?: string;
   onSecondaryAction?: () => void;
+  tertiaryActionLabel?: string;
+  onTertiaryAction?: () => void;
   tips?: string[];
+  compact?: boolean;
 }
 
 export const EmptyState: React.FC<EmptyStateProps> = ({
@@ -20,17 +23,20 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   onAction,
   secondaryActionLabel,
   onSecondaryAction,
+  tertiaryActionLabel,
+  onTertiaryAction,
   tips,
+  compact = false,
 }) => {
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.3 }}
-      className="text-center py-16 px-6 liquid-glass-card rounded-3xl"
+      className={`text-center ${compact ? 'py-12 px-6 max-w-2xl mx-auto' : 'py-16 px-6'} liquid-glass-card rounded-3xl`}
     >
-      <div className="liquid-glass h-20 w-20 rounded-full flex items-center justify-center mx-auto mb-6">
-        <span className={`material-symbols-outlined text-4xl text-[#a1a1aa]`}>
+      <div className={`liquid-glass ${compact ? 'h-16 w-16 mb-5' : 'h-20 w-20 mb-6'} rounded-full flex items-center justify-center mx-auto`}>
+        <span className={`material-symbols-outlined ${compact ? 'text-3xl' : 'text-4xl'} text-[#a1a1aa]`}>
           {icon}
         </span>
       </div>
@@ -41,22 +47,33 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         {message}
       </p>
       
-      {(actionLabel || secondaryActionLabel) && (
-        <div className="flex flex-col sm:flex-row gap-3 justify-center items-center">
+      {(actionLabel || secondaryActionLabel || tertiaryActionLabel) && (
+        <div className="flex flex-wrap gap-3 justify-center items-center">
           {actionLabel && onAction && (
             <button
+              type="button"
               onClick={onAction}
-              className="px-6 py-2 bg-[#dc2626] text-white rounded-lg hover:bg-[#b91c1c] focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:ring-offset-2 transition-colors font-medium"
+              className="px-5 py-2 bg-[#dc2626] text-white rounded-lg hover:bg-[#b91c1c] focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:ring-offset-2 focus:ring-offset-[#09090b] transition-colors font-medium"
             >
               {actionLabel}
             </button>
           )}
           {secondaryActionLabel && onSecondaryAction && (
             <button
+              type="button"
               onClick={onSecondaryAction}
-              className="px-6 py-2 border border-[#27272a] text-[#f4f4f5] rounded-lg hover:bg-[#27272a] focus:outline-none focus:ring-2 focus:ring-[#f4f4f5] focus:ring-offset-2 transition-colors font-medium"
+              className="px-5 py-2 border border-[#27272a] bg-[#18181b] text-[#f4f4f5] rounded-lg hover:bg-[#27272a] focus:outline-none focus:ring-2 focus:ring-[#f4f4f5] focus:ring-offset-2 focus:ring-offset-[#09090b] transition-colors font-medium"
             >
               {secondaryActionLabel}
+            </button>
+          )}
+          {tertiaryActionLabel && onTertiaryAction && (
+            <button
+              type="button"
+              onClick={onTertiaryAction}
+              className="px-5 py-2 border border-[#27272a] bg-[#18181b] text-[#f4f4f5] rounded-lg hover:bg-[#27272a] focus:outline-none focus:ring-2 focus:ring-[#f4f4f5] focus:ring-offset-2 focus:ring-offset-[#09090b] transition-colors font-medium"
+            >
+              {tertiaryActionLabel}
             </button>
           )}
         </div>

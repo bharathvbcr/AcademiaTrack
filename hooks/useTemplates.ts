@@ -1,6 +1,10 @@
-import { useState, useCallback } from 'react';
-import { Application, ProgramType, ApplicationStatus, DocumentStatus, TestStatus, ApplicationFeeWaiverStatus } from '../types';
-import { useLocalStorage } from './useLocalStorage';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Application, ProgramType, DocumentStatus, TestStatus, ApplicationFeeWaiverStatus } from '../types';
+import { readJsonFromStorage, writeJsonToStorageOrThrow } from '../utils/browserStorage';
+
+const TEMPLATES_STORAGE_KEY = 'application-templates';
+type TemplateListener = (next: ApplicationTemplate[]) => void;
+const templateListeners = new Set<TemplateListener>();
 
 export interface ApplicationTemplate {
   id: string;
@@ -66,7 +70,30 @@ const defaultTemplates: ApplicationTemplate[] = [
 ];
 
 export const useTemplates = () => {
-  const [templates, setTemplates] = useLocalStorage<ApplicationTemplate[]>('application-templates', defaultTemplates);
+  const [templates, setTemplatesState] = useState<ApplicationTemplate[]>(() => {
+    const stored = readJsonFromStorage<ApplicationTemplate[]>(TEMPLATES_STORAGE_KEY);
+    return stored ?? defaultTemplates;
+  });
+  const templatesRef = useRef<ApplicationTemplate[]>(templates);
+  templatesRef.current = templates;
+
+  useEffect(() => {
+    const listener: TemplateListener = (next) => {
+      templatesRef.current = next;
+      setTemplatesState(next);
+    };
+    templateListeners.add(listener);
+    return () => {
+      templateListeners.delete(listener);
+    };
+  }, []);
+
+  const setTemplates = useCallback((updater: React.SetStateAction<ApplicationTemplate[]>) => {
+    const next = updater instanceof Function ? updater(templatesRef.current) : updater;
+    writeJsonToStorageOrThrow(TEMPLATES_STORAGE_KEY, next);
+    templatesRef.current = next;
+    templateListeners.forEach(listener => listener(next));
+  }, []);
 
   const createTemplate = useCallback((name: string, description: string, defaultValues: Partial<Application>) => {
     const newTemplate: ApplicationTemplate = {

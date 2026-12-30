@@ -26,6 +26,7 @@ import { ApplicationSearchIndexWrapper } from './utils/searchIndexWrapper';
 import { DESKTOP_BRIDGE_READY_EVENT, isDesktopRuntime } from './lib/desktopBridge';
 import { planUniversityRename, planUniversityStatus, universityKey } from './utils/universityBatch';
 import { todayLocalDateString } from './utils/dateUtils';
+import { createSampleApplications, isSampleApplication } from './utils/sampleApplications';
 import { STATUS_LABELS, TAG_REMOVE_PREFIX } from './constants';
 
 import Header from './components/Header';
@@ -33,6 +34,7 @@ import TitleBar from './components/TitleBar';
 import ConfirmationModal from './components/ConfirmationModal';
 import UniversityNameDialog from './components/UniversityNameDialog';
 import MainContent from './components/MainContent';
+import OnboardingWizard from './components/OnboardingWizard';
 import CommandPalette from './components/CommandPalette';
 import LoadingSpinner from './components/LoadingSpinner';
 import StorageRecoveryModal from './components/StorageRecoveryModal';
@@ -70,6 +72,7 @@ const App: React.FC = () => {
   const {
     applications,
     recommenders,
+    isLoaded,
     addApplication,
     updateApplication,
     deleteApplications,
@@ -252,6 +255,18 @@ const App: React.FC = () => {
 
   const [defaultProgramType, setDefaultProgramType] = useLocalStorage<ProgramType>('default-program-type', ProgramType.PhD);
   const [viewMode, setViewMode] = useLocalStorage<ViewMode>('view-mode', 'list');
+  const [onboardingCompleted, setOnboardingCompleted] = useLocalStorage<boolean>('onboarding-completed', false);
+  const [isOnboardingOpen, setIsOnboardingOpen] = React.useState(false);
+  const onboardingAutoCheckedRef = useRef(false);
+  const globalImportInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isLoaded || onboardingAutoCheckedRef.current) return;
+    onboardingAutoCheckedRef.current = true;
+    if (applications.length === 0 && !onboardingCompleted) {
+      setIsOnboardingOpen(true);
+    }
+  }, [isLoaded, applications.length, onboardingCompleted]);
 
   const { confirmation, showConfirmation, closeConfirmation } = useConfirmation();
 
@@ -695,6 +710,54 @@ const App: React.FC = () => {
     showToast('success', 'Application captured successfully!', 'Quick Capture');
   }, [executeRules, addApplication, showToast]);
 
+  const handleOpenQuickCaptureModal = useCallback(() => {
+    setQuickCaptureText('');
+    setIsQuickCaptureOpen(true);
+  }, []);
+
+  const handleTriggerImport = useCallback(() => {
+    globalImportInputRef.current?.click();
+  }, []);
+
+  const handleOnboardingAddApplication = useCallback((app: Application) => {
+    const updates = executeRules(app, 'application_created');
+    const finalApp = updates ? { ...app, ...updates } : app;
+    addApplication(finalApp);
+    showToast('success', `Added ${app.universityName} — ${app.programName}`);
+  }, [executeRules, addApplication, showToast]);
+
+  const handleLoadSampleData = useCallback(() => {
+    if (applications.some(isSampleApplication)) {
+      showToast('info', 'Sample workspace is already loaded.');
+      return;
+    }
+    const samples = createSampleApplications(defaultProgramType);
+    mergeApplications(samples);
+    showToast('success', `Loaded ${samples.length} sample applications tagged "Sample Data".`, 'Sample Workspace');
+  }, [applications, defaultProgramType, mergeApplications, showToast]);
+
+  const handleRemoveSampleData = useCallback(() => {
+    const sampleIds = applications.filter(isSampleApplication).map(app => app.id);
+    if (sampleIds.length === 0) return;
+    removeApplications(sampleIds);
+  }, [applications, removeApplications]);
+
+  const handleSkipOnboarding = useCallback(() => {
+    setOnboardingCompleted(true);
+    setIsOnboardingOpen(false);
+  }, [setOnboardingCompleted]);
+
+  const handleCompleteOnboarding = useCallback((preferredView: 'list' | 'kanban') => {
+    setViewMode(preferredView);
+    setOnboardingCompleted(true);
+    setIsOnboardingOpen(false);
+    showToast('success', 'Workspace setup complete!');
+  }, [setViewMode, setOnboardingCompleted, showToast]);
+
+  const handleRestartOnboarding = useCallback(() => {
+    setIsOnboardingOpen(true);
+  }, []);
+
   const handleAddNew = useCallback(() => openModal(null), [openModal]);
   const handleShowHelp = useCallback(() => setIsHelpOpen(true), []);
   const handleCloseHelp = useCallback(() => setIsHelpOpen(false), []);
@@ -748,6 +811,7 @@ const App: React.FC = () => {
           onRedo={redo}
           canUndo={canUndo}
           canRedo={canRedo}
+          isOnboardingActive={isOnboardingOpen}
         />
 
         {storageRecovery.isQuarantined && !storageRecovery.isRecoveryModalOpen && (
@@ -802,49 +866,69 @@ const App: React.FC = () => {
           </div>
         )}
 
-        <BulkSelectionProvider value={{
-          isSelectionMode,
-          selectedIds,
-          onToggleSelection: toggleSelection,
-          onEnterSelectionMode: toggleSelectionMode,
-        }}>
-          <ApplicationActionsProvider value={{
-            openModal,
-            requestDelete,
-            requestDeleteUniversity,
-            requestRenameUniversity,
-            requestSetUniversityStatus,
-            updateApplication,
-            duplicateApplication,
-            openImportModal: handleOpenImport,
+        {isOnboardingOpen ? (
+          <OnboardingWizard
+            defaultProgramType={defaultProgramType}
+            onSetDefaultProgramType={setDefaultProgramType}
+            applications={applications}
+            initialViewMode={viewMode}
+            onAddApplication={handleOnboardingAddApplication}
+            onOpenQuickCapture={handleOpenQuickCaptureModal}
+            onTriggerImport={handleOpenImport}
+            onLoadSampleData={handleLoadSampleData}
+            onRemoveSampleData={handleRemoveSampleData}
+            onSkip={handleSkipOnboarding}
+            onComplete={handleCompleteOnboarding}
+            hasOpenChildModal={isQuickCaptureOpen || confirmation.isOpen || settingsOpen || isHelpOpen || isModalOpen || isImportModalOpen}
+          />
+        ) : (
+          <BulkSelectionProvider value={{
+            isSelectionMode,
+            selectedIds,
+            onToggleSelection: toggleSelection,
+            onEnterSelectionMode: toggleSelectionMode,
           }}>
-            <MainContent
-              viewMode={viewMode}
-              applications={applications}
-              filteredAndSortedApplications={finalFilteredApplications}
-              sortConfig={sortConfig}
-              requestSort={requestSort}
-              searchQuery={searchQuery}
-              hasActiveAdvancedSearch={advancedSearchState.active || Boolean(activeFilter)}
-              setSearchQuery={setSearchQuery}
-              handleDragEnd={handleDragEnd}
-              selectedCount={selectedCount}
-              toggleSelectionMode={toggleSelectionMode}
-              selectAll={selectAll}
-              clearSelection={clearSelection}
-              onBulkStatusChange={handleBulkStatusChange}
-              onBulkDelete={handleBulkDelete}
-              onBulkCompare={handleBulkCompare}
-              ai={ai}
-              onConfigureAI={handleOpenAISettings}
-              globalRecommenders={recommenders}
-              addGlobalRecommender={addGlobalRecommender}
-              updateGlobalRecommender={updateGlobalRecommender}
-              deleteGlobalRecommender={deleteGlobalRecommender}
-              assignGlobalRecommenderToApplications={assignGlobalRecommenderToApplications}
-            />
-          </ApplicationActionsProvider>
-        </BulkSelectionProvider>
+            <ApplicationActionsProvider value={{
+              openModal,
+              requestDelete,
+              requestDeleteUniversity,
+              requestRenameUniversity,
+              requestSetUniversityStatus,
+              updateApplication,
+              duplicateApplication,
+              openImportModal: handleOpenImport,
+            }}>
+              <MainContent
+                viewMode={viewMode}
+                applications={applications}
+                filteredAndSortedApplications={finalFilteredApplications}
+                sortConfig={sortConfig}
+                requestSort={requestSort}
+                searchQuery={searchQuery}
+                hasActiveAdvancedSearch={advancedSearchState.active || Boolean(activeFilter)}
+                setSearchQuery={setSearchQuery}
+                handleDragEnd={handleDragEnd}
+                selectedCount={selectedCount}
+                toggleSelectionMode={toggleSelectionMode}
+                selectAll={selectAll}
+                clearSelection={clearSelection}
+                onBulkStatusChange={handleBulkStatusChange}
+                onBulkDelete={handleBulkDelete}
+                onBulkCompare={handleBulkCompare}
+                ai={ai}
+                onConfigureAI={handleOpenAISettings}
+                globalRecommenders={recommenders}
+                addGlobalRecommender={addGlobalRecommender}
+                updateGlobalRecommender={updateGlobalRecommender}
+                deleteGlobalRecommender={deleteGlobalRecommender}
+                assignGlobalRecommenderToApplications={assignGlobalRecommenderToApplications}
+                onQuickCapture={handleOpenQuickCaptureModal}
+                onImportClick={handleOpenImport}
+                onRemoveSampleData={handleRemoveSampleData}
+              />
+            </ApplicationActionsProvider>
+          </BulkSelectionProvider>
+        )}
 
 
       </div>
@@ -888,6 +972,7 @@ const App: React.FC = () => {
         <HelpModal
           isOpen={isHelpOpen}
           onClose={handleCloseHelp}
+          onRestartOnboarding={handleRestartOnboarding}
         />
       </Suspense>
 
@@ -931,6 +1016,7 @@ const App: React.FC = () => {
             onOpenViewPresets={handleOpenViewPresets}
             initialTab={settingsTab}
             ai={ai}
+            onRestartOnboarding={handleRestartOnboarding}
           />
         )}
       </Suspense>

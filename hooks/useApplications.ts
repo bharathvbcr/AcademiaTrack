@@ -761,6 +761,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
   return {
     applications,
     recommenders,
+    isLoaded,
     addApplication,
     updateApplication,
     deleteApplication,
