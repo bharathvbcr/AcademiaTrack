@@ -11,20 +11,22 @@ const countIssues = (result: ValidationResult) =>
   result.errors.length + result.warnings.length + result.info.length;
 
 const DataValidationPanel: React.FC<DataValidationPanelProps> = ({ applications }) => {
-  const { validateAll, detectDuplicates, getCompletenessStats } = useDataValidation(applications);
+  const { validationResults, duplicates, completenessStats } = useDataValidation(applications);
   const [expanded, setExpanded] = useState(false);
 
-  const validation = useMemo(() => validateAll(), [validateAll]);
-  const duplicates = useMemo(() => detectDuplicates(), [detectDuplicates]);
-  const stats = useMemo(() => getCompletenessStats(), [getCompletenessStats]);
-  const resultsWithIssues = validation.filter(result => countIssues(result) > 0);
+  const resultsWithIssues = useMemo(
+    () => validationResults.filter(result => countIssues(result) > 0),
+    [validationResults]
+  );
+  const appById = useMemo(
+    () => (expanded ? new Map(applications.map(app => [app.id, app])) : new Map<string, Application>()),
+    [applications, expanded]
+  );
   const hasIssues = resultsWithIssues.length > 0 || duplicates.length > 0;
 
   if (!applications.length || !hasIssues) {
     return null;
   }
-
-  const appById = new Map(applications.map(app => [app.id, app]));
 
   return (
     <section className="my-6 rounded-xl border border-[#27272a] bg-[#18181b]/80 p-4 text-[#f4f4f5]">
@@ -41,12 +43,12 @@ const DataValidationPanel: React.FC<DataValidationPanelProps> = ({ applications 
           <div>
             <h2 className="text-base font-semibold">Data Validation</h2>
             <p className="text-sm text-[#a1a1aa]">
-              {stats.errorCount} with errors, {stats.warningCount} with warnings, {stats.incompleteCount} incomplete, {duplicates.length} duplicate group{duplicates.length === 1 ? '' : 's'}
+              {completenessStats.errorCount} with errors, {completenessStats.warningCount} with warnings, {completenessStats.incompleteCount} incomplete, {duplicates.length} duplicate group{duplicates.length === 1 ? '' : 's'}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-sm text-[#a1a1aa]">{stats.averageCompleteness}% complete</span>
+          <span className="text-sm text-[#a1a1aa]">{completenessStats.averageCompleteness}% complete</span>
           <MaterialIcon name={expanded ? 'expand_less' : 'expand_more'} className="text-[#a1a1aa]" aria-hidden="true" />
         </div>
       </button>
@@ -92,4 +94,4 @@ const DataValidationPanel: React.FC<DataValidationPanelProps> = ({ applications 
   );
 };
 
-export default DataValidationPanel;
+export default React.memo(DataValidationPanel);
