@@ -7,6 +7,7 @@ import {
     ScholarshipStatus
 } from '../types';
 import { createDefaultApplication, ensureApplicationDefaults } from '../utils/applicationDefaults';
+import { todayLocalDateString } from '../utils/dateUtils';
 
 export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Application) => {
     const [appData, setAppData] = useState<Application>(() => createDefaultApplication());
@@ -71,7 +72,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
             } else if (field === 'status') {
                 doc.status = value;
                 if (value === DocumentStatus.Submitted && !doc.submitted) {
-                    doc.submitted = new Date().toISOString().split('T')[0];
+                    doc.submitted = todayLocalDateString();
                 } else if (value !== DocumentStatus.Submitted) {
                     doc.submitted = null;
                 }
@@ -163,7 +164,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
                 const newStatus = value as FacultyContactStatus;
                 facultyToUpdate.contactStatus = newStatus;
                 if (newStatus === FacultyContactStatus.NotContacted) facultyToUpdate.contactDate = null;
-                else if (!facultyToUpdate.contactDate) facultyToUpdate.contactDate = new Date().toISOString().split('T')[0];
+                else if (!facultyToUpdate.contactDate) facultyToUpdate.contactDate = todayLocalDateString();
             } else (facultyToUpdate as any)[name] = value;
             updatedFaculty[index] = facultyToUpdate;
             return { ...prev, facultyContacts: updatedFaculty };
@@ -446,7 +447,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
         if (!text || !text.trim()) return;
         setAppData(prev => ({
             ...prev,
-            reminders: [...(prev.reminders || []), { id: crypto.randomUUID(), text: text.trim(), date: new Date().toISOString().split('T')[0], completed: false }]
+            reminders: [...(prev.reminders || []), { id: crypto.randomUUID(), text: text.trim(), date: todayLocalDateString(), completed: false }]
         }));
     }, []);
 

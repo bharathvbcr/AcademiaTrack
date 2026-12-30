@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useLocalStorage } from './useLocalStorage';
 import { Application } from '../types';
 import { AutomationRule, AutomationExecutionLog, AutomationCondition, TriggerData } from '../types/automation';
+import { parseLocalDate, startOfToday, todayLocalDateString, toLocalDateString } from '../utils/dateUtils';
 
 export const useAutomation = () => {
   const [rules, setRules] = useLocalStorage<AutomationRule[]>('automation-rules', []);
@@ -71,10 +72,18 @@ export const useAutomation = () => {
 
     actions.forEach(action => {
       switch (action.type) {
-        case 'create_reminder':
-          const reminderDate = action.params.date
-            ? new Date(action.params.date)
-            : new Date(Date.now() + (action.params.daysOffset || 0) * 24 * 60 * 60 * 1000);
+        case 'create_reminder': {
+          let reminderDateStr: string;
+          if (action.params.date) {
+            const parsed = parseLocalDate(action.params.date);
+            reminderDateStr = parsed ? toLocalDateString(parsed) : todayLocalDateString();
+          } else {
+            const reminderDate = startOfToday();
+            if (action.params.daysOffset) {
+              reminderDate.setDate(reminderDate.getDate() + action.params.daysOffset);
+            }
+            reminderDateStr = toLocalDateString(reminderDate);
+          }
           // Accumulate onto already-applied updates so multiple reminder actions
           // (within or across rules) all take effect instead of overwriting.
           updates.reminders = [
@@ -82,11 +91,12 @@ export const useAutomation = () => {
             {
               id: crypto.randomUUID(),
               text: action.params.text || 'Reminder',
-              date: reminderDate.toISOString().split('T')[0],
+              date: reminderDateStr,
               completed: false,
             },
           ];
           break;
+        }
 
         case 'update_status':
           if (action.params.status) {

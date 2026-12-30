@@ -12,6 +12,7 @@ import {
     isToday
 } from 'date-fns';
 import { Application } from '../types';
+import { parseLocalDate, toLocalDateString } from '../utils/dateUtils';
 
 interface CalendarViewProps {
     applications: Application[];
@@ -36,15 +37,18 @@ const CalendarView: React.FC<CalendarViewProps> = ({ applications, onEdit }) => 
     const eventsByDay = useMemo(() => {
         const map = new Map<string, { type: 'deadline' | 'interview'; app: Application; label: string }[]>();
         applications.forEach(app => {
-            if (app.deadline) {
-                const key = app.deadline;
+            const deadlineDate = parseLocalDate(app.deadline);
+            if (deadlineDate) {
+                const key = toLocalDateString(deadlineDate);
                 if (!map.has(key)) map.set(key, []);
                 map.get(key)!.push({ type: 'deadline', app, label: `Deadline: ${app.universityName}` });
             }
             app.facultyContacts.forEach(c => {
-                if (c.interviewDate) {
-                    if (!map.has(c.interviewDate)) map.set(c.interviewDate, []);
-                    map.get(c.interviewDate)!.push({ type: 'interview', app, label: `Interview: ${c.name} (${app.universityName})` });
+                const interviewDate = parseLocalDate(c.interviewDate);
+                if (interviewDate) {
+                    const key = toLocalDateString(interviewDate);
+                    if (!map.has(key)) map.set(key, []);
+                    map.get(key)!.push({ type: 'interview', app, label: `Interview: ${c.name} (${app.universityName})` });
                 }
             });
         });

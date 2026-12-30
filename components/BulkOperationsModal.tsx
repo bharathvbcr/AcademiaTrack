@@ -4,6 +4,7 @@ import { useEscapeKey } from '../hooks/useEscapeKey';
 import { Application, ApplicationStatus, DocumentStatus, ApplicationFeeWaiverStatus, ProgramType, FinancialOffer } from '../types';
 import { STATUS_OPTIONS, DOCUMENT_STATUS_OPTIONS, FEE_WAIVER_STATUS_OPTIONS, TAG_PRESETS, PROGRAM_TYPE_OPTIONS, ADMISSION_TERM_OPTIONS, TAG_REMOVE_PREFIX } from '../constants';
 import { useCustomFields } from '../hooks/useCustomFields';
+import { parseLocalDate, shiftLocalDate, startOfToday, todayLocalDateString, toLocalDateString } from '../utils/dateUtils';
 import {
   formCheckboxClass,
   formInputClass,
@@ -90,10 +91,9 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
           dateShifts.forEach(shift => {
             const currentValue = app[shift.field];
             if (currentValue) {
-              const date = new Date(currentValue);
-              if (!isNaN(date.getTime())) {
-                date.setDate(date.getDate() + shift.days);
-                newUpdates[shift.field] = date.toISOString();
+              const shifted = shiftLocalDate(currentValue, shift.days);
+              if (shifted) {
+                newUpdates[shift.field] = shifted;
               }
             }
           });
@@ -122,16 +122,21 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
 
         // Apply Reminder Addition
         if (hasReminderAdd) {
-          const reminderDate = new Date();
+          let reminderDateStr: string;
           if (reminderToAdd.date) {
-            reminderDate.setTime(new Date(reminderToAdd.date).getTime());
-          } else if (reminderToAdd.daysOffset !== 0) {
-            reminderDate.setDate(reminderDate.getDate() + reminderToAdd.daysOffset);
+            const parsed = parseLocalDate(reminderToAdd.date);
+            reminderDateStr = parsed ? toLocalDateString(parsed) : todayLocalDateString();
+          } else {
+            const reminderDate = startOfToday();
+            if (reminderToAdd.daysOffset !== 0) {
+              reminderDate.setDate(reminderDate.getDate() + reminderToAdd.daysOffset);
+            }
+            reminderDateStr = toLocalDateString(reminderDate);
           }
           const newReminder = {
             id: crypto.randomUUID(),
             text: reminderToAdd.text,
-            date: reminderDate.toISOString().split('T')[0],
+            date: reminderDateStr,
             completed: false,
           };
           newUpdates.reminders = [...(app.reminders || []), newReminder];

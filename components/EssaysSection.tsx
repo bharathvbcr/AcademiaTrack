@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Application, Essay, EssayDraft } from '../types';
 import { ESSAY_STATUS_COLORS } from '../constants';
 import { FieldSet, MaterialIcon, formInputSmClass, formPrimaryBtnClass, formActionBtnClass } from './ApplicationFormUI';
+import { todayLocalDateString } from '../utils/dateUtils';
 
 interface EssaysSectionProps {
     appData: Omit<Application, 'id'>;
@@ -40,7 +41,7 @@ const EssaysSection: React.FC<EssaysSectionProps> = ({
         if (draft && draft.version && draft.wordCount !== undefined) {
             addEssayDraft(essayId, {
                 version: draft.version,
-                date: draft.date || new Date().toISOString().split('T')[0],
+                date: draft.date || todayLocalDateString(),
                 wordCount: draft.wordCount,
                 notes: draft.notes || '',
                 filePath: draft.filePath
@@ -182,7 +183,7 @@ const EssaysSection: React.FC<EssaysSectionProps> = ({
                                         />
                                         <input
                                             type="date"
-                                            value={newDrafts[essay.id]?.date || new Date().toISOString().split('T')[0]}
+                                            value={newDrafts[essay.id]?.date || todayLocalDateString()}
                                             onChange={(e) => handleNewDraftChange(essay.id, 'date', e.target.value)}
                                             aria-label="Draft date"
                                             className={formInputSmClass}
