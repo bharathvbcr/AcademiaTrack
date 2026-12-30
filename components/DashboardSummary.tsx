@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Application, ApplicationStatus, FacultyContactStatus } from '../types';
-import { STATUS_OPTIONS, CHART_COLORS, FACULTY_CHART_COLORS, FACULTY_CONTACT_STATUS_OPTIONS } from '../constants';
+import { STATUS_OPTIONS, CHART_COLORS, FACULTY_CHART_COLORS, FACULTY_CONTACT_STATUS_OPTIONS, isClosedOrSubmittedForDeadline, isTerminalStatus } from '../constants';
 import { format, parseISO, isValid } from 'date-fns';
 import { getDaysUntil } from '../utils/dateUtils';
 import { calculateFinancialSummary } from '../utils/financialCalculator';
@@ -45,6 +45,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
       [ApplicationStatus.Submitted, ApplicationStatus.Interview, ApplicationStatus.Waitlisted, ApplicationStatus.InProgress].includes(a.status)
     ).length;
     const upcomingDeadlines = applications.filter(a => {
+      if (isClosedOrSubmittedForDeadline(a.status)) return false;
       const diffDays = getDaysUntil(a.deadline);
       return diffDays !== null && diffDays >= 0 && diffDays <= 14; // Next 2 weeks
     }).length;
@@ -109,6 +110,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
     today.setHours(0, 0, 0, 0);
     const interviews: any[] = [];
     applications.forEach(app => {
+      if (isTerminalStatus(app.status)) return;
       app.facultyContacts.forEach(contact => {
         if (contact.contactStatus === FacultyContactStatus.MeetingScheduled && contact.interviewDate && new Date(contact.interviewDate + 'T00:00:00') >= today) {
           interviews.push({

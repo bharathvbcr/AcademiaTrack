@@ -7,13 +7,15 @@ interface TooltipProps {
     children: React.ReactNode;
     position?: 'top' | 'bottom' | 'left' | 'right';
     delay?: number;
+    disabled?: boolean;
 }
 
 const Tooltip: React.FC<TooltipProps> = ({
     content,
     children,
     position = 'bottom',
-    delay = 0.2
+    delay = 0.2,
+    disabled = false
 }) => {
     const [isVisible, setIsVisible] = useState(false);
     const triggerRef = useRef<HTMLDivElement>(null);
@@ -94,7 +96,7 @@ const Tooltip: React.FC<TooltipProps> = ({
             onBlur={() => setIsVisible(false)}
         >
             {children}
-            {isVisible && createPortal(
+            {isVisible && !disabled && content && createPortal(
                 <motion.div
                     initial={{ opacity: 0, scale: 0.8, ...getMotionPosition() }}
                     animate={{ opacity: 1, scale: 1, ...getMotionPosition() }}

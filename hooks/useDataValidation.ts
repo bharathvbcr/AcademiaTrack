@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { Application, ApplicationStatus, DocumentStatus } from '../types';
+import { isClosedOrSubmittedForDeadline } from '../constants';
 import { getDaysUntil } from '../utils/dateUtils';
 
 export interface ValidationRule {
@@ -50,7 +51,7 @@ export const DEFAULT_VALIDATION_RULES: ValidationRule[] = [
     type: 'custom',
     message: 'Deadline is in the past for non-submitted application',
     validator: (app) => {
-      if (!app.deadline || app.status === ApplicationStatus.Submitted) return true;
+      if (!app.deadline || isClosedOrSubmittedForDeadline(app.status)) return true;
       const diffDays = getDaysUntil(app.deadline);
       return diffDays === null || diffDays >= 0;
     },
