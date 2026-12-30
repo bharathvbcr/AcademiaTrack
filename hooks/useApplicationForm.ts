@@ -1,64 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-    Application, ApplicationStatus, ApplicationFeeWaiverStatus,
-    DocumentStatus, FacultyContactStatus, ProgramType, TestStatus,
-    RecommenderStatus, ScholarshipStatus, StipendFrequency, HealthInsuranceCoverage, AssistantshipType
+    Application,
+    DocumentStatus,
+    FacultyContactStatus,
+    RecommenderStatus,
+    ScholarshipStatus
 } from '../types';
-
-export const emptyApplication: Application = {
-    id: '',
-    universityName: '',
-    programName: '',
-    programType: ProgramType.PhD,
-    department: '',
-    location: '',
-    isR1: false,
-    universityRanking: '',
-    departmentRanking: '',
-    status: ApplicationStatus.NotStarted,
-    deadline: null,
-    preferredDeadline: null,
-    admissionTerm: null,
-    admissionYear: null,
-    applicationFee: 0,
-    feeWaiverStatus: ApplicationFeeWaiverStatus.NotRequested,
-    portalLink: '',
-    documents: {
-        cv: { required: true, status: DocumentStatus.NotStarted, submitted: null },
-        statementOfPurpose: { required: true, status: DocumentStatus.NotStarted, submitted: null },
-        transcripts: { required: true, status: DocumentStatus.NotStarted, submitted: null },
-        lor1: { required: false, status: DocumentStatus.NotStarted, submitted: null },
-        lor2: { required: false, status: DocumentStatus.NotStarted, submitted: null },
-        lor3: { required: false, status: DocumentStatus.NotStarted, submitted: null },
-        writingSample: { required: false, status: DocumentStatus.NotStarted, submitted: null },
-    },
-    gre: {
-        status: TestStatus.NotApplicable,
-    },
-    englishTest: {
-        type: 'Not Required',
-        status: TestStatus.NotApplicable,
-    },
-    facultyContacts: [],
-    recommenders: [],
-    reminders: [],
-    notes: '',
-    financialOffer: {
-        received: false,
-        stipendAmount: 0,
-        stipendFrequency: StipendFrequency.Yearly,
-        tuitionWaiver: 0,
-        healthInsurance: HealthInsuranceCoverage.None,
-        assistantship: AssistantshipType.None,
-        assistantshipHours: 0,
-        notes: ''
-    },
-    scholarships: [],
-    customFields: {}
-};
+import { createDefaultApplication, ensureApplicationDefaults } from '../utils/applicationDefaults';
 
 export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Application) => {
-    const [appData, setAppData] = useState<Application>(emptyApplication);
+    const [appData, setAppData] = useState<Application>(() => createDefaultApplication());
     const [isFacultyOpen, setIsFacultyOpen] = useState<boolean[]>([]);
     const [isRecommenderOpen, setIsRecommenderOpen] = useState<boolean[]>([]);
     const [isScholarshipOpen, setIsScholarshipOpen] = useState<boolean[]>([]);
@@ -67,66 +18,23 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
     useEffect(() => {
         if (isOpen) {
             if (applicationToEdit) {
-                const migratedFaculty = (applicationToEdit.facultyContacts || []).map(f => ({
+                const normalized = ensureApplicationDefaults(applicationToEdit);
+                const migratedFaculty = normalized.facultyContacts.map(f => ({
                     ...f,
                     contactStatus: f.contactStatus || FacultyContactStatus.NotContacted,
                     contactDate: f.contactDate || null
                 }));
 
-                const normalizedDocs: Application['documents'] = { ...emptyApplication.documents };
-                if (applicationToEdit.documents) {
-                    const today = new Date().toISOString().split('T')[0];
-                    for (const key in normalizedDocs) {
-                        const docKey = key as keyof typeof normalizedDocs;
-                        const oldDocValue = (applicationToEdit.documents as any)[docKey];
-
-                        if (typeof oldDocValue === 'object' && oldDocValue !== null) {
-                            const hasStatus = 'status' in oldDocValue;
-                            const submittedDate = oldDocValue.submitted || null;
-
-                            normalizedDocs[docKey] = {
-                                required: oldDocValue.required ?? true,
-                                status: hasStatus ? oldDocValue.status : (submittedDate ? DocumentStatus.Submitted : DocumentStatus.NotStarted),
-                                submitted: submittedDate,
-                                filePath: oldDocValue.filePath
-                            };
-                        } else {
-                            normalizedDocs[docKey] = {
-                                required: true,
-                                status: oldDocValue ? DocumentStatus.Submitted : DocumentStatus.NotStarted,
-                                submitted: oldDocValue ? (typeof oldDocValue === 'string' ? oldDocValue : today) : null
-                            };
-                        }
-                    }
-                }
-
-                const { gre, admissionTerm, admissionYear, ...rest } = applicationToEdit;
-
                 setAppData({
-                    ...emptyApplication,
-                    ...rest,
-                    programType: applicationToEdit.programType || ProgramType.PhD,
-                    customProgramType: applicationToEdit.customProgramType || '',
+                    ...normalized,
                     facultyContacts: migratedFaculty,
-                    documents: normalizedDocs,
-                    gre: {
-                        status: (gre as { status?: TestStatus } | undefined)?.status ?? TestStatus.NotApplicable,
-                        cost: (gre as { cost?: number } | undefined)?.cost
-                    },
-                    englishTest: (applicationToEdit as { englishTest?: Application['englishTest'] }).englishTest
-                        ?? { type: 'Not Required', status: TestStatus.NotApplicable },
-                    recommenders: applicationToEdit.recommenders || [],
-                    reminders: applicationToEdit.reminders || [],
-                    admissionTerm: admissionTerm || null,
-                    admissionYear: admissionYear || null,
-                    customFields: applicationToEdit.customFields || {}
                 });
 
                 setIsFacultyOpen(new Array(migratedFaculty.length).fill(false));
-                setIsRecommenderOpen(new Array(applicationToEdit.recommenders?.length || 0).fill(false));
-                setIsScholarshipOpen(new Array(applicationToEdit.scholarships?.length || 0).fill(false));
+                setIsRecommenderOpen(new Array(normalized.recommenders?.length || 0).fill(false));
+                setIsScholarshipOpen(new Array(normalized.scholarships?.length || 0).fill(false));
             } else {
-                setAppData(emptyApplication);
+                setAppData(createDefaultApplication());
                 setIsFacultyOpen([]);
                 setIsRecommenderOpen([]);
                 setIsScholarshipOpen([]);

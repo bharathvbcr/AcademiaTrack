@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Application, FacultyContact, ApplicationStatus, ApplicationFeeWaiverStatus, TestStatus, ProgramType, DocumentStatus } from '../types';
+import { Application, FacultyContact, ApplicationStatus, ProgramType, DocumentStatus } from '../types';
 import { useDebounce } from './useDebounce';
 import { migrateData, wrapInSchema } from '../utils/dataMigration';
-import { ensureApplicationDefaults } from '../utils/applicationDefaults';
+import { createDefaultApplication, ensureApplicationDefaults } from '../utils/applicationDefaults';
 import { useUndoRedo } from './useUndoRedo';
 import { getStorageItem, readJsonFromStorage, writeJsonToStorageOrThrow } from '../utils/browserStorage';
 import { getDaysUntil } from '../utils/dateUtils';
@@ -291,43 +291,15 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
   const addFacultyContact = (contact: FacultyContact, universityName: string, isNewUniversity: boolean, defaultProgramType: ProgramType) => {
     setCanPersist(true);
     if (isNewUniversity) {
-      const newApplication: Application = {
+      const newApplication = createDefaultApplication({
         id: crypto.randomUUID(),
-        universityName: universityName,
+        universityName,
         programName: 'N/A',
         programType: defaultProgramType,
         status: ApplicationStatus.NotStarted,
         facultyContacts: [contact],
-        // Fill in other fields with default values
-        department: '',
-        location: '',
-        isR1: false,
-        universityRanking: '',
-        departmentRanking: '',
-        deadline: null,
-        preferredDeadline: null,
-        admissionTerm: null,
-        admissionYear: null,
-        applicationFee: 0,
-        feeWaiverStatus: ApplicationFeeWaiverStatus.NotRequested,
-        portalLink: '',
-        documents: {
-          cv: { required: true, status: DocumentStatus.NotStarted, submitted: null },
-          statementOfPurpose: { required: true, status: DocumentStatus.NotStarted, submitted: null },
-          transcripts: { required: true, status: DocumentStatus.NotStarted, submitted: null },
-          lor1: { required: false, status: DocumentStatus.NotStarted, submitted: null },
-          lor2: { required: false, status: DocumentStatus.NotStarted, submitted: null },
-          lor3: { required: false, status: DocumentStatus.NotStarted, submitted: null },
-          writingSample: { required: false, status: DocumentStatus.NotStarted, submitted: null },
-        },
-        gre: { status: TestStatus.NotApplicable },
-        englishTest: { type: 'Not Required', status: TestStatus.NotApplicable },
-        preferredFaculty: '',
-        notes: '',
-        reminders: [],
-        customProgramType: '',
-      };
-      setApplications(apps => [...apps, ensureApplicationDefaults(newApplication)]);
+      });
+      setApplications(apps => [...apps, newApplication]);
     } else {
       // Case-insensitive search for existing application
       const appToUpdate = applications.find(app => app.universityName.toLowerCase() === universityName.toLowerCase());
