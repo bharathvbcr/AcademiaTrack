@@ -1,8 +1,5 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import React, { useId, useState } from 'react';
+import NativeDialog from './NativeDialog';
 import { useAutomation } from '../hooks/useAutomation';
 import { AutomationRule, TriggerType, ActionType } from '../types/automation';
 import { ApplicationStatus } from '../types';
@@ -18,8 +15,7 @@ interface AutomationRulesModalProps {
 }
 
 const AutomationRulesModal: React.FC<AutomationRulesModalProps> = ({ isOpen, onClose }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
+  const titleId = useId();
   const { rules, toggleRule, deleteRule, executionLogs, clearLogs } = useAutomation();
   const { confirmation, showConfirmation, closeConfirmation } = useConfirmation();
   const [isCreating, setIsCreating] = useState(false);
@@ -38,28 +34,15 @@ const AutomationRulesModal: React.FC<AutomationRulesModalProps> = ({ isOpen, onC
       message={confirmation.message}
       isDanger={confirmation.isDanger}
     />
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-        <motion.div
-          onClick={onClose}
-          className="fixed inset-0 liquid-glass-modal"
-          variants={backdropVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-        />
-
-        <motion.div
-          className="relative liquid-glass-modal-content rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
-          variants={modalVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          onClick={(e) => e.stopPropagation()}
-        >
+    <NativeDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      aria-labelledby={titleId}
+      panelClassName="liquid-glass-modal-content rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+    >
           <div className="p-6 border-b border-[#27272a]">
             <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Automation Rules</h2>
+              <h2 id={titleId} className="text-2xl font-bold text-[#f4f4f5]">Automation Rules</h2>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowLogs(!showLogs)}
@@ -199,9 +182,7 @@ const AutomationRulesModal: React.FC<AutomationRulesModalProps> = ({ isOpen, onC
               </>
             )}
           </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+    </NativeDialog>
     </>
   );
 };

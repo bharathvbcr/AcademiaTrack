@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
+import NativeDialog from './NativeDialog';
 import {
   Application, ApplicationStatus, FacultyContactStatus, GlobalRecommender, ProgramType,
   LocationDetails, UniversityResult
@@ -8,9 +7,6 @@ import {
 import { useDebounce } from '../hooks/useDebounce';
 import { useApplicationForm } from '../hooks/useApplicationForm';
 import { useTemplates } from '../hooks/useTemplates';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
-import { useFocusManagement } from '../hooks/useFocusManagement';
 import { MaterialIcon } from './ApplicationFormUI';
 import Tooltip from './Tooltip';
 import ProgramDetailsSection from './ProgramDetailsSection';
@@ -56,7 +52,6 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({
   globalRecommenders = [],
   onAddGlobalRecommender,
 }) => {
-  const modalRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
@@ -296,51 +291,30 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({
 
   return (
     <>
-      <AnimatePresence>
-        {isOpen && (
-          <div
-            ref={modalRef}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4"
-            aria-labelledby="modal-title"
-            role="dialog"
-            aria-modal="true"
-            aria-describedby="modal-description"
-          >
-            <motion.div
+      <NativeDialog
+        isOpen={isOpen}
+        onClose={requestClose}
+        aria-labelledby="modal-title"
+        aria-describedby="modal-description"
+        panelClassName="liquid-glass-modal-content rounded-3xl w-full max-w-3xl"
+      >
+        <div className="flex items-center justify-between p-5 border-b border-[#27272a]">
+          <div>
+            <h3 className="text-xl font-semibold text-[#f4f4f5]" id="modal-title">{applicationToEdit ? 'Edit Application' : 'Add New Application'}</h3>
+            <p id="modal-description" className="sr-only">
+              {applicationToEdit ? 'Edit application details and save changes' : 'Fill in the form to add a new application'}
+            </p>
+          </div>
+          <Tooltip content="Close (Esc)">
+            <button
+              type="button"
               onClick={requestClose}
-              data-testid="application-modal-backdrop"
-              className="fixed inset-0 liquid-glass-modal"
-              aria-hidden="true"
-              variants={backdropVariants}
-              initial="hidden"
-              animate="visible"
-              exit="exit"
-            />
-
-            <motion.div
-              className="relative liquid-glass-modal-content rounded-3xl w-full max-w-3xl"
-              variants={modalVariants}
-              initial="hidden"
-              animate="visible"
-              exit="exit"
+              className="p-1.5 rounded-full text-[#a1a1aa] hover:bg-[#27272a] hover:text-[#f4f4f5] transition-colors"
+              aria-label="Close modal"
             >
-              <div className="flex items-center justify-between p-5 border-b border-[#27272a]">
-                <div>
-                  <h3 className="text-xl font-semibold text-[#f4f4f5]" id="modal-title">{applicationToEdit ? 'Edit Application' : 'Add New Application'}</h3>
-                  <p id="modal-description" className="sr-only">
-                    {applicationToEdit ? 'Edit application details and save changes' : 'Fill in the form to add a new application'}
-                  </p>
-                </div>
-                <Tooltip content="Close (Esc)">
-                  <button
-                    type="button"
-                    onClick={requestClose}
-                    className="p-1.5 rounded-full text-[#a1a1aa] hover:bg-[#27272a] hover:text-[#f4f4f5] transition-colors"
-                    aria-label="Close modal"
-                  >
-                    <MaterialIcon name="close" className="text-xl" aria-hidden="true" />
-                  </button>
-                </Tooltip>
+              <MaterialIcon name="close" className="text-xl" aria-hidden="true" />
+            </button>
+          </Tooltip>
               </div>
               <form ref={formRef} onSubmit={handleSubmit}>
                 <div className="p-6 max-h-[70vh] overflow-y-auto custom-scrollbar space-y-8" onKeyDown={(e) => {
@@ -515,10 +489,7 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({
                 </div>
               </div>
             </form>
-          </motion.div>
-        </div>
-      )}
-      </AnimatePresence>
+      </NativeDialog>
       <ConfirmationModal
         isOpen={showDiscardConfirm}
         onClose={() => setShowDiscardConfirm(false)}

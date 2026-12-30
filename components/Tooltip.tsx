@@ -130,11 +130,16 @@ const Tooltip: React.FC<TooltipProps> = ({
     const canCloneChild = React.isValidElement<{ 'aria-describedby'?: string }>(children) && children.type !== React.Fragment;
     const triggerChild = canCloneChild
         ? React.cloneElement(children, {
-            'aria-describedby': isVisible
+            'aria-describedby': isVisible && !disabled && content
                 ? [children.props['aria-describedby'], tooltipId].filter(Boolean).join(' ')
                 : children.props['aria-describedby'],
         })
         : children;
+
+    const portalContainer =
+        typeof document !== 'undefined'
+            ? (triggerRef.current?.closest('dialog') ?? document.body)
+            : null;
 
     return (
         <div
@@ -152,7 +157,7 @@ const Tooltip: React.FC<TooltipProps> = ({
             }}
         >
             {triggerChild}
-            {isVisible && !disabled && content && createPortal(
+            {isVisible && !disabled && content && portalContainer && createPortal(
                 <motion.div
                     id={tooltipId}
                     role="tooltip"
@@ -172,7 +177,7 @@ const Tooltip: React.FC<TooltipProps> = ({
                         className={`absolute w-2 h-2 bg-[#27272a] border border-[#3f3f46] transform rotate-45 pointer-events-none ${getArrowClass()}`}
                     />
                 </motion.div>,
-                document.body
+                portalContainer
             )}
         </div>
     );
