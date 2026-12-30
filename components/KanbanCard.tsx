@@ -129,7 +129,7 @@ export const KanbanCardView: React.FC<KanbanCardViewProps> = ({
                 onClick={handlePinClick}
                 className={`p-1 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626] ${application.isPinned
                   ? 'text-[#a1a1aa] opacity-100'
-                  : 'text-[#a1a1aa]/60 hover:text-[#a1a1aa] hover:bg-[#27272a]'
+                  : 'text-text-muted hover:text-[#a1a1aa] hover:bg-[#27272a]'
                   }`}
                 title={application.isPinned ? 'Unpin' : 'Pin to top'}
                 aria-label={application.isPinned ? 'Unpin' : 'Pin to top'}
@@ -158,7 +158,7 @@ export const KanbanCardView: React.FC<KanbanCardViewProps> = ({
         <button
           type="button"
           {...provided.dragHandleProps}
-          className="relative z-10 ml-auto p-1 rounded-md text-[#a1a1aa]/60 hover:text-[#f4f4f5] hover:bg-[#27272a] cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626]"
+          className="relative z-10 ml-auto p-1 rounded-md text-text-muted hover:text-[#f4f4f5] hover:bg-[#27272a] cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626]"
           title={`Drag ${application.universityName}`}
           aria-label={`Drag ${application.universityName}`}
         >

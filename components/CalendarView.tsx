@@ -335,7 +335,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
               `}
                         >
                             <div className="flex items-center justify-between mb-1">
-                                <span className={`text-sm font-semibold ${isTodayDate ? 'text-[#dc2626]' : isCurrentMonth ? 'text-[#f4f4f5]' : 'text-[#a1a1aa]'}`}>
+                                <span className={`text-sm font-semibold ${isTodayDate ? 'text-accent-text' : isCurrentMonth ? 'text-[#f4f4f5]' : 'text-[#a1a1aa]'}`}>
                                     {format(day, 'd')}
                                 </span>
                                 <span

@@ -532,7 +532,7 @@ const RecommendersView: React.FC<RecommendersViewProps> = ({
             {viewMode === 'grouped' ? (
                 advisorGroups.length === 0 ? (
                     <div className="text-center py-12 liquid-glass-card rounded-2xl">
-                        <MaterialIcon name="group" className="text-6xl text-[#a1a1aa]/50" />
+                        <MaterialIcon name="group" className="text-6xl text-text-muted" />
                         <p className="mt-4 text-[#a1a1aa]">
                             {!hasAnyContent
                                 ? 'No recommenders in your directory yet. Add a recommender to get started.'
@@ -762,7 +762,7 @@ const RecommendersView: React.FC<RecommendersViewProps> = ({
                 )
             ) : filteredRecommenders.length === 0 ? (
                 <div className="text-center py-12 liquid-glass-card rounded-2xl">
-                    <MaterialIcon name="group" className="text-6xl text-[#a1a1aa]/50" />
+                    <MaterialIcon name="group" className="text-6xl text-text-muted" />
                     <p className="mt-4 text-[#a1a1aa]">
                         {allRecommenders.length === 0
                             ? globalRecommenders.length > 0

@@ -5,6 +5,7 @@ import { STATUS_OPTIONS, DOCUMENT_STATUS_OPTIONS, FEE_WAIVER_STATUS_OPTIONS, TAG
 import { useCustomFields } from '../hooks/useCustomFields';
 import { parseLocalDate, shiftLocalDate, startOfToday, todayLocalDateString, toLocalDateString } from '../utils/dateUtils';
 import {
+  formActiveTabClass,
   formCheckboxClass,
   formInputClass,
   formInputSmClass,
@@ -206,7 +207,7 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
               key={tab}
               onClick={() => setActiveTab(tab)}
               className={`px-4 py-3 font-medium text-xs capitalize transition-colors whitespace-nowrap ${activeTab === tab
-                ? 'text-[#dc2626] border-b-2 border-[#dc2626]'
+                ? formActiveTabClass
                 : 'text-[#a1a1aa] hover:text-[#f4f4f5]'
                 }`}
             >

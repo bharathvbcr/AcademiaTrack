@@ -337,7 +337,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
                     className="pointer-events-none absolute top-4 left-4"
                   >
                     <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${isSelected
-                      ? 'bg-red-500 border-red-500 text-white'
+                      ? 'bg-accent-fill border-accent-fill text-white'
                       : 'border-[#3f3f46] bg-[#18181b]'
                       }`}>
                       {isSelected && <MaterialIcon name="check" className="text-sm" aria-hidden="true" />}

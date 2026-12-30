@@ -58,7 +58,7 @@ const RemindersSection: React.FC<RemindersSectionProps> = ({
                         placeholder="New reminder..."
                         className={`flex-grow ${formInputSmClass}`}
                     />
-                    <button type="button" onClick={handleAdd} className="flex items-center gap-2 text-sm font-medium text-[#dc2626] hover:text-[#fca5a5] transition-colors shrink-0">
+                    <button type="button" onClick={handleAdd} className="flex items-center gap-2 text-sm font-medium text-accent-text hover:text-[#fca5a5] transition-colors shrink-0">
                         <MaterialIcon name="add_alert" className="text-lg" />
                         Add Reminder
                     </button>

@@ -291,7 +291,7 @@ const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ isOpen, onClose, 
                                 <div className="p-6">
                                     <div className="flex items-center justify-between mb-4">
                                         <h3 id={titleId} className="text-lg font-semibold text-[#f4f4f5] flex items-center gap-2">
-                                            <MaterialIcon name="bolt" className="text-[#dc2626]" aria-hidden="true" />
+                                            <MaterialIcon name="bolt" className="text-accent-text" aria-hidden="true" />
                                             Quick Capture
                                         </h3>
                                         {hasDraft && (
@@ -315,7 +315,7 @@ const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ isOpen, onClose, 
                                         onChange={(e) => setInput(e.target.value)}
                                         onKeyDown={handleKeyDown}
                                         placeholder="e.g. Stanford University, PhD in CS, Dec 15"
-                                        className="w-full text-xl bg-transparent border-b-2 border-[#27272a] focus:border-[#dc2626] focus:outline-none py-2 px-1 text-[#f4f4f5] placeholder:text-[#a1a1aa]/50"
+                                        className="w-full text-xl bg-transparent border-b-2 border-[#27272a] focus:border-[#dc2626] focus:outline-none py-2 px-1 text-[#f4f4f5] placeholder:text-text-muted"
                                         autoComplete="off"
                                         disabled={isProcessing}
                                         aria-label="Quick capture application details"
@@ -327,7 +327,7 @@ const QuickCaptureModal: React.FC<QuickCaptureModalProps> = ({ isOpen, onClose, 
                                             <span><kbd className="font-mono bg-[#27272a] px-1 rounded border border-[#3f3f46]">Esc</kbd> to close</span>
                                         </div>
                                         {isProcessing && (
-                                            <div className="flex items-center gap-2 text-[#dc2626]">
+                                            <div className="flex items-center gap-2 text-accent-text">
                                                 <MaterialIcon name="sync" className="text-sm animate-spin" aria-hidden />
                                                 Processing...
                                             </div>

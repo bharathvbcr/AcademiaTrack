@@ -46,7 +46,7 @@ const AISettingsPanel: React.FC<AISettingsPanelProps> = ({ ai }) => {
             <div className="flex items-start justify-between gap-4 rounded-xl border border-[#27272a] p-4">
                 <div>
                     <h4 className="text-sm font-semibold text-[#f4f4f5] flex items-center gap-2">
-                        <MaterialIcon name="neurology" className="text-[#dc2626]" />
+                        <MaterialIcon name="neurology" className="text-accent-text" />
                         Enable AI features
                     </h4>
                     <p className="text-xs text-[#a1a1aa] mt-1 max-w-md">
@@ -227,7 +227,7 @@ const AISettingsPanel: React.FC<AISettingsPanelProps> = ({ ai }) => {
                         <div className="flex items-start justify-between gap-4 rounded-xl border border-[#27272a] p-4">
                             <div className="min-w-0 flex-1">
                                 <h4 className="text-sm font-semibold text-[#f4f4f5] flex items-center gap-2">
-                                    <MaterialIcon name="bolt" className="text-[#dc2626]" />
+                                    <MaterialIcon name="bolt" className="text-accent-text" />
                                     Semantic acceleration
                                 </h4>
                                 <p className="text-xs text-[#a1a1aa] mt-1 max-w-md">
@@ -236,7 +236,7 @@ const AISettingsPanel: React.FC<AISettingsPanelProps> = ({ ai }) => {
                                     Falls back to direct Ollama if unavailable.
                                 </p>
                                 {!resolveSemanticEnabled(settings) && (
-                                    <p className="text-xs text-[#71717a] mt-2">
+                                    <p className="text-xs text-text-muted mt-2">
                                         Enable for faster repeat queries via local caching and prompt routing.
                                     </p>
                                 )}
@@ -279,7 +279,7 @@ const AISettingsPanel: React.FC<AISettingsPanelProps> = ({ ai }) => {
                     {settings.provider === 'ollama' && (
                         <div className="rounded-lg border border-[#27272a] bg-[#18181b] p-3 text-xs text-[#a1a1aa] space-y-1">
                             <p className="font-semibold text-[#f4f4f5] flex items-center gap-1.5">
-                                <MaterialIcon name="lightbulb" className="text-sm text-[#dc2626]" />
+                                <MaterialIcon name="lightbulb" className="text-sm text-accent-text" />
                                 Getting started with Ollama
                             </p>
                             <p>1. Install Ollama from ollama.com</p>
