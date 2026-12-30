@@ -1,6 +1,7 @@
 import React from 'react';
 import { Application } from '../types';
-import { STATUS_OPTIONS, FEE_WAIVER_STATUS_OPTIONS } from '../constants';
+import { FEE_WAIVER_STATUS_OPTIONS } from '../constants';
+import { useStatusRegistryContext } from '../contexts/StatusRegistryContext';
 import { FieldSet, Input, Select } from './ApplicationFormUI';
 import { DEFAULT_CURRENCY, SUPPORTED_CURRENCIES } from '../utils/financialCalculator';
 import { getCurrencySymbol } from '../utils/formatters';
@@ -17,11 +18,18 @@ const SubmissionDetailsSection: React.FC<SubmissionDetailsSectionProps> = ({ app
     const currencyOptions = SUPPORTED_CURRENCIES.some(c => c.code === activeCurrency)
         ? SUPPORTED_CURRENCIES
         : [...SUPPORTED_CURRENCIES, { code: activeCurrency, name: activeCurrency }];
+    const { statuses, getStatusLabel } = useStatusRegistryContext();
+    const hasCurrentStatus = statuses.some(s => s.status === appData.status);
 
     return (
         <FieldSet legend="Submission Details">
             <Select label="Application Status" name="status" value={appData.status} onChange={handleChange}>
-                {STATUS_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
+                {statuses.map(s => (
+                    <option key={s.id} value={s.status}>{s.name}</option>
+                ))}
+                {!hasCurrentStatus && appData.status && (
+                    <option key={appData.status} value={appData.status}>{getStatusLabel(appData.status)}</option>
+                )}
             </Select>
             <Input label="Submission Portal Link" name="portalLink" type="url" value={appData.portalLink} onChange={handleChange} />
             <div>

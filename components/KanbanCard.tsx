@@ -128,15 +128,6 @@ const KanbanCard: React.FC<KanbanCardProps> = React.memo(({ application, index, 
       )}
     </Draggable>
   );
-}, (prevProps, nextProps) => {
-    // Custom comparison for better memoization
-    return (
-        prevProps.application.id === nextProps.application.id &&
-        prevProps.application.status === nextProps.application.status &&
-        prevProps.application.deadline === nextProps.application.deadline &&
-        prevProps.application.isPinned === nextProps.application.isPinned &&
-        prevProps.index === nextProps.index
-    );
 });
 
 KanbanCard.displayName = 'KanbanCard';

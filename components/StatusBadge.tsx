@@ -1,16 +1,19 @@
 import React from 'react';
 import { ApplicationStatus } from '../types';
-import { STATUS_COLORS, STATUS_LABELS } from '../constants';
+import { useStatusRegistryContext } from '../contexts/StatusRegistryContext';
 
 interface StatusBadgeProps {
-  status: ApplicationStatus;
+  status: ApplicationStatus | string;
   className?: string;
 }
 
-const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className = '' }) => (
-  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[status]} ${className}`}>
-    {STATUS_LABELS[status] || status}
-  </span>
-);
+const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className = '' }) => {
+  const { getStatusColor, getStatusLabel } = useStatusRegistryContext();
+  return (
+    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusColor(status)} ${className}`}>
+      {getStatusLabel(status)}
+    </span>
+  );
+};
 
 export default StatusBadge;

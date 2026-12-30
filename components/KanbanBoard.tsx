@@ -2,7 +2,7 @@ import React from 'react';
 import { DragDropContext, DropResult } from '@hello-pangea/dnd';
 import { Application, ApplicationStatus } from '../types';
 import KanbanColumn from './KanbanColumn';
-import { useKanbanConfig } from '../hooks/useKanbanConfig';
+import { useStatusRegistryContext } from '../contexts/StatusRegistryContext';
 import { STATUS_OPTIONS } from '../constants';
 
 interface KanbanBoardProps {
@@ -12,15 +12,16 @@ interface KanbanBoardProps {
     onUpdate?: (app: Application) => void;
     onDuplicate: (id: string) => void;
     onDelete?: (id: string) => void;
+    onAddApplication?: (status: ApplicationStatus | string) => void;
 }
 
-const KanbanBoard: React.FC<KanbanBoardProps> = React.memo(({ applications, onDragEnd, onEdit, onUpdate, onDuplicate, onDelete }) => {
-    const { statusConfig } = useKanbanConfig();
-    
+const KanbanBoard: React.FC<KanbanBoardProps> = React.memo(({ applications, onDragEnd, onEdit, onUpdate, onDuplicate, onDelete, onAddApplication }) => {
+    const { statusConfig } = useStatusRegistryContext();
+
     // Use configured statuses, fallback to default if config is empty
     const activeStatuses = React.useMemo(() => {
         if (statusConfig.length > 0) {
-            return statusConfig.sort((a, b) => a.order - b.order);
+            return [...statusConfig].sort((a, b) => a.order - b.order);
         }
         // Fallback to default statuses
         return STATUS_OPTIONS.map((status, index) => ({
@@ -36,8 +37,8 @@ const KanbanBoard: React.FC<KanbanBoardProps> = React.memo(({ applications, onDr
     // Group applications by status
     const applicationsByStatus = React.useMemo(() => {
         const grouped: Record<string, Application[]> = {};
-        activeStatuses.forEach(statusConfig => {
-            grouped[statusConfig.status] = [];
+        activeStatuses.forEach(config => {
+            grouped[config.status] = [];
         });
         applications.forEach(app => {
             if (grouped[app.status]) {
@@ -54,24 +55,25 @@ const KanbanBoard: React.FC<KanbanBoardProps> = React.memo(({ applications, onDr
     return (
         <div className="h-full min-h-[calc(100vh-200px)]">
             <DragDropContext onDragEnd={onDragEnd}>
-                <div className="flex flex-wrap justify-center gap-6 pb-8">
-                    {activeStatuses.map(statusConfig => (
+                <div className="flex flex-nowrap overflow-x-auto gap-6 pb-8 custom-scrollbar">
+                    {activeStatuses.map(config => (
                         <KanbanColumn
-                            key={statusConfig.id}
-                            status={statusConfig.status as ApplicationStatus}
-                            applications={applicationsByStatus[statusConfig.status] || []}
+                            key={config.id}
+                            status={config.status}
+                            applications={applicationsByStatus[config.status] || []}
                             onEdit={onEdit}
                             onUpdate={onUpdate}
                             onDuplicate={onDuplicate}
                             onDelete={onDelete}
-                            statusConfig={statusConfig}
+                            onAddApplication={onAddApplication}
+                            statusConfig={config}
                         />
                     ))}
                     {/* Show "Other" column if there are applications with unknown statuses */}
                     {applicationsByStatus['Other'] && applicationsByStatus['Other'].length > 0 && (
                         <KanbanColumn
                             key="other"
-                            status={'Other' as ApplicationStatus}
+                            status="Other"
                             applications={applicationsByStatus['Other']}
                             onEdit={onEdit}
                             onUpdate={onUpdate}
@@ -83,14 +85,6 @@ const KanbanBoard: React.FC<KanbanBoardProps> = React.memo(({ applications, onDr
             </DragDropContext>
         </div>
     );
-}, (prevProps, nextProps) => {
-    // Only re-render if applications array changes significantly
-    if (prevProps.applications.length !== nextProps.applications.length) return false;
-    // Check if any application status changed (affects grouping)
-    const prevStatuses = new Set(prevProps.applications.map(a => a.status));
-    const nextStatuses = new Set(nextProps.applications.map(a => a.status));
-    if (prevStatuses.size !== nextStatuses.size) return false;
-    return true;
 });
 
 KanbanBoard.displayName = 'KanbanBoard';

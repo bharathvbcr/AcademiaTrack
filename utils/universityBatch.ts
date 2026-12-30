@@ -47,7 +47,7 @@ export function planUniversityRename<T extends Named>(
   };
 }
 
-type StatusRow = Named & { status: ApplicationStatus };
+type StatusRow = Named & { status: ApplicationStatus | string };
 
 export type UniversityStatusPlan<T extends StatusRow> =
   | { ok: false; reason: 'missing' | 'unchanged' }
@@ -56,7 +56,7 @@ export type UniversityStatusPlan<T extends StatusRow> =
 export function planUniversityStatus<T extends StatusRow>(
   apps: T[],
   universityName: string,
-  status: ApplicationStatus,
+  status: ApplicationStatus | string,
 ): UniversityStatusPlan<T> {
   const matches = apps.filter(app => universityKey(app.universityName) === universityKey(universityName));
   if (matches.length === 0) return { ok: false, reason: 'missing' };

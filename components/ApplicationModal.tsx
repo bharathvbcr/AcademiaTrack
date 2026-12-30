@@ -31,6 +31,7 @@ interface ApplicationModalProps {
   onClose: () => void;
   applicationToEdit?: Application;
   initialDeadline?: string | null;
+  initialStatus?: ApplicationStatus | string;
   onSave: (app: Application) => void;
   onDelete?: (id: string) => void;
   applications: Application[];
@@ -45,6 +46,7 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({
   onClose,
   applicationToEdit,
   initialDeadline,
+  initialStatus,
   onSave,
   onDelete,
   applications,
@@ -106,7 +108,7 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({
     removeScholarship,
     handleScholarshipChange,
     handleCustomFieldChange
-  } = useApplicationForm(isOpen, applicationToEdit, initialDeadline);
+  } = useApplicationForm(isOpen, applicationToEdit, initialDeadline, initialStatus);
 
   const [locationSuggestions, setLocationSuggestions] = useState<LocationDetails[]>([]);
   const [showLocationSuggestions, setShowLocationSuggestions] = useState(false);

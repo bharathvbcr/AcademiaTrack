@@ -2,24 +2,26 @@ import React, { useMemo } from 'react';
 import { Droppable } from '@hello-pangea/dnd';
 import { Application, ApplicationStatus } from '../types';
 import KanbanCard from './KanbanCard';
-import { STATUS_COLORS, STATUS_LABELS } from '../constants';
 import { KanbanStatusConfig } from '../hooks/useKanbanConfig';
+import { useStatusRegistryContext } from '../contexts/StatusRegistryContext';
 import VirtualizedList from './VirtualizedList';
 
 interface KanbanColumnProps {
-    status: ApplicationStatus;
+    status: ApplicationStatus | string;
     applications: Application[];
     onEdit: (app: Application) => void;
     onUpdate?: (app: Application) => void;
     onDuplicate: (id: string) => void;
     onDelete?: (id: string) => void;
+    onAddApplication?: (status: ApplicationStatus | string) => void;
     statusConfig?: KanbanStatusConfig;
 }
 
-const KanbanColumn: React.FC<KanbanColumnProps> = React.memo(({ status, applications, onEdit, onUpdate, onDuplicate, onDelete, statusConfig }) => {
-    // Use statusConfig if provided, otherwise fallback to defaults
-    const statusName = statusConfig?.name || STATUS_LABELS[status] || status;
-    const statusColor = statusConfig?.color || STATUS_COLORS[status] || 'bg-[#27272a] text-[#a1a1aa] border-[#3f3f46]';
+const KanbanColumn: React.FC<KanbanColumnProps> = React.memo(({ status, applications, onEdit, onUpdate, onDuplicate, onDelete, onAddApplication, statusConfig }) => {
+    const { getStatusLabel, getStatusColor } = useStatusRegistryContext();
+    // Use statusConfig if provided, otherwise fallback to status registry
+    const statusName = statusConfig?.name || getStatusLabel(status);
+    const statusColor = statusConfig?.color || getStatusColor(status);
 
     // Enable virtual scrolling for columns with many cards (100+)
     const useVirtualScrolling = useMemo(() => applications.length > 100, [applications.length]);
@@ -27,8 +29,8 @@ const KanbanColumn: React.FC<KanbanColumnProps> = React.memo(({ status, applicat
     return (
         <div className="flex flex-col w-72 shrink-0 max-h-full">
             <div className={`flex items-center justify-between mb-3 px-2 py-1 rounded-lg liquid-glass ${statusColor} bg-opacity-20`}>
-                <h3 className="font-bold text-[#f4f4f5] text-sm">{statusName}</h3>
-                <span className="text-xs font-semibold bg-[#dc2626]/10 backdrop-blur-sm px-2 py-0.5 rounded-full text-[#a1a1aa]">
+                <h3 className="font-bold text-[#f4f4f5] text-sm truncate">{statusName}</h3>
+                <span className="text-xs font-semibold bg-[#dc2626]/10 backdrop-blur-sm px-2 py-0.5 rounded-full text-[#a1a1aa] shrink-0">
                     {applications.length}
                 </span>
             </div>
@@ -76,22 +78,19 @@ const KanbanColumn: React.FC<KanbanColumnProps> = React.memo(({ status, applicat
                     </div>
                 )}
             </Droppable>
+
+            {onAddApplication && (
+                <button
+                    type="button"
+                    onClick={() => onAddApplication(status)}
+                    aria-label={`Add application to ${statusName}`}
+                    className="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]/70 border border-dashed border-[#3f3f46] hover:border-[#52525b] transition-colors focus:outline-none focus:ring-2 focus:ring-[#dc2626]"
+                >
+                    <span className="material-symbols-outlined text-sm" aria-hidden="true">add</span>
+                    <span>Add application</span>
+                </button>
+            )}
         </div>
-    );
-}, (prevProps, nextProps) => {
-    return (
-        prevProps.status === nextProps.status &&
-        prevProps.applications.length === nextProps.applications.length &&
-        prevProps.applications.every((app, idx) => {
-            const next = nextProps.applications[idx];
-            return (
-                next?.id === app.id &&
-                next?.status === app.status &&
-                next?.deadline === app.deadline &&
-                next?.isPinned === app.isPinned
-            );
-        }) &&
-        prevProps.statusConfig?.id === nextProps.statusConfig?.id
     );
 });
 

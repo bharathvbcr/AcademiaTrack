@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
     Application,
+    ApplicationStatus,
     DocumentStatus,
     FacultyContactStatus,
     GlobalRecommender,
@@ -15,10 +16,14 @@ import { applyRecommenderStatusChange } from '../utils/recommenderUtils';
 export const useApplicationForm = (
     isOpen: boolean,
     applicationToEdit?: Application,
-    initialDeadline?: string | null
+    initialDeadline?: string | null,
+    initialStatus?: ApplicationStatus | string
 ) => {
     const [appData, setAppData] = useState<Application>(() =>
-        createDefaultApplication({ deadline: initialDeadline ?? null })
+        createDefaultApplication({
+            deadline: initialDeadline ?? null,
+            ...(initialStatus ? { status: initialStatus as ApplicationStatus } : {}),
+        })
     );
     const [isFacultyOpen, setIsFacultyOpen] = useState<boolean[]>([]);
     const [isRecommenderOpen, setIsRecommenderOpen] = useState<boolean[]>([]);
@@ -45,13 +50,18 @@ export const useApplicationForm = (
                 setIsRecommenderOpen(new Array(normalized.recommenders?.length || 0).fill(false));
                 setIsScholarshipOpen(new Array(normalized.scholarships?.length || 0).fill(false));
             } else {
-                setAppData(createDefaultApplication({ deadline: initialDeadline ?? null }));
+                setAppData(
+                    createDefaultApplication({
+                        deadline: initialDeadline ?? null,
+                        ...(initialStatus ? { status: initialStatus as ApplicationStatus } : {}),
+                    })
+                );
                 setIsFacultyOpen([]);
                 setIsRecommenderOpen([]);
                 setIsScholarshipOpen([]);
             }
         }
-    }, [isOpen, applicationToEdit, initialDeadline]);
+    }, [isOpen, applicationToEdit, initialDeadline, initialStatus]);
 
     const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;

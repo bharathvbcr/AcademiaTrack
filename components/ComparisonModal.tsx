@@ -4,7 +4,7 @@ import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { formatCurrency } from '../utils/formatters';
 import { formatLocalDate } from '../utils/dateUtils';
-import { STATUS_COLORS } from '../constants';
+import StatusBadge from './StatusBadge';
 import { MaterialIcon } from './ApplicationFormUI';
 
 interface ComparisonModalProps {
@@ -88,9 +88,7 @@ const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, appl
                                         <td className={stickyLabelClass}>Status</td>
                                         {applications.map(app => (
                                             <td key={app.id} className={cellClass}>
-                                                <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_COLORS[app.status]}`}>
-                                                    {app.status}
-                                                </span>
+                                                <StatusBadge status={app.status} />
                                             </td>
                                         ))}
                                     </tr>

@@ -7,7 +7,7 @@ interface ApplicationActionsContextType {
     requestDelete: (id: string) => void;
     requestDeleteUniversity: (universityName: string) => void;
     requestRenameUniversity: (universityName: string) => void;
-    requestSetUniversityStatus: (universityName: string, status: ApplicationStatus) => void;
+    requestSetUniversityStatus: (universityName: string, status: ApplicationStatus | string) => void;
     updateApplication: (app: Application) => void;
     duplicateApplication: (id: string) => void;
 }
