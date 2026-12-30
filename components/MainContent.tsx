@@ -100,7 +100,7 @@ const MainContent: React.FC<MainContentProps> = ({
     assignGlobalRecommenderToApplications,
 }) => {
     const { isSelectionMode, selectedIds, onToggleSelection, onEnterSelectionMode } = useBulkSelectionContext();
-    const { openModal, requestDelete, requestDeleteUniversity, requestRenameUniversity, requestSetUniversityStatus, updateApplication, duplicateApplication } = useApplicationActionsContext();
+    const { openModal, requestDelete, requestDeleteUniversity, requestRenameUniversity, requestSetUniversityStatus, updateApplication, duplicateApplication, openImportModal } = useApplicationActionsContext();
     const handleAddApplicationWithStatus = React.useCallback(
         (status: ApplicationStatus | string) => openModal(null, { initialStatus: status }),
         [openModal]
@@ -146,6 +146,7 @@ const MainContent: React.FC<MainContentProps> = ({
                             groupByUniversity={groupByUniversity}
                             onUpdate={updateApplication}
                             onDuplicate={duplicateApplication}
+                            onOpenImport={openImportModal}
                             hasActiveFilter={searchQuery.length > 0 || hasActiveAdvancedSearch}
                             isSelectionMode={isSelectionMode}
                             selectedIds={selectedIds}

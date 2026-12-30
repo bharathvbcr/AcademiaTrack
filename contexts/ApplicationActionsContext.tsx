@@ -10,6 +10,7 @@ interface ApplicationActionsContextType {
     requestSetUniversityStatus: (universityName: string, status: ApplicationStatus | string) => void;
     updateApplication: (app: Application) => void;
     duplicateApplication: (id: string) => void;
+    openImportModal?: () => void;
 }
 
 const ApplicationActionsContext = createContext<ApplicationActionsContextType | undefined>(undefined);

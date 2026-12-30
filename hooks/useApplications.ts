@@ -20,6 +20,23 @@ import { useUndoRedo } from './useUndoRedo';
 import { getStorageItem } from '../utils/browserStorage';
 import { getStorageAdapter } from '../utils/storageAdapter';
 import { ToastType } from './useToast';
+import {
+  DuplicateStrategy,
+  ImportTargetField,
+  resolveMergeApplications,
+} from '../utils/importParser';
+
+export interface MergeApplicationsOptions {
+  strategy?: DuplicateStrategy;
+  matchById?: boolean;
+  mappedFields?: Set<ImportTargetField>;
+}
+
+export interface MergeApplicationsSummary {
+  added: number;
+  updated: number;
+  skipped: number;
+}
 
 export interface StorageRecoveryState {
   status: DocumentLoadStatus | null;
@@ -638,16 +655,20 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
       if (!Array.isArray(newApps)) {
         throw new Error('Imported data must be an array of applications');
       }
-      // Basic validation - ensure each app has required fields
-      const validApps = newApps.filter((app, index) => {
-        if (!app || typeof app !== 'object') return false;
-        if (!app.id || !app.universityName || !app.programName) {
-          const missing = [!app.id && 'id', !app.universityName && 'universityName', !app.programName && 'programName'].filter(Boolean).join(', ');
-          console.warn(`Skipping invalid application at index ${index} - missing required fields: ${missing}`);
-          return false;
-        }
-        return true;
-      });
+      // Relaxed validation: require a non-empty universityName; id and programName are defaulted cleanly.
+      const validApps = newApps
+        .filter((app, index) => {
+          if (!app || typeof app !== 'object') return false;
+          if (typeof app.universityName !== 'string' || !app.universityName.trim()) {
+            console.warn(`Skipping invalid application at index ${index} - missing required field: universityName`);
+            return false;
+          }
+          return true;
+        })
+        .map(app => ensureApplicationDefaults({
+          ...app,
+          id: typeof app.id === 'string' && app.id.trim() ? app.id.trim() : crypto.randomUUID(),
+        }));
       if (validApps.length === 0 && newApps.length > 0) {
         throw new Error('No valid applications found in imported data');
       }
@@ -656,7 +677,8 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
         applications: validApps.map(ensureApplicationDefaults),
         lastUpdated: new Date().toISOString(),
       });
-      reset({
+      // Push one atomic state update through setWorkspace so full undo history is preserved.
+      setWorkspace({
         applications: migrated.applications.map(ensureApplicationDefaults),
         recommenders: syncGlobalRecommenderLinks(migrated.applications, migrated.recommenders),
       });
@@ -666,7 +688,10 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
     }
   };
 
-  const mergeApplications = (newApps: Application[]) => {
+  const mergeApplications = (
+    newApps: Application[],
+    options?: MergeApplicationsOptions
+  ): MergeApplicationsSummary => {
     try {
       enablePersistenceIfAllowed();
       if (!Array.isArray(newApps)) {
@@ -676,8 +701,7 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
       const validApps = newApps
         .filter((app, index) => {
           if (!app || typeof app !== 'object') return false;
-          // For merge, we can be more lenient - just need university name
-          if (!app.universityName) {
+          if (typeof app.universityName !== 'string' || !app.universityName.trim()) {
             console.warn('Skipping application without university name at index', index);
             return false;
           }
@@ -685,9 +709,30 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
         })
         .map(app => ensureApplicationDefaults({
           ...app,
-          id: app.id || crypto.randomUUID(),
+          id: typeof app.id === 'string' && app.id.trim() ? app.id.trim() : crypto.randomUUID(),
         }));
-      setApplications(apps => [...apps, ...validApps]);
+
+      const strategy = options?.strategy ?? 'keep';
+      const matchById = options?.matchById ?? false;
+      const mappedFields = options?.mappedFields;
+
+      const summary = resolveMergeApplications(
+        applicationsRef.current,
+        validApps,
+        strategy,
+        matchById,
+        mappedFields
+      );
+
+      setApplications(apps =>
+        resolveMergeApplications(apps, validApps, strategy, matchById, mappedFields).nextApplications
+      );
+
+      return {
+        added: summary.added,
+        updated: summary.updated,
+        skipped: summary.skipped,
+      };
     } catch (error) {
       console.error('Failed to merge applications:', error);
       throw error instanceof Error ? error : new Error('Failed to merge applications. Please check the data format.');

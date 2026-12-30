@@ -1,5 +1,10 @@
 import { Application } from './types';
 import { getFieldLabel, getFieldValue } from './utils/exportFields';
+import {
+  buildApplicationsFromTable,
+  parseDelimitedText,
+  suggestColumnMapping,
+} from './utils/importParser';
 
 // Helper function to escape CSV cell content
 const escapeCsvCell = (cell: string | number | boolean | null | undefined): string => {
@@ -64,134 +69,9 @@ export const sanitizeURL = (url: string): string => {
 };
 
 export const parseCSV = (csvText: string): Partial<Application>[] => {
-  const lines = csvText.split(/\r?\n/).filter(line => line.trim() !== '');
-  if (lines.length < 2) return [];
-
-  const headers = parseCSVLine(lines[0]).map(h => h.trim().toLowerCase());
-  const results: Partial<Application>[] = [];
-
-  for (let i = 1; i < lines.length; i++) {
-    const values = parseCSVLine(lines[i]);
-    if (values.length === 0) continue;
-
-    const app: any = {
-      id: crypto.randomUUID(),
-      documents: {
-        cv: { required: true, status: 'Not Started', submitted: null },
-        statementOfPurpose: { required: true, status: 'Not Started', submitted: null },
-        transcripts: { required: true, status: 'Not Started', submitted: null },
-        lor1: { required: false, status: 'Not Started', submitted: null },
-        lor2: { required: false, status: 'Not Started', submitted: null },
-        lor3: { required: false, status: 'Not Started', submitted: null },
-        writingSample: { required: false, status: 'Not Started', submitted: null },
-      },
-      facultyContacts: [],
-      reminders: [],
-      status: 'Not Started', // Date will be set later if found
-      programType: 'PhD',
-      applicationFee: 0,
-      feeWaiverStatus: 'Not Requested',
-      isR1: false,
-    };
-
-    // Per-document status columns exported by exportToCSV (e.g. "CV Status").
-    // These MUST be matched exactly and before the generic application-status
-    // handling, otherwise their values overwrite the main application status.
-    const docStatusHeaders: Record<string, keyof typeof app.documents> = {
-      'cv status': 'cv',
-      'sop status': 'statementOfPurpose',
-      'transcripts status': 'transcripts',
-      'lor 1 status': 'lor1',
-      'lor 2 status': 'lor2',
-      'lor 3 status': 'lor3',
-      'writing sample status': 'writingSample',
-    };
-
-    headers.forEach((header, index) => {
-      const value = values[index]?.trim();
-      if (!value) return;
-
-      // Document statuses (exact match, checked first).
-      const docKey = docStatusHeaders[header];
-      if (docKey) {
-        app.documents[docKey].status = value;
-        return;
-      }
-
-      if (header === 'gre status') {
-        app.gre = { ...(app.gre || {}), status: value };
-      } else if (header === 'english test type') {
-        app.englishTest = { ...(app.englishTest || {}), type: value };
-      } else if (header === 'english test status') {
-        app.englishTest = { ...(app.englishTest || {}), status: value };
-      } else if (header === 'fee waiver status') {
-        app.feeWaiverStatus = value;
-      } else if (header.includes('university') || header === 'name') {
-        app.universityName = value;
-      } else if (header === 'program type') {
-        app.programType = value;
-      } else if (header.includes('program')) {
-        app.programName = value;
-      } else if (header === 'status') {
-        // Map the primary application status only.
-        const lowerVal = value.toLowerCase();
-        if (lowerVal.includes('subm')) app.status = 'Submitted';
-        else if (lowerVal.includes('accept')) app.status = 'Accepted';
-        else if (lowerVal.includes('reject')) app.status = 'Rejected';
-        else if (lowerVal.includes('wait')) app.status = 'Waitlisted';
-        else if (lowerVal.includes('start')) app.status = 'In Progress';
-        else app.status = 'Not Started';
-      } else if (header === 'department') {
-        app.department = value;
-      } else if (header === 'location') {
-        app.location = value;
-      } else if (header.includes('deadline')) {
-        if (header.includes('preferred')) app.preferredDeadline = value;
-        else if (header.includes('decision')) app.decisionDeadline = value;
-        else app.deadline = value;
-      } else if (header.includes('fee') && !header.includes('waiver')) {
-        app.applicationFee = parseFloat(value.replace(/[^0-9.]/g, '')) || 0;
-      } else if (header.includes('link') || header.includes('portal')) {
-        app.portalLink = sanitizeURL(value);
-      } else if (header === 'tags') {
-        app.tags = value.split(',').map((t: string) => t.trim()).filter(Boolean);
-      } else if (header === 'preferred faculty') {
-        app.preferredFaculty = value;
-      } else if (header.includes('note')) {
-        app.notes = value;
-      }
-    });
-
-    if (app.universityName) {
-      results.push(app);
-    }
-  }
-
-  return results;
-};
-
-// Helper for CSV line parsing handling quotes
-const parseCSVLine = (text: string): string[] => {
-  const result: string[] = [];
-  let current = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (char === '"') {
-      if (inQuotes && text[i + 1] === '"') {
-        current += '"';
-        i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (char === ',' && !inQuotes) {
-      result.push(current);
-      current = '';
-    } else {
-      current += char;
-    }
-  }
-  result.push(current);
-  return result;
+  const { headers, rows } = parseDelimitedText(csvText);
+  if (headers.length === 0 || rows.length === 0) return [];
+  const mapping = suggestColumnMapping(headers);
+  const { applications } = buildApplicationsFromTable(rows, mapping);
+  return applications;
 };
