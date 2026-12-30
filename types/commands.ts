@@ -31,6 +31,7 @@ export interface AppCommand {
   type: CommandResultType;
   icon: string;
   shortcut?: string;
+  alternateShortcuts?: string[];
   defaultShortcut?: string;
   shortcutScope?: CommandShortcutScope;
   section?: CommandSection;

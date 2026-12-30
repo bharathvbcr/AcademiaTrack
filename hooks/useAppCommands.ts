@@ -185,6 +185,7 @@ export const useAppCommands = ({
         type: 'action',
         icon: 'redo',
         shortcut: 'Ctrl+Y',
+        alternateShortcuts: ['Ctrl+Shift+Z'],
         section: 'system',
         keywords: ['redo', 'forward'],
         execute: redo,

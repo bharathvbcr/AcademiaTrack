@@ -2,17 +2,23 @@ import { useState, useCallback } from 'react';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface Toast {
   id: string;
   type: ToastType;
   message: string;
   title?: string;
   duration?: number; // in milliseconds, 0 = don't auto-dismiss
+  action?: ToastAction;
 }
 
 interface UseToastReturn {
   toasts: Toast[];
-  showToast: (type: ToastType, message: string, title?: string, duration?: number) => void;
+  showToast: (type: ToastType, message: string, title?: string, duration?: number, action?: ToastAction) => void;
   removeToast: (id: string) => void;
   clearAll: () => void;
 }
@@ -24,7 +30,8 @@ export const useToast = (): UseToastReturn => {
     type: ToastType,
     message: string,
     title?: string,
-    duration: number = 5000
+    duration: number = 5000,
+    action?: ToastAction
   ) => {
     const id = `toast-${Date.now()}-${Math.random()}`;
     const newToast: Toast = {
@@ -33,6 +40,7 @@ export const useToast = (): UseToastReturn => {
       message,
       title,
       duration,
+      action,
     };
 
     setToasts(prev => [...prev, newToast]);

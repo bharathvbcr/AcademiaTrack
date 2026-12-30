@@ -402,8 +402,8 @@ const App: React.FC = () => {
       showToast('warning', 'The application you were editing was deleted.');
     }
     const noun = removed === 1 ? 'application' : 'applications';
-    showToast('success', `Deleted ${removed} ${noun}. Undo with Ctrl+Z.`);
-  }, [deleteApplications, selectedIds, clearSelection, editingApplication, closeModal, showToast]);
+    showToast('success', `Deleted ${removed} ${noun}.`, undefined, undefined, { label: 'Undo', onClick: undo });
+  }, [deleteApplications, selectedIds, clearSelection, editingApplication, closeModal, showToast, undo]);
 
   const requestDelete = React.useCallback((id: string) => {
     const app = applications.find(item => item.id === id);
@@ -443,8 +443,8 @@ const App: React.FC = () => {
     const closedEditor = Boolean(editingApplication && replacedIds.has(editingApplication.id));
     if (closedEditor) closeModal();
     const editorNote = closedEditor ? ' Closed the editor so it would not overwrite this change.' : '';
-    showToast('success', `${message}${editorNote} Undo with Ctrl+Z.`);
-  }, [replaceApplications, editingApplication, closeModal, showToast]);
+    showToast('success', `${message}${editorNote}`, undefined, undefined, { label: 'Undo', onClick: undo });
+  }, [replaceApplications, editingApplication, closeModal, showToast, undo]);
 
   const requestRenameUniversity = React.useCallback((universityName: string) => {
     setRenameUniversityName(universityName);
@@ -522,18 +522,17 @@ const App: React.FC = () => {
       return;
     }
 
-    selected.forEach(app => {
+    const replacements = selected.map(app => {
       const updatedApp = { ...app, status: status as ApplicationStatus };
-      updateApplication(updatedApp);
       const updates = executeRules(updatedApp, 'status_changed', { newStatus: status as ApplicationStatus, oldStatus: app.status });
-      if (updates) {
-        updateApplication({ ...updatedApp, ...updates });
-      }
+      return updates ? { ...updatedApp, ...updates } : updatedApp;
     });
 
-    showToast('success', `Updated ${selected.length} application(s) to ${statusRegistry.getStatusLabel(status)}`);
+    const noun = replacements.length === 1 ? 'application' : 'applications';
+    const label = statusRegistry.getStatusLabel(status);
+    applyApplicationBatch(replacements, `Updated ${replacements.length} ${noun} to ${label}.`);
     clearSelection();
-  }, [clearSelection, executeRules, getSelectedApplications, showToast, statusRegistry, updateApplication]);
+  }, [applyApplicationBatch, clearSelection, executeRules, getSelectedApplications, statusRegistry]);
 
   const handleBulkDelete = React.useCallback(() => {
     if (!selectedCount) {
@@ -556,6 +555,7 @@ const App: React.FC = () => {
   }, [selectedCount]);
 
   const handleBulkUpdate = React.useCallback((updates: Partial<Application> | ((app: Application) => Partial<Application>), ids: string[]) => {
+    const replacements: Application[] = [];
     ids.forEach(id => {
       const app = applications.find(a => a.id === id);
       if (app) {
@@ -581,15 +581,19 @@ const App: React.FC = () => {
             newStatus: mergedApp.status,
             oldStatus: app.status,
           });
-          updateApplication(autoUpdates ? { ...mergedApp, ...autoUpdates } : mergedApp);
+          replacements.push(autoUpdates ? { ...mergedApp, ...autoUpdates } : mergedApp);
         } else {
-          updateApplication(mergedApp);
+          replacements.push(mergedApp);
         }
       }
     });
+    if (replacements.length > 0) {
+      const noun = replacements.length === 1 ? 'application' : 'applications';
+      applyApplicationBatch(replacements, `Updated ${replacements.length} ${noun}.`);
+    }
     clearSelection();
     setIsBulkOperationsOpen(false);
-  }, [applications, updateApplication, clearSelection, executeRules]);
+  }, [applications, applyApplicationBatch, clearSelection, executeRules]);
 
   const handleImport = React.useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -811,6 +815,10 @@ const App: React.FC = () => {
           applications={applicationsToFilter}
           onSearch={handleAdvancedSearch}
           alertsState={alertsState}
+          onUndo={undo}
+          onRedo={redo}
+          canUndo={canUndo}
+          canRedo={canRedo}
         />
 
         {storageRecovery.isQuarantined && !storageRecovery.isRecoveryModalOpen && (
