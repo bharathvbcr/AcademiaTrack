@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
 import { Application, ApplicationStatus } from '../types';
 import { getDaysUntil } from '../utils/dateUtils';
+import { calculateFinancialSummary } from '../utils/financialCalculator';
+import { formatCurrency } from '../utils/formatters';
+import { useCurrencySettings } from './useCurrencySettings';
 
 export interface AnalyticsMetric {
   id: string;
@@ -18,6 +21,13 @@ export interface TrendDataPoint {
 }
 
 export const useAdvancedAnalytics = (applications: Application[]) => {
+  const { displayCurrency, effectiveRates } = useCurrencySettings();
+
+  const financialSummary = useMemo(
+    () => calculateFinancialSummary(applications, { displayCurrency, exchangeRates: effectiveRates }),
+    [applications, displayCurrency, effectiveRates]
+  );
+
   const statusDistribution = useMemo(() => {
     const distribution: { [key in ApplicationStatus]?: number } = {};
     applications.forEach(app => {
@@ -76,22 +86,15 @@ export const useAdvancedAnalytics = (applications: Application[]) => {
       : null;
   }, [applications]);
 
-  const averageApplicationFee = useMemo(() => {
-    const fees = applications
-      .map(app => app.applicationFee)
-      .filter(fee => fee > 0);
-    
-    return fees.length > 0
-      ? Math.round(fees.reduce((a, b) => a + b, 0) / fees.length)
-      : 0;
-  }, [applications]);
+  const averageApplicationFee = useMemo(
+    () => Math.round(financialSummary.averageApplicationFee),
+    [financialSummary.averageApplicationFee]
+  );
 
-  const totalSpent = useMemo(() => {
-    return applications.reduce((sum, app) => {
-      const fee = app.feeWaiverStatus === 'Granted' ? 0 : app.applicationFee;
-      return sum + fee;
-    }, 0);
-  }, [applications]);
+  const totalSpent = useMemo(
+    () => financialSummary.totalAppFees,
+    [financialSummary.totalAppFees]
+  );
 
   const averageAdmissionChance = useMemo(() => {
     const chances = applications
@@ -173,14 +176,12 @@ export const useAdvancedAnalytics = (applications: Application[]) => {
     {
       id: 'avg-fee',
       name: 'Average Application Fee',
-      value: averageApplicationFee,
-      unit: '$',
+      value: formatCurrency(averageApplicationFee, displayCurrency),
     },
     {
       id: 'total-spent',
       name: 'Total Spent',
-      value: totalSpent,
-      unit: '$',
+      value: formatCurrency(totalSpent, displayCurrency),
     },
     {
       id: 'avg-admission-chance',
@@ -204,6 +205,7 @@ export const useAdvancedAnalytics = (applications: Application[]) => {
     averageTimeToDecision,
     averageApplicationFee,
     totalSpent,
+    displayCurrency,
     averageAdmissionChance,
     deadlineUrgency,
   ]);

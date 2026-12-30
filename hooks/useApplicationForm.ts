@@ -31,6 +31,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
 
                 setAppData({
                     ...normalized,
+                    currency: applicationToEdit.currency || normalized.currency || 'USD',
                     facultyContacts: migratedFaculty,
                 });
 
@@ -503,7 +504,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
         setAppData(prev => ({
             ...prev,
             financialOffer: {
-                ...prev.financialOffer!,
+                ...(prev.financialOffer || emptyApplication.financialOffer!),
                 [name]: value
             }
         }));
@@ -514,7 +515,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
         setAppData(prev => ({
             ...prev,
             financialOffer: {
-                ...prev.financialOffer!,
+                ...(prev.financialOffer || emptyApplication.financialOffer!),
                 [name]: value === '' ? 0 : parseFloat(value)
             }
         }));
@@ -525,9 +526,16 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
         setAppData(prev => ({
             ...prev,
             financialOffer: {
-                ...prev.financialOffer!,
+                ...(prev.financialOffer || emptyApplication.financialOffer!),
                 [name]: checked
             }
+        }));
+    }, []);
+
+    const handleDecisionDeadlineChange = useCallback((date: string) => {
+        setAppData(prev => ({
+            ...prev,
+            decisionDeadline: date || undefined
         }));
     }, []);
 
@@ -629,6 +637,7 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
         handleFinancialOfferChange,
         handleFinancialNumericChange,
         handleFinancialCheckboxChange,
+        handleDecisionDeadlineChange,
         addScholarship,
         removeScholarship,
         handleScholarshipChange,

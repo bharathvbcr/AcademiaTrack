@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { backdropVariants, modalVariants } from '../hooks/useAnimations';
 import {
-  Application, FacultyContactStatus, GlobalRecommender, ProgramType,
+  Application, ApplicationStatus, FacultyContactStatus, GlobalRecommender, ProgramType,
   LocationDetails, UniversityResult
 } from '../types';
 import { useDebounce } from '../hooks/useDebounce';
@@ -99,6 +99,7 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({
     handleFinancialOfferChange,
     handleFinancialNumericChange,
     handleFinancialCheckboxChange,
+    handleDecisionDeadlineChange,
     addScholarship,
     removeScholarship,
     handleScholarshipChange,
@@ -412,6 +413,8 @@ const ApplicationModal: React.FC<ApplicationModalProps> = ({
                   handleFinancialOfferChange={handleFinancialOfferChange}
                   handleFinancialNumericChange={handleFinancialNumericChange}
                   handleFinancialCheckboxChange={handleFinancialCheckboxChange}
+                  handleDecisionDeadlineChange={handleDecisionDeadlineChange}
+                  isAccepted={appData.status === ApplicationStatus.Accepted}
                   addScholarship={addScholarship}
                   removeScholarship={removeScholarship}
                   handleScholarshipChange={handleScholarshipChange}

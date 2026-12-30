@@ -216,8 +216,17 @@ const migrations: Record<number, MigrationFn> = {
             lastUpdated: new Date().toISOString(),
         };
     },
-    // Version 3 -> 4: Normalize inline recommenders into root recommenders directory
-    3: migrateV3ToV4,
+    // Version 3 -> 4: Normalize inline recommenders into root directory & default missing currency to USD
+    3: (data: unknown): DataSchema => {
+        const migrated = migrateV3ToV4(data);
+        return {
+            ...migrated,
+            applications: migrated.applications.map(app => ({
+                ...app,
+                currency: app.currency || 'USD',
+            })),
+        };
+    },
 };
 
 /**
