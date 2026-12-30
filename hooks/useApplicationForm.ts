@@ -12,8 +12,14 @@ import { createDefaultApplication, ensureApplicationDefaults } from '../utils/ap
 import { todayLocalDateString } from '../utils/dateUtils';
 import { applyRecommenderStatusChange } from '../utils/recommenderUtils';
 
-export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Application) => {
-    const [appData, setAppData] = useState<Application>(() => createDefaultApplication());
+export const useApplicationForm = (
+    isOpen: boolean,
+    applicationToEdit?: Application,
+    initialDeadline?: string | null
+) => {
+    const [appData, setAppData] = useState<Application>(() =>
+        createDefaultApplication({ deadline: initialDeadline ?? null })
+    );
     const [isFacultyOpen, setIsFacultyOpen] = useState<boolean[]>([]);
     const [isRecommenderOpen, setIsRecommenderOpen] = useState<boolean[]>([]);
     const [isScholarshipOpen, setIsScholarshipOpen] = useState<boolean[]>([]);
@@ -39,13 +45,13 @@ export const useApplicationForm = (isOpen: boolean, applicationToEdit?: Applicat
                 setIsRecommenderOpen(new Array(normalized.recommenders?.length || 0).fill(false));
                 setIsScholarshipOpen(new Array(normalized.scholarships?.length || 0).fill(false));
             } else {
-                setAppData(createDefaultApplication());
+                setAppData(createDefaultApplication({ deadline: initialDeadline ?? null }));
                 setIsFacultyOpen([]);
                 setIsRecommenderOpen([]);
                 setIsScholarshipOpen([]);
             }
         }
-    }, [isOpen, applicationToEdit]);
+    }, [isOpen, applicationToEdit, initialDeadline]);
 
     const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;

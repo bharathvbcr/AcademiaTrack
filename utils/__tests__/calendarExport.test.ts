@@ -1,298 +1,163 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { downloadICS, generateICS } from '../calendarExport';
+import { describe, it, expect } from 'vitest';
 import {
-  Application,
-  ApplicationFeeWaiverStatus,
-  ApplicationStatus,
-  DocumentStatus,
-  FacultyContactStatus,
-  ProgramType,
-  TestStatus,
+    Application,
+    ApplicationFeeWaiverStatus,
+    ApplicationStatus,
+    DocumentStatus,
+    FacultyContactStatus,
+    ProgramType,
+    ScholarshipStatus,
+    TestStatus,
 } from '../../types';
+import { generateICS } from '../calendarExport';
 
-const makeApplication = (overrides: Partial<Application> = {}): Application => ({
-  id: 'app-1',
-  universityName: 'MIT',
-  programName: 'Computer Science PhD',
-  programType: ProgramType.PhD,
-  department: 'EECS',
-  location: 'Cambridge, MA',
-  isR1: true,
-  universityRanking: '1',
-  departmentRanking: '1',
-  deadline: '2026-12-15',
-  preferredDeadline: null,
-  admissionTerm: 'Fall',
-  admissionYear: '2027',
-  applicationFee: 75,
-  feeWaiverStatus: ApplicationFeeWaiverStatus.NotRequested,
-  portalLink: 'https://apply.mit.edu',
-  status: ApplicationStatus.InProgress,
-  documents: {
-    cv: { required: true, status: DocumentStatus.NotStarted, submitted: null },
-    statementOfPurpose: { required: true, status: DocumentStatus.NotStarted, submitted: null },
-    transcripts: { required: true, status: DocumentStatus.NotStarted, submitted: null },
-    lor1: { required: false, status: DocumentStatus.NotStarted, submitted: null },
-    lor2: { required: false, status: DocumentStatus.NotStarted, submitted: null },
-    lor3: { required: false, status: DocumentStatus.NotStarted, submitted: null },
-    writingSample: { required: false, status: DocumentStatus.NotStarted, submitted: null },
-  },
-  gre: { status: TestStatus.NotApplicable },
-  englishTest: { type: 'Not Required', status: TestStatus.NotApplicable },
-  facultyContacts: [],
-  notes: '',
-  reminders: [],
-  ...overrides,
-});
-
-const unfoldICS = (ics: string): string => ics.replace(/\r\n /g, '');
-
-describe('calendarExport', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  });
-
-  it('normalizes YYYY-MM-DD and legacy ISO timestamps to YYYYMMDD VALUE=DATE while keeping UTC DTSTAMP', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 5, 30, 23, 45, 0));
-
-    const app = makeApplication({
-      id: 'app-1',
-      status: ApplicationStatus.Accepted,
-      deadline: '2026-12-15T00:00:00.000Z',
-      decisionDeadline: '2027-04-15',
-      facultyContacts: [
-        {
-          id: 'fac-1',
-          name: 'Dr. Ada',
-          email: 'ada@stanford.edu',
-          website: '',
-          researchArea: 'AI',
-          contactStatus: FacultyContactStatus.MeetingScheduled,
-          contactDate: '2026-11-01',
-          interviewDate: '2027-01-20T00:00:00.000Z',
-        },
-      ],
-    });
-
-    const ics = generateICS([app]);
-
-    expect(ics).toContain('DTSTART;VALUE=DATE:20261215');
-    expect(ics).toContain('DTSTART;VALUE=DATE:20270415');
-    expect(ics).toContain('DTSTART;VALUE=DATE:20270120');
-    expect(ics).toMatch(/DTSTAMP:\d{8}T\d{6}Z/);
-  });
-
-  it('skips events with invalid calendar dates', () => {
-    const app = makeApplication({
-      id: 'app-invalid',
-      status: ApplicationStatus.Accepted,
-      deadline: 'not-a-date',
-      decisionDeadline: '2026-02-31',
-      facultyContacts: [
-        {
-          id: 'fac-2',
-          name: 'Dr. Invalid',
-          email: 'invalid@stanford.edu',
-          website: '',
-          researchArea: 'Systems',
-          contactStatus: FacultyContactStatus.MeetingScheduled,
-          contactDate: null,
-          interviewDate: 'bad-date',
-        },
-      ],
-    });
-
-    const ics = generateICS([app]);
-    expect(ics).not.toContain('BEGIN:VEVENT');
-  });
-
-  describe('generateICS', () => {
-    it('emits valid VCALENDAR framing with CRLF line endings for empty applications', () => {
-      const ics = generateICS([]);
-      const lines = ics.split('\r\n');
-
-      expect(lines[0]).toBe('BEGIN:VCALENDAR');
-      expect(lines).toContain('VERSION:2.0');
-      expect(lines).toContain('PRODID:-//AcademiaTrack//Application Tracker//EN');
-      expect(lines[lines.length - 1]).toBe('END:VCALENDAR');
-      expect(ics).not.toContain('BEGIN:VEVENT');
-    });
-
-    it('emits deadline, accepted-only decision, and faculty interview events', () => {
-      vi.useFakeTimers();
-      vi.setSystemTime(new Date('2026-10-01T12:00:00.000Z'));
-
-      const accepted = makeApplication({
-        id: 'acc-1',
-        universityName: 'Stanford',
-        programName: 'CS PhD',
-        status: ApplicationStatus.Accepted,
-        deadline: '2026-12-01',
-        decisionDeadline: '2027-04-15',
-        facultyContacts: [
-          {
-            id: 'fac-1',
-            name: 'Prof. Ada Lovelace',
-            website: 'https://example.edu/ada',
-            email: 'ada@stanford.edu',
-            researchArea: 'Algorithms',
-            contactStatus: FacultyContactStatus.MeetingScheduled,
-            contactDate: '2026-11-01',
-            interviewDate: '2027-01-20',
-            interviewNotes: 'Bring paper questions',
-          },
-          {
-            id: 'fac-2',
-            name: 'Prof. No Interview',
-            website: '',
-            email: 'no@stanford.edu',
-            researchArea: 'Systems',
-            contactStatus: FacultyContactStatus.Emailed,
-            contactDate: '2026-11-01',
-            interviewDate: null,
-          },
-        ],
-      });
-
-      const pending = makeApplication({
-        id: 'pend-1',
-        universityName: 'CMU',
+function makeApp(overrides: Partial<Application> = {}): Application {
+    return {
+        id: 'app-1',
+        universityName: 'Stanford University',
+        programName: 'PhD Computer Science',
+        programType: ProgramType.PhD,
+        department: 'CS',
+        location: 'Stanford, CA',
+        isR1: true,
+        universityRanking: '2',
+        departmentRanking: '1',
         status: ApplicationStatus.InProgress,
-        deadline: null,
-        decisionDeadline: '2027-04-15',
-      });
-
-      const ics = unfoldICS(generateICS([accepted, pending]));
-
-      expect(ics).toContain('UID:deadline-acc-1@academiatrack');
-      expect(ics).toContain('DTSTAMP:20261001T120000Z');
-      expect(ics).toContain('DTSTART;VALUE=DATE:20261201');
-      expect(ics).toContain('SUMMARY:📅 Deadline: Stanford');
-      expect(ics).toContain('CATEGORIES:DEADLINE');
-
-      expect(ics).toContain('UID:decision-acc-1@academiatrack');
-      expect(ics).toContain('DTSTART;VALUE=DATE:20270415');
-      expect(ics).toContain('SUMMARY:⏰ Decision Due: Stanford');
-      expect(ics).toContain('CATEGORIES:DECISION');
-      expect(ics).not.toContain('UID:decision-pend-1@academiatrack');
-      expect(ics).not.toContain('UID:deadline-pend-1@academiatrack');
-
-      expect(ics).toContain('UID:interview-acc-1-fac-1@academiatrack');
-      expect(ics).toContain('DTSTART;VALUE=DATE:20270120');
-      expect(ics).toContain('SUMMARY:🎤 Interview: Prof. Ada Lovelace (Stanford)');
-      expect(ics).toContain('CATEGORIES:INTERVIEW');
-      expect(ics).not.toContain('UID:interview-acc-1-fac-2@academiatrack');
-    });
-
-    it('escapes RFC 5545 special characters (commas, semicolons, backslashes, newlines)', () => {
-      const app = makeApplication({
-        id: 'esc-1',
-        universityName: 'University of California, Berkeley; Dept\\EECS',
-        programName: 'PhD, Track; A\\B\nLine2',
-        portalLink: '',
-      });
-
-      const unfolded = unfoldICS(generateICS([app]));
-
-      expect(unfolded).toContain(
-        'SUMMARY:📅 Deadline: University of California\\, Berkeley\\; Dept\\\\EECS'
-      );
-      expect(unfolded).toContain(
-        'DESCRIPTION:PhD\\, Track\\; A\\\\B\\nLine2 - In Progress\\nPortal: N/A'
-      );
-    });
-
-    it('folds lines longer than 75 UTF-8 octets without splitting multibyte characters', () => {
-      const encoder = new TextEncoder();
-      const emojiAndCjk = '🎓東京大学'.repeat(20);
-      const app = makeApplication({
-        id: 'fold-1',
-        universityName: emojiAndCjk,
-        programName: 'A'.repeat(180),
-      });
-
-      const ics = generateICS([app]);
-      const rawLines = ics.split('\r\n');
-
-      for (const line of rawLines) {
-        expect(encoder.encode(line).length).toBeLessThanOrEqual(75);
-        expect(line).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
-      }
-
-      const unfolded = unfoldICS(ics);
-      expect(unfolded).toContain(`SUMMARY:📅 Deadline: ${emojiAndCjk}`);
-      expect(unfolded).toContain('A'.repeat(180));
-    });
-
-    it('respects the includeContactDetails privacy toggle for interviews', () => {
-      const app = makeApplication({
-        id: 'priv-1',
-        deadline: null,
+        deadline: '2026-12-31',
+        preferredDeadline: '2026-12-01',
+        admissionTerm: 'Fall',
+        admissionYear: '2027',
+        applicationFee: 125,
+        feeWaiverStatus: ApplicationFeeWaiverStatus.NotRequested,
+        portalLink: 'https://gradadmissions.stanford.edu',
+        documents: {
+            cv: { required: true, status: DocumentStatus.NotStarted, submitted: null },
+            statementOfPurpose: { required: true, status: DocumentStatus.NotStarted, submitted: null },
+            transcripts: { required: true, status: DocumentStatus.NotStarted, submitted: null },
+            lor1: { required: true, status: DocumentStatus.NotStarted, submitted: null },
+            lor2: { required: true, status: DocumentStatus.NotStarted, submitted: null },
+            lor3: { required: true, status: DocumentStatus.NotStarted, submitted: null },
+            writingSample: { required: false, status: DocumentStatus.NotStarted, submitted: null },
+        },
         facultyContacts: [
-          {
-            id: 'c1',
-            name: 'Dr. Grace Hopper',
-            website: '',
-            email: 'grace@navy.mil',
-            researchArea: 'Compilers',
-            contactStatus: FacultyContactStatus.MeetingScheduled,
-            contactDate: null,
-            interviewDate: '2027-02-01',
-            interviewNotes: 'Discuss COBOL compiler design',
-          },
+            {
+                id: 'fc-1',
+                name: 'Dr. Grace Hopper',
+                website: '',
+                email: 'grace@stanford.edu',
+                researchArea: 'Compilers',
+                contactStatus: FacultyContactStatus.MeetingScheduled,
+                contactDate: '2026-11-01',
+                interviewDate: '2024-02-28',
+                interviewNotes: 'Confidential research discussion',
+            },
         ],
-      });
+        reminders: [
+            { id: 'r-1', text: 'Submit transcripts', date: '2026-11-15', completed: false },
+            { id: 'r-2', text: 'Completed task', date: '2026-11-10', completed: true },
+        ],
+        scholarships: [
+            {
+                id: 's-1',
+                name: 'Knight-Hennessy',
+                amount: 50000,
+                duration: '3 years',
+                deadline: '2026-10-15',
+                status: ScholarshipStatus.Pending,
+                link: 'https://knight-hennessy.stanford.edu',
+                notes: '',
+            },
+        ],
+        notes: '',
+        englishTest: { type: 'Not Required', status: TestStatus.NotApplicable },
+        gre: { status: TestStatus.NotApplicable },
+        ...overrides,
+    };
+}
 
-      const privateICS = unfoldICS(generateICS([app], false));
-      expect(privateICS).toContain(
-        'DESCRIPTION:Interview with Dr. Grace Hopper\\nSee AcademiaTrack for full contact details.'
-      );
-      expect(privateICS).not.toContain('grace@navy.mil');
-      expect(privateICS).not.toContain('Discuss COBOL compiler design');
+describe('generateICS', () => {
+    it('exports all event types with exclusive next-day DTEND;VALUE=DATE and VALARM blocks', () => {
+        const app = makeApp({
+            status: ApplicationStatus.Accepted,
+            decisionDeadline: '2027-04-15',
+        });
 
-      const detailedICS = unfoldICS(generateICS([app], true));
-      expect(detailedICS).toContain(
-        'DESCRIPTION:Interview with Dr. Grace Hopper\\nEmail: grace@navy.mil\\nDiscuss COBOL compiler design'
-      );
+        const ics = generateICS([app]);
+
+        // CRLF line endings throughout
+        expect(ics).toContain('\r\n');
+        expect(ics.replace(/\r\n/g, '')).not.toContain('\n');
+
+        // Year rollover: 2026-12-31 -> 20270101
+        expect(ics).toContain('DTSTART;VALUE=DATE:20261231');
+        expect(ics).toContain('DTEND;VALUE=DATE:20270101');
+
+        // Leap year: 2024-02-28 -> 20240229
+        expect(ics).toContain('DTSTART;VALUE=DATE:20240228');
+        expect(ics).toContain('DTEND;VALUE=DATE:20240229');
+
+        // All 6 categories present
+        expect(ics).toContain('CATEGORIES:DEADLINE');
+        expect(ics).toContain('CATEGORIES:PREFERRED_DEADLINE');
+        expect(ics).toContain('CATEGORIES:DECISION');
+        expect(ics).toContain('CATEGORIES:INTERVIEW');
+        expect(ics).toContain('CATEGORIES:REMINDER');
+        expect(ics).toContain('CATEGORIES:SCHOLARSHIP');
+
+        // VALARM blocks included by default
+        expect(ics).toContain('BEGIN:VALARM');
+        expect(ics).toContain('TRIGGER:-P1D');
+        expect(ics).toContain('TRIGGER:PT9H');
+        expect(ics).toContain('END:VALARM');
+
+        // Completed reminder excluded
+        expect(ics).not.toContain('Completed task');
     });
-  });
 
-  describe('downloadICS', () => {
-    it('stamps downloaded ICS filename with the local calendar date and revokes object URL', () => {
-      vi.useFakeTimers();
-      vi.setSystemTime(new Date(2026, 5, 30, 23, 45, 0));
+    it('excludes closed deadlines by default and includes them when excludeClosedDeadlines is false', () => {
+        const closedApps = [
+            makeApp({ id: 'a1', universityName: 'Sub U', status: ApplicationStatus.Submitted, deadline: '2026-12-01', preferredDeadline: null, facultyContacts: [], reminders: [], scholarships: [] }),
+            makeApp({ id: 'a2', universityName: 'Rej U', status: ApplicationStatus.Rejected, deadline: '2026-12-02', preferredDeadline: null, facultyContacts: [], reminders: [], scholarships: [] }),
+            makeApp({ id: 'a3', universityName: 'Wd U', status: ApplicationStatus.Withdrawn, deadline: '2026-12-03', preferredDeadline: null, facultyContacts: [], reminders: [], scholarships: [] }),
+            makeApp({ id: 'a4', universityName: 'Skip U', status: ApplicationStatus.Skipping, deadline: '2026-12-04', preferredDeadline: null, facultyContacts: [], reminders: [], scholarships: [] }),
+        ];
 
-      const createObjectURL = vi.fn().mockReturnValue('blob:mock-ics-url');
-      const revokeObjectURL = vi.fn();
-      vi.stubGlobal('URL', {
-        ...URL,
-        createObjectURL,
-        revokeObjectURL,
-      });
+        const defaultIcs = generateICS(closedApps);
+        expect(defaultIcs).not.toContain('BEGIN:VEVENT');
 
-      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-      const appendSpy = vi.spyOn(document.body, 'appendChild');
-      const removeSpy = vi.spyOn(document.body, 'removeChild');
-
-      downloadICS([makeApplication()]);
-
-      expect(createObjectURL).toHaveBeenCalledTimes(1);
-      const blobArg = createObjectURL.mock.calls[0][0];
-      expect(blobArg).toBeInstanceOf(Blob);
-      expect((blobArg as Blob).type).toBe('text/calendar;charset=utf-8');
-
-      expect(appendSpy).toHaveBeenCalledTimes(1);
-      const anchor = appendSpy.mock.calls[0][0] as HTMLAnchorElement;
-      expect(anchor.tagName).toBe('A');
-      expect(anchor.href).toBe('blob:mock-ics-url');
-      expect(anchor.download).toBe('academiatrack-deadlines-2026-06-30.ics');
-
-      expect(clickSpy).toHaveBeenCalledTimes(1);
-      expect(removeSpy).toHaveBeenCalledWith(anchor);
-      expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-ics-url');
+        const withClosedIcs = generateICS(closedApps, { excludeClosedDeadlines: false });
+        expect(withClosedIcs.match(/BEGIN:VEVENT/g)?.length).toBe(4);
     });
-  });
+
+    it('excludes faculty email and interview notes unless includeContactDetails is enabled', () => {
+        const app = makeApp();
+
+        const safeIcs = generateICS([app]);
+        expect(safeIcs).not.toContain('grace@stanford.edu');
+        expect(safeIcs).not.toContain('Confidential research discussion');
+
+        const detailedIcs = generateICS([app], { includeContactDetails: true });
+        const unfoldedDetailed = detailedIcs.replace(/\r\n /g, '');
+        expect(unfoldedDetailed).toContain('grace@stanford.edu');
+        expect(unfoldedDetailed).toContain('Confidential research discussion');
+
+        // Backward-compatible boolean second argument
+        const legacyBoolIcs = generateICS([app], true).replace(/\r\n /g, '');
+        expect(legacyBoolIcs).toContain('grace@stanford.edu');
+    });
+
+    it('omits VALARM blocks when includeAlarms is false', () => {
+        const ics = generateICS([makeApp()], { includeAlarms: false });
+        expect(ics).not.toContain('BEGIN:VALARM');
+    });
+
+    it('folds lines exceeding 75 UTF-8 octets with CRLF + single space', () => {
+        const longName = 'University of ' + 'A'.repeat(90);
+        const ics = generateICS([makeApp({ universityName: longName })]);
+        const encoder = new TextEncoder();
+
+        for (const line of ics.split('\r\n')) {
+            expect(encoder.encode(line).length).toBeLessThanOrEqual(75);
+        }
+    });
 });

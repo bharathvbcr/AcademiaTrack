@@ -1,8 +1,9 @@
 import React, { createContext, useContext } from 'react';
 import { Application, ApplicationStatus } from '../types';
+import { OpenModalOptions } from '../hooks/useAppModals';
 
 interface ApplicationActionsContextType {
-    openModal: (app: Application | null) => void;
+    openModal: (app: Application | null, options?: OpenModalOptions) => void;
     requestDelete: (id: string) => void;
     requestDeleteUniversity: (universityName: string) => void;
     requestRenameUniversity: (universityName: string) => void;
