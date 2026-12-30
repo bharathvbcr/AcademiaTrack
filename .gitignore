@@ -53,8 +53,6 @@ gha-creds-*.json
 graphify-out/
 .env.local
 .env.*.local
-build-profile.json
-build-timings.json
 .FullName
 .tmp-patch-new/
 .tmp-patch-orig/
