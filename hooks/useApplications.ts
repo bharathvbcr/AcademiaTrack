@@ -102,6 +102,8 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
   const isQuarantinedRef = useRef<boolean>(false);
   const hasUserMutatedRef = useRef<boolean>(false);
   const lastSavedWorkspaceRef = useRef<WorkspaceState>(workspace);
+  // Settles when the newest queued save does. Never rejects.
+  const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const debouncedWorkspace = useDebounce(workspace, 1000);
 
@@ -203,7 +205,9 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
 
     let retryTimeoutId: ReturnType<typeof setTimeout> | undefined;
 
-    const performSave = async () => {
+    const writeWorkspace = async () => {
+      // The document may have been quarantined while this save was queued.
+      if (isQuarantinedRef.current) return;
       const adapter = getStorageAdapter();
       const result = await adapter.saveDocument({
         applications: debouncedWorkspace.applications,
@@ -219,6 +223,14 @@ export const useApplications = (showToast?: (type: ToastType, message: string, t
       loadedVersionRef.current = result.version;
       lastSavedWorkspaceRef.current = debouncedWorkspace;
       setLoadedVersion(result.version);
+    };
+
+    // One save at a time: each write needs the fingerprint the previous one returned,
+    // or an edit made during a slow save is rejected as an external change.
+    const performSave = (): Promise<void> => {
+      const save = saveQueueRef.current.then(writeWorkspace);
+      saveQueueRef.current = save.catch(() => {});
+      return save;
     };
 
     const handleSaveError = (error: unknown) => {

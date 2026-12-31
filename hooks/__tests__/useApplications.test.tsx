@@ -240,6 +240,63 @@ describe('useApplications', () => {
     expect(autoBackup).toHaveBeenCalledTimes(1);
   });
 
+  it('queues an edit made while a slow save is in flight instead of reporting a false conflict', async () => {
+    // The disk only accepts a write that carries the fingerprint of the previous one.
+    let diskFingerprint = 'absent';
+    let writes = 0;
+    const saved: string[][] = [];
+    const saveDocument = vi.fn(async (request: any) => {
+      if (request.expectedFingerprint !== diskFingerprint) {
+        throw new Error('Conflict: data.json was modified externally since it was loaded (stale fingerprint)');
+      }
+      writes += 1;
+      diskFingerprint = `fp-${writes}`;
+      saved.push(request.applications.map((app: any) => app.universityName));
+      const result = { fingerprint: diskFingerprint, version: 4, lastUpdated: '', envelope: { version: 4 } };
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      return result;
+    });
+    window.desktop = {
+      loadDocument: vi.fn().mockResolvedValue({
+        status: 'empty',
+        document: { version: 4, applications: [], recommenders: [], lastUpdated: '' },
+        envelope: { version: 4 },
+        fingerprint: 'absent',
+        loadedVersion: 4,
+        currentVersion: 4,
+      }),
+      saveDocument,
+      showNotification: vi.fn(),
+    } as any;
+    const showToast = vi.fn();
+
+    const { result } = renderHook(() => useApplications(showToast));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    act(() => {
+      result.current.addApplication(createApplication());
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100);
+    });
+    expect(saveDocument).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      result.current.addApplication({ ...createApplication(), universityName: 'Caltech' });
+    });
+    // Short steps, because act() holds re-renders back until it returns.
+    for (let step = 0; step < 16; step++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      });
+    }
+
+    expect(showToast).not.toHaveBeenCalled();
+    expect(saved).toEqual([['MIT'], ['MIT', 'Caltech']]);
+  });
+
   it('cancels a pending save retry timer when unmounted before retry fires', async () => {
     const loadData = vi.fn().mockResolvedValue(null);
     const saveData = vi.fn().mockResolvedValue(undefined);

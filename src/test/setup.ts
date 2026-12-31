@@ -1,6 +1,11 @@
 import '@testing-library/jest-dom';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
+
+// The first <App /> mount in a file can take over a second on a loaded CI runner,
+// which is past the 1000 ms default for findBy* and waitFor. Passing queries still
+// return at once, and this stays below Vitest's 5000 ms test timeout.
+configure({ asyncUtilTimeout: 4000 });
 
 const openModalDialogs: HTMLDialogElement[] = [];
 
