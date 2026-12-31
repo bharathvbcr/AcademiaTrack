@@ -1,6 +1,7 @@
 import { ApplicationStatus, ApplicationFeeWaiverStatus, TestStatus, FacultyContactStatus, ProgramType, DocumentStatus, RecommenderStatus, ScholarshipStatus } from './types';
 import { Application } from './types';
 import { getDaysUntil } from './utils/dateUtils';
+import type { IconName } from './components/icons';
 
 export const PROGRAM_TYPE_OPTIONS: ProgramType[] = [
   ProgramType.PhD,
@@ -53,6 +54,30 @@ export const STATUS_OPTIONS: ApplicationStatus[] = [
   ApplicationStatus.Waitlisted,
   ApplicationStatus.Withdrawn,
 ];
+
+/** Closed / terminal application statuses. Must match `TERMINAL_STATUSES` in `src-tauri/src/store.rs`. */
+export const TERMINAL_STATUSES: readonly ApplicationStatus[] = [
+  ApplicationStatus.Accepted,
+  ApplicationStatus.Rejected,
+  ApplicationStatus.Withdrawn,
+  ApplicationStatus.Skipping,
+  ApplicationStatus.Attending,
+];
+
+export const POST_SUBMISSION_STATUSES: readonly ApplicationStatus[] = [
+  ApplicationStatus.Submitted,
+  ApplicationStatus.Interview,
+  ApplicationStatus.Waitlisted,
+];
+
+export const isTerminalStatus = (status: ApplicationStatus): boolean =>
+  TERMINAL_STATUSES.includes(status);
+
+export const isClosedOrSubmittedForDeadline = (status: ApplicationStatus): boolean =>
+  status === ApplicationStatus.Submitted || isTerminalStatus(status);
+
+export const isPreSubmissionStatus = (status: ApplicationStatus): boolean =>
+  !isTerminalStatus(status) && !POST_SUBMISSION_STATUSES.includes(status);
 
 export const FEE_WAIVER_STATUS_OPTIONS: ApplicationFeeWaiverStatus[] = [
   ApplicationFeeWaiverStatus.NotRequested,
@@ -231,7 +256,7 @@ export interface TagPreset {
   name: string;
   color: string;
   bgClass: string;
-  icon?: string;
+  icon?: IconName;
 }
 
 export const TAG_PRESETS: TagPreset[] = [

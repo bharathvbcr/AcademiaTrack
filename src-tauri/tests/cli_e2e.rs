@@ -122,7 +122,7 @@ fn help_exits_zero_and_a_pipe_without_a_command_exits_two() {
 fn future_schema_is_not_downgraded() {
   let dir = temp_dir();
   let path = dir.join("data.json");
-  let original = r#"{"version":4,"applications":[{"id":"keep","universityName":"Old","programName":"Old"}],"lastUpdated":"2020-01-01T00:00:00Z"}"#;
+  let original = r#"{"version":5,"applications":[{"id":"keep","universityName":"Old","programName":"Old"}],"lastUpdated":"2020-01-01T00:00:00Z"}"#;
   fs::write(&path, original).unwrap();
   let before = fs::read(&path).unwrap();
   let refused = academiatrack(Some(&dir), &["--json", "application", "add", "--university", "MIT", "--program", "EECS PhD"]);
@@ -140,7 +140,7 @@ fn legacy_array_migrates_on_write_and_keeps_the_old_row() {
   fs::write(dir.join("data.json"), r#"[{"id":"legacy","universityName":"Legacy U","programName":"Physics"}]"#).unwrap();
   json_ok(&academiatrack(Some(&dir), &["--json", "application", "add", "--university", "MIT", "--program", "EECS PhD"]));
   let document: Value = serde_json::from_str(&fs::read_to_string(dir.join("data.json")).unwrap()).unwrap();
-  assert_eq!(document["version"], 3);
+  assert_eq!(document["version"], 4);
   let apps = document["applications"].as_array().unwrap();
   assert_eq!(apps.len(), 2);
   assert!(apps.iter().any(|app| app["universityName"] == "Legacy U"));

@@ -129,6 +129,40 @@ describe('CommandPalette', () => {
         const input = screen.getByPlaceholderText(/Type to search/i);
         fireEvent.keyDown(input, { key: 'Escape' });
 
-        expect(mockOnClose).toHaveBeenCalled();
+        expect(mockOnClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('exposes accessible listbox attributes and keyboard scroll focusability', () => {
+        render(
+            <CommandProvider>
+                <TestCommandInjector />
+                <CommandPalette isOpen={true} onClose={mockOnClose} />
+            </CommandProvider>
+        );
+
+        const listbox = screen.getByRole('listbox', { name: 'Command palette results' });
+        expect(listbox).toHaveAttribute('id', 'command-palette-listbox');
+        expect(listbox).toHaveAttribute('tabindex', '0');
+
+        // Remains valid in empty results state
+        const input = screen.getByPlaceholderText(/Type to search/i);
+        fireEvent.change(input, { target: { value: 'nonexistent-command-xyz' } });
+        const emptyListbox = screen.getByRole('listbox', { name: 'Command palette results' });
+        expect(emptyListbox).toHaveAttribute('tabindex', '0');
+    });
+
+    it('closes on escape when focus is on the listbox', () => {
+        render(
+            <CommandProvider>
+                <TestCommandInjector />
+                <CommandPalette isOpen={true} onClose={mockOnClose} />
+            </CommandProvider>
+        );
+
+        const listbox = screen.getByRole('listbox', { name: 'Command palette results' });
+        listbox.focus();
+        fireEvent.keyDown(listbox, { key: 'Escape' });
+
+        expect(mockOnClose).toHaveBeenCalledTimes(1);
     });
 });

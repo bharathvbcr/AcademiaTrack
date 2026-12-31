@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
+import NativeDialog from './NativeDialog';
 import { useCommandRegistry } from '../contexts/CommandContext';
 import { CommandSearchResult } from '../types/commands';
 import { useEnhancedKeyboardShortcuts } from '../hooks/useEnhancedKeyboardShortcuts';
 import { MaterialIcon } from './ApplicationFormUI';
+import { isIconName } from './icons';
 
 interface CommandPaletteProps {
     isOpen: boolean;
@@ -153,12 +155,9 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
     }, [selectedIndex]);
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
+        // Escape is handled natively by NativeDialog's cancel event.
         const itemCount = renderedGroups.flattened.length;
         if (!itemCount) {
-            if (e.key === 'Escape') {
-                e.preventDefault();
-                onClose();
-            }
             return;
         }
 
@@ -177,9 +176,6 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                     onClose();
                 }
             }
-        } else if (e.key === 'Escape') {
-            e.preventDefault();
-            onClose();
         } else if (e.key === 'Home') {
             e.preventDefault();
             setSelectedIndex(0);
@@ -195,30 +191,14 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
         }
     };
 
-    if (!isOpen) return null;
-
     return (
-        <AnimatePresence>
-            <div className="fixed inset-0 z-[100] flex items-start justify-center pt-[15vh]" onClick={onClose}>
-                <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="fixed inset-0 liquid-glass-modal"
-                    onClick={onClose}
-                    aria-hidden="true"
-                />
-                <motion.div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label="Command Palette"
-                    initial={{ opacity: 0, scale: 0.95, y: -20 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.95, y: -20 }}
-                    transition={{ duration: 0.2, ease: "easeOut" }}
-                    className="relative w-full max-w-2xl mx-4"
-                    onClick={(e) => e.stopPropagation()}
-                >
+        <NativeDialog
+            isOpen={isOpen}
+            onClose={onClose}
+            aria-label="Command Palette"
+            containerClassName="items-start justify-center pt-[15vh] px-4"
+            panelClassName="w-full max-w-2xl"
+        >
                     <div className="liquid-glass-modal-content rounded-2xl overflow-hidden shadow-2xl border border-[#27272a]">
                         <div className="flex items-center gap-4 p-5 border-b border-[#27272a] bg-[#18181b]">
                             <MaterialIcon name="search" className="text-2xl text-[#a1a1aa]" aria-hidden="true" />
@@ -243,20 +223,22 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                         <div
                             id="command-palette-listbox"
                             ref={scrollContainerRef}
-                            className="max-h-[50vh] overflow-y-auto liquid-scrollbar"
+                            className="max-h-[50vh] overflow-y-auto liquid-scrollbar focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#dc2626]"
                             role="listbox"
+                            aria-label="Command palette results"
+                            tabIndex={0}
                         >
                             {filteredResults.length === 0 ? (
                                 <div className="p-12 text-center text-[#a1a1aa]">
                                     <MaterialIcon name="search_off" className="text-5xl mb-3 opacity-30" aria-hidden="true" />
-                                    <p className="text-lg font-medium opacity-60">No results found for "{query}"</p>
-                                    <p className="text-sm opacity-40 mt-1">Try a different search or use tokens like {'>'} or @</p>
+                                    <p className="text-lg font-medium text-text-secondary">No results found for "{query}"</p>
+                                    <p className="text-sm text-text-muted mt-1">Try a different search or use tokens like {'>'} or @</p>
                                 </div>
                             ) : (
                                 <>
                                     {renderedGroups.groups.map(([category, results]) => (
                                         <div key={category} className="py-2">
-                                            <div className="px-5 py-2 text-[10px] font-bold text-[#a1a1aa]/60 uppercase tracking-[0.2em]">
+                                            <div className="px-5 py-2 text-[10px] font-bold text-text-muted uppercase tracking-[0.2em]">
                                                 {category}
                                             </div>
                                                 {results.map((result) => {
@@ -288,16 +270,16 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                                                             />
                                                         )}
                                                             <div className={`flex items-center justify-center w-10 h-10 rounded-xl transition-colors ${
-                                                                isSelected ? 'bg-[#dc2626]/20 text-[#f4f4f5]' : 'bg-[#18181b] text-[#a1a1aa]/50 group-hover:text-[#a1a1aa]'
+                                                                isSelected ? 'bg-[#dc2626]/20 text-[#f4f4f5]' : 'bg-[#18181b] text-text-muted group-hover:text-[#a1a1aa]'
                                                             }`}>
-                                                            <MaterialIcon name={result.icon} className="text-2xl" aria-hidden="true" />
+                                                            <MaterialIcon name={isIconName(result.icon) ? result.icon : 'bolt'} className="text-2xl" aria-hidden="true" />
                                                         </div>
                                                         <div className="flex-1 min-w-0">
                                                             <div className={`font-semibold truncate ${isSelected ? 'text-[#f4f4f5]' : 'text-[#f4f4f5]/90'}`}>
                                                                 {result.title}
                                                             </div>
                                                             {result.subtitle && (
-                                                                <div className={`text-xs truncate mt-0.5 ${isSelected ? 'text-[#a1a1aa]' : 'text-[#a1a1aa]/50'}`}>
+                                                                <div className={`text-xs truncate mt-0.5 ${isSelected ? 'text-[#a1a1aa]' : 'text-text-muted'}`}>
                                                                     {result.subtitle}
                                                                 </div>
                                                             )}
@@ -306,7 +288,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                                                             <kbd className={`ml-auto px-2 py-1 text-[10px] font-bold rounded border transition-colors ${
                                                                 isSelected 
                                                                     ? 'text-[#f4f4f5] bg-[#dc2626]/30 border-[#dc2626]/40' 
-                                                                    : 'text-[#a1a1aa]/50 bg-[#18181b] border-[#27272a]'
+                                                                    : 'text-text-muted bg-[#18181b] border-[#27272a]'
                                                             }`}>
                                                                 {result.shortcut}
                                                             </kbd>
@@ -320,7 +302,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                             )}
                         </div>
 
-                        <div className="px-5 py-3 border-t border-[#27272a] bg-[#09090b]/60 flex items-center justify-between text-[10px] text-[#a1a1aa]/50 font-medium">
+                        <div className="px-5 py-3 border-t border-[#27272a] bg-[#09090b]/60 flex items-center justify-between text-[10px] text-text-muted font-medium">
                             <div className="flex items-center gap-5">
                                 <span className="flex items-center gap-1.5">
                                     <kbd className={kbdClass}>↑↓</kbd>
@@ -340,9 +322,7 @@ const CommandPalette: React.FC<CommandPaletteProps> = ({
                             </div>
                         </div>
                     </div>
-                </motion.div>
-            </div>
-        </AnimatePresence>
+        </NativeDialog>
     );
 };
 

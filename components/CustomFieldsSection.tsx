@@ -106,7 +106,7 @@ const CustomFieldsSection: React.FC<CustomFieldsSectionProps> = ({ appData, hand
                                     type="text"
                                     value={value as string}
                                     onChange={(e) => handleCustomFieldChange(field.id, e.target.value)}
-                                    className="w-full px-4 py-2 liquid-glass-input border border-[#27272a] bg-[#18181b] rounded-lg focus:ring-2 focus:ring-[#dc2626] focus:border-transparent transition-all text-[#f4f4f5] placeholder:text-[#a1a1aa]/50"
+                                    className="w-full px-4 py-2 liquid-glass-input border border-[#27272a] bg-[#18181b] rounded-lg focus:ring-2 focus:ring-[#dc2626] focus:border-transparent transition-all text-[#f4f4f5] placeholder:text-text-muted"
                                     placeholder={field.placeholder}
                                     readOnly={isReadOnly}
                                     disabled={isReadOnly}
@@ -119,7 +119,7 @@ const CustomFieldsSection: React.FC<CustomFieldsSectionProps> = ({ appData, hand
                                     type="number"
                                     value={value as string | number}
                                     onChange={(e) => handleCustomFieldChange(field.id, parseFloat(e.target.value))}
-                                    className="w-full px-4 py-2 liquid-glass-input border border-[#27272a] bg-[#18181b] rounded-lg focus:ring-2 focus:ring-[#dc2626] focus:border-transparent transition-all text-[#f4f4f5] placeholder:text-[#a1a1aa]/50"
+                                    className="w-full px-4 py-2 liquid-glass-input border border-[#27272a] bg-[#18181b] rounded-lg focus:ring-2 focus:ring-[#dc2626] focus:border-transparent transition-all text-[#f4f4f5] placeholder:text-text-muted"
                                     placeholder={field.placeholder}
                                 />
                             )}

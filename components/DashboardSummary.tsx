@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { MaterialIcon, type IconName } from './ApplicationFormUI';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Application, ApplicationStatus, FacultyContactStatus } from '../types';
-import { STATUS_OPTIONS, CHART_COLORS, FACULTY_CHART_COLORS, FACULTY_CONTACT_STATUS_OPTIONS } from '../constants';
+import { STATUS_OPTIONS, CHART_COLORS, FACULTY_CHART_COLORS, FACULTY_CONTACT_STATUS_OPTIONS, isClosedOrSubmittedForDeadline, isTerminalStatus } from '../constants';
 import { format, parseISO, isValid } from 'date-fns';
 import { getDaysUntil } from '../utils/dateUtils';
+import { calculateFinancialSummary } from '../utils/financialCalculator';
+import { formatCurrency } from '../utils/formatters';
+import { useCurrencySettings } from '../hooks/useCurrencySettings';
 import { ViewMode } from '../hooks/useViewState';
-import EmptyState from './EmptyState';
 
 interface DashboardSummaryProps {
   applications: Application[];
@@ -30,6 +33,8 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
 
   void isDarkMode;
 
+  const { displayCurrency, effectiveRates } = useCurrencySettings();
+
   // --- Analytics Calculations ---
 
   const summaryStats = useMemo(() => {
@@ -40,19 +45,20 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
       [ApplicationStatus.Submitted, ApplicationStatus.Interview, ApplicationStatus.Waitlisted, ApplicationStatus.InProgress].includes(a.status)
     ).length;
     const upcomingDeadlines = applications.filter(a => {
+      if (isClosedOrSubmittedForDeadline(a.status)) return false;
       const diffDays = getDaysUntil(a.deadline);
       return diffDays !== null && diffDays >= 0 && diffDays <= 14; // Next 2 weeks
     }).length;
 
-    // Calculate total cost spent
-    const totalCost = applications.reduce((sum, app) => {
-      const fee = app.applicationFee || 0;
-      const waived = app.feeWaiverStatus === 'Granted';
-      return sum + (waived ? 0 : fee);
-    }, 0);
+    // Calculate net application fee total via shared financial calculator
+    const financialSummary = calculateFinancialSummary(applications, {
+      displayCurrency,
+      exchangeRates: effectiveRates,
+    });
+    const totalCost = financialSummary.totalAppFees;
 
     return { total, accepted, rejected, pending, upcomingDeadlines, totalCost };
-  }, [applications]);
+  }, [applications, displayCurrency, effectiveRates]);
 
   const timelineData = useMemo(() => {
     const data: Record<string, number> = {};
@@ -104,6 +110,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
     today.setHours(0, 0, 0, 0);
     const interviews: any[] = [];
     applications.forEach(app => {
+      if (isTerminalStatus(app.status)) return;
       app.facultyContacts.forEach(contact => {
         if (contact.contactStatus === FacultyContactStatus.MeetingScheduled && contact.interviewDate && new Date(contact.interviewDate + 'T00:00:00') >= today) {
           interviews.push({
@@ -117,18 +124,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
   }, [applications]);
 
   if (applications.length === 0) {
-    return (
-      <EmptyState
-        icon="school"
-        title="Welcome to AcademiaTrack"
-        message="Track applications, deadlines, faculty outreach, and more — all in one place."
-        tips={[
-          'Click Add New or hover it to use Quick Capture',
-          'Press ⌘K (Ctrl+K) to open the command palette',
-          'Import existing data from CSV or JSON in the More menu',
-        ]}
-      />
-    );
+    return null;
   }
 
   return (
@@ -149,7 +145,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
         <SummaryCard title="Rejected" value={summaryStats.rejected} icon="cancel" color="text-rose-400" bgColor="bg-rose-500/10" />
         <SummaryCard
           title="Total Cost Spent"
-          value={`$${summaryStats.totalCost.toLocaleString()}`}
+          value={formatCurrency(summaryStats.totalCost, displayCurrency)}
           icon="payments"
           color="text-emerald-400"
           bgColor="bg-emerald-500/10"
@@ -161,9 +157,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
           onClick={() => setUserPreference(!showAnalytics)}
           className="flex items-center gap-2 text-sm font-medium text-[#a1a1aa] hover:text-[#f4f4f5] transition-colors"
         >
-          <span className="material-symbols-outlined text-lg">
-            {showAnalytics ? 'expand_less' : 'expand_more'}
-          </span>
+          <MaterialIcon name={showAnalytics ? 'expand_less' : 'expand_more'} className="text-lg" />
           {showAnalytics ? 'Hide Analytics' : 'Show Analytics'}
         </button>
       </div>
@@ -190,7 +184,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
                     }))}
                   />
                 ) : (
-                  <div className="h-64 flex items-center justify-center text-[#a1a1aa]/50">No data available</div>
+                  <div className="h-64 flex items-center justify-center text-text-muted">No data available</div>
                 )}
               </div>
 
@@ -205,7 +199,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
                     }))}
                   />
                 ) : (
-                  <div className="h-64 flex items-center justify-center text-[#a1a1aa]/50">No faculty contacts logged</div>
+                  <div className="h-64 flex items-center justify-center text-text-muted">No faculty contacts logged</div>
                 )}
               </div>
             </div>
@@ -228,13 +222,13 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {upcomingInterviews.map(({ app, contact }) => (
                 <div key={`${app.id}-${contact.id}`} className="p-4 rounded-xl border border-[#27272a] bg-[#18181b] flex items-center gap-4">
-                  <div className="h-12 w-12 rounded-full bg-[#27272a] flex items-center justify-center text-[#dc2626]">
-                    <span className="material-symbols-outlined">video_camera_front</span>
+                  <div className="h-12 w-12 rounded-full bg-[#27272a] flex items-center justify-center text-accent-text">
+                    <MaterialIcon name="video_camera_front" />
                   </div>
                   <div>
                     <p className="font-bold text-[#f4f4f5]">{app.universityName}</p>
                     <p className="text-sm text-[#a1a1aa]">{contact.name}</p>
-                    <p className="text-xs text-[#a1a1aa]/50 mt-1">
+                    <p className="text-xs text-text-muted mt-1">
                       {new Date(contact.interviewDate! + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
                     </p>
                   </div>
@@ -251,7 +245,7 @@ const DashboardSummary: React.FC<DashboardSummaryProps> = ({ applications, viewM
 const SummaryCard: React.FC<{
   title: string;
   value: number | string;
-  icon: string;
+  icon: IconName;
   color: string;
   bgColor?: string;
   highlight?: boolean;
@@ -262,7 +256,7 @@ const SummaryCard: React.FC<{
       : 'border-[#27272a] bg-[#18181b] hover:border-[#3f3f46]'
   }`}>
     <div className={`h-10 w-10 rounded-lg ${bgColor} flex items-center justify-center shrink-0`}>
-      <span className={`material-symbols-outlined text-xl ${color}`} aria-hidden="true">{icon}</span>
+      <MaterialIcon name={icon} className={`text-xl ${color}`} aria-hidden="true" />
     </div>
     <div className="min-w-0">
       <p className="text-[10px] font-medium text-[#a1a1aa] uppercase tracking-wider leading-tight line-clamp-2" title={title}>{title}</p>

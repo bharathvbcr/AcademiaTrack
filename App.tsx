@@ -1,6 +1,8 @@
 import React, { lazy, Suspense, useMemo, useEffect, useRef, useCallback } from 'react';
+import { MaterialIcon } from './components/ApplicationFormUI';
 import { MotionConfig } from 'framer-motion';
 import { useApplications } from './hooks/useApplications';
+import { clearApplicationDraft } from './hooks/useApplicationForm';
 import { useAppModals } from './hooks/useAppModals';
 import { useSortAndFilter } from './hooks/useSortAndFilter';
 import { useLocalStorage } from './hooks/useLocalStorage';
@@ -11,19 +13,20 @@ import { useCommandPalette } from './hooks/useCommandPalette';
 import { useAdvancedFilter } from './hooks/useAdvancedFilter';
 import { useAdvancedSearch } from './hooks/useAdvancedSearch';
 import { useDarkMode } from './hooks/useDarkMode';
-import { useLockBodyScroll } from './hooks/useLockBodyScroll';
-import { useEscapeKey } from './hooks/useEscapeKey';
+import NativeDialog from './components/NativeDialog';
 import { useAutomation } from './hooks/useAutomation';
 import { useViewState, ViewMode } from './hooks/useViewState';
 import { useToast } from './hooks/useToast';
 import { useEnhancedDragDrop } from './hooks/useEnhancedDragDrop';
-import { useThemeCustomization } from './hooks/useThemeCustomization';
 import { ProgramType, Application, FacultyContact, ApplicationStatus } from './types';
 import { DropResult } from '@hello-pangea/dnd';
-import { exportToCSV, parseCSV } from './utils';
+import { exportToCSV } from './utils';
+import type { ImportConfirmPayload } from './components/ImportModal';
 import { ApplicationSearchIndexWrapper } from './utils/searchIndexWrapper';
 import { DESKTOP_BRIDGE_READY_EVENT, isDesktopRuntime } from './lib/desktopBridge';
 import { planUniversityRename, planUniversityStatus, universityKey } from './utils/universityBatch';
+import { todayLocalDateString } from './utils/dateUtils';
+import { createSampleApplications, isSampleApplication } from './utils/sampleApplications';
 import { STATUS_LABELS, TAG_REMOVE_PREFIX } from './constants';
 
 import Header from './components/Header';
@@ -31,14 +34,20 @@ import TitleBar from './components/TitleBar';
 import ConfirmationModal from './components/ConfirmationModal';
 import UniversityNameDialog from './components/UniversityNameDialog';
 import MainContent from './components/MainContent';
+import OnboardingWizard from './components/OnboardingWizard';
 import CommandPalette from './components/CommandPalette';
 import LoadingSpinner from './components/LoadingSpinner';
+import StorageRecoveryModal from './components/StorageRecoveryModal';
 import { ToastContainer } from './components/Toast';
 import { BulkSelectionProvider } from './contexts/BulkSelectionContext';
 import { ApplicationActionsProvider } from './contexts/ApplicationActionsContext';
+import { StatusRegistryProvider, useStatusRegistryState } from './contexts/StatusRegistryContext';
 import { useAppCommands } from './hooks/useAppCommands';
 import { useAI } from './hooks/useAI';
+import { useAlerts } from './hooks/useAlerts';
 import { useAcceptanceConfetti } from './hooks/useAcceptanceConfetti';
+import type { ExportModalFormat } from './components/ExportConfigModal';
+import type { ICSExportOptions } from './utils/calendarExport';
 
 const ApplicationModal = lazy(() => import('./components/ApplicationModal'));
 const AIAssistantModal = lazy(() => import('./components/AIAssistantModal'));
@@ -47,6 +56,7 @@ const HelpModal = lazy(() => import('./components/HelpModal'));
 const ComparisonModal = lazy(() => import('./components/ComparisonModal'));
 const QuickCaptureModal = lazy(() => import('./components/QuickCaptureModal'));
 const ExportConfigModal = lazy(() => import('./components/ExportConfigModal'));
+const ImportModal = lazy(() => import('./components/ImportModal'));
 const KanbanConfigModal = lazy(() => import('./components/KanbanConfigModal'));
 const ColumnConfigModal = lazy(() => import('./components/ColumnConfigModal'));
 const ViewPresetModal = lazy(() => import('./components/ViewPresetModal'));
@@ -61,11 +71,17 @@ const App: React.FC = () => {
   const { toasts, showToast, removeToast } = useToast();
   const {
     applications,
+    recommenders,
+    isLoaded,
     addApplication,
     updateApplication,
     deleteApplications,
     replaceApplications,
     addFacultyContact,
+    addGlobalRecommender,
+    updateGlobalRecommender,
+    deleteGlobalRecommender,
+    assignGlobalRecommenderToApplications,
     duplicateApplication,
     importApplications,
     mergeApplications,
@@ -73,18 +89,24 @@ const App: React.FC = () => {
     redo,
     canUndo,
     canRedo,
+    storageRecovery,
   } = useApplications(showToast);
+  const [compatibilityBannerDismissed, setCompatibilityBannerDismissed] = React.useState(false);
   useAcceptanceConfetti(applications);
 
   const {
     isModalOpen,
     isFacultyModalOpen,
     editingApplication,
+    initialDeadline,
+    initialStatus,
     openModal,
     closeModal,
     openFacultyModal,
     closeFacultyModal,
   } = useAppModals();
+
+  const statusRegistry = useStatusRegistryState();
 
   const {
     isSelectionMode,
@@ -107,20 +129,19 @@ const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [isAIOpen, setIsAIOpen] = React.useState(false);
   const ai = useAI();
+  const alertsState = useAlerts(applications);
   const [advancedSearchState, setAdvancedSearchState] = React.useState<{
     active: boolean;
     results: Application[];
   }>({ active: false, results: [] });
   const [isExportConfigOpen, setIsExportConfigOpen] = React.useState(false);
+  const [exportInitialFormat, setExportInitialFormat] = React.useState<ExportModalFormat>('csv');
+  const [isImportModalOpen, setIsImportModalOpen] = React.useState(false);
   const [isKanbanConfigOpen, setIsKanbanConfigOpen] = React.useState(false);
   const [isColumnConfigOpen, setIsColumnConfigOpen] = React.useState(false);
   const [isViewPresetOpen, setIsViewPresetOpen] = React.useState(false);
   const [isAutomationRulesOpen, setIsAutomationRulesOpen] = React.useState(false);
   const [settingsTab, setSettingsTab] = React.useState<'shortcuts' | 'views' | 'general' | 'fields' | 'kanban' | 'automation' | 'ai'>('shortcuts');
-
-  // Lock scroll when advanced filter (inline modal) is open
-  useLockBodyScroll(isAdvancedFilterOpen);
-  useEscapeKey(isAdvancedFilterOpen, () => setIsAdvancedFilterOpen(false));
 
   // Advanced Filtering
   const {
@@ -136,13 +157,20 @@ const App: React.FC = () => {
 
   const { savedSearches, searchHistory, loadSearch } = useAdvancedSearch(applications);
 
-  // Use advanced filter if active, otherwise use basic filter
+  // Use advanced filter if active, otherwise use all applications
   const applicationsToFilter = activeFilter ? advancedFilteredApplications : applications;
 
-  // Use advanced search results if available, otherwise use all applications
-  const applicationsForFilter = advancedSearchState.active
-    ? advancedSearchState.results
-    : applicationsToFilter;
+  // Compose advanced filter and header advanced search so active filter rules are always enforced
+  const applicationsForFilter = useMemo(() => {
+    if (!advancedSearchState.active) {
+      return applicationsToFilter;
+    }
+    if (!activeFilter) {
+      return advancedSearchState.results;
+    }
+    const allowedIds = new Set(applicationsToFilter.map(app => app.id));
+    return advancedSearchState.results.filter(app => allowedIds.has(app.id));
+  }, [advancedSearchState, activeFilter, applicationsToFilter]);
 
   const {
     searchQuery,
@@ -150,7 +178,7 @@ const App: React.FC = () => {
     sortConfig,
     requestSort,
     filteredAndSortedApplications,
-  } = useSortAndFilter(applicationsForFilter);
+  } = useSortAndFilter(applicationsForFilter, { skipTextFilter: true });
 
   // Search Index (using Web Worker when available)
   const searchIndexRef = useRef<ApplicationSearchIndexWrapper | null>(null);
@@ -158,35 +186,50 @@ const App: React.FC = () => {
     searchIndexRef.current = new ApplicationSearchIndexWrapper();
   }
   const searchIndex = searchIndexRef.current;
-  const [searchResults, setSearchResults] = React.useState<Application[]>([]);
+  const [indexRevision, setIndexRevision] = React.useState(0);
+  const [searchResults, setSearchResults] = React.useState<Application[] | null>(null);
+  const searchRequestIdRef = useRef(0);
 
   // Enhanced search with index (async with worker)
   useEffect(() => {
-    searchIndex.updateApplications(applications).catch((error) => {
-      console.error('Failed to update search index:', error);
-    });
+    let cancelled = false;
+    searchIndex.updateApplications(applications)
+      .then(() => {
+        if (!cancelled) {
+          setIndexRevision(rev => rev + 1);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          console.error('Failed to update search index:', error);
+        }
+      });
+    return () => { cancelled = true; };
   }, [applications, searchIndex]);
 
   useEffect(() => {
-    if (!searchQuery.trim() || searchQuery.length < 2) {
-      setSearchResults([]);
+    const trimmed = searchQuery.trim();
+    if (!trimmed || trimmed.length < 2) {
+      searchRequestIdRef.current += 1;
+      setSearchResults(null);
       return;
     }
+    const requestId = ++searchRequestIdRef.current;
     let cancelled = false;
-    searchIndex.search(searchQuery)
+    searchIndex.search(trimmed)
       .then(results => {
-        if (!cancelled) {
+        if (!cancelled && requestId === searchRequestIdRef.current) {
           setSearchResults(results);
         }
       })
       .catch(error => {
-        if (!cancelled) {
+        if (!cancelled && requestId === searchRequestIdRef.current) {
           console.error('Search error:', error);
           setSearchResults([]);
         }
       });
     return () => { cancelled = true; };
-  }, [searchIndex, searchQuery]);
+  }, [searchIndex, searchQuery, indexRevision]);
 
   useEffect(() => {
     return () => {
@@ -195,16 +238,31 @@ const App: React.FC = () => {
   }, [searchIndex]);
 
   const finalFilteredApplications = useMemo(() => {
-    if (searchQuery.trim() && searchQuery.length >= 2 && searchResults.length > 0) {
-      // Merge with current filter results
-      const indexedIds = new Set(searchResults.map(app => app.id));
-      return filteredAndSortedApplications.filter(app => indexedIds.has(app.id));
+    const trimmed = searchQuery.trim();
+    if (trimmed.length >= 2 && searchResults !== null) {
+      // Intersect relevance-ranked index results with active filter/sort results
+      const allowedById = new Map(filteredAndSortedApplications.map(app => [app.id, app]));
+      return searchResults
+        .map(app => allowedById.get(app.id))
+        .filter((app): app is Application => app !== undefined);
     }
     return filteredAndSortedApplications;
   }, [filteredAndSortedApplications, searchQuery, searchResults]);
 
   const [defaultProgramType, setDefaultProgramType] = useLocalStorage<ProgramType>('default-program-type', ProgramType.PhD);
   const [viewMode, setViewMode] = useLocalStorage<ViewMode>('view-mode', 'list');
+  const [onboardingCompleted, setOnboardingCompleted] = useLocalStorage<boolean>('onboarding-completed', false);
+  const [isOnboardingOpen, setIsOnboardingOpen] = React.useState(false);
+  const onboardingAutoCheckedRef = useRef(false);
+  const globalImportInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isLoaded || onboardingAutoCheckedRef.current) return;
+    onboardingAutoCheckedRef.current = true;
+    if (applications.length === 0 && !onboardingCompleted) {
+      setIsOnboardingOpen(true);
+    }
+  }, [isLoaded, applications.length, onboardingCompleted]);
 
   const { confirmation, showConfirmation, closeConfirmation } = useConfirmation();
 
@@ -219,12 +277,6 @@ const App: React.FC = () => {
 
   // View state
   const viewState = useViewState(viewMode);
-
-  const { applyActiveTheme } = useThemeCustomization();
-
-  useEffect(() => {
-    applyActiveTheme();
-  }, [applyActiveTheme]);
 
   const handleSave = React.useCallback((app: Application) => {
     try {
@@ -259,7 +311,9 @@ const App: React.FC = () => {
     [addFacultyContact, closeFacultyModal, defaultProgramType, showToast]
   );
 
-  const handleExportWithConfig = React.useCallback(() => {
+  const handleExportWithConfig = React.useCallback((format?: 'csv' | 'json' | 'ics' | 'md' | 'pdf') => {
+    const mapped: ExportModalFormat = format === 'md' ? 'markdown' : (format ?? 'csv');
+    setExportInitialFormat(mapped);
     setIsExportConfigOpen(true);
   }, []);
 
@@ -281,16 +335,20 @@ const App: React.FC = () => {
     });
   }, []);
 
-  const handleExport = React.useCallback(async (format: 'csv' | 'json' | 'ics' | 'md' | 'pdf', selectedFields?: string[]) => {
-    const appsToExport = isSelectionMode && selectedCount > 0
+  const handleExport = React.useCallback(async (
+    format: 'csv' | 'json' | 'ics' | 'md' | 'pdf',
+    selectedFields?: string[],
+    icsOptions?: ICSExportOptions
+  ) => {
+    const appsToExport = selectedCount > 0
       ? getSelectedApplications()
-      : applications;
+      : finalFilteredApplications;
 
     if (format === 'csv') {
       exportToCSV(appsToExport, selectedFields);
     } else if (format === 'ics') {
       const { downloadICS } = await import('./utils/calendarExport');
-      downloadICS(appsToExport);
+      downloadICS(appsToExport, icsOptions);
     } else if (format === 'md') {
       const { downloadMarkdown } = await import('./utils/exportFormats');
       downloadMarkdown(appsToExport, selectedFields);
@@ -301,17 +359,25 @@ const App: React.FC = () => {
       const { exportToJSON } = await import('./utils/exportFormats');
       const dataStr = exportToJSON(appsToExport);
       const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
-      const exportFileDefaultName = `applications-${new Date().toISOString().split('T')[0]}.json`;
+      const exportFileDefaultName = `applications-${todayLocalDateString()}.json`;
 
       const linkElement = document.createElement('a');
       linkElement.setAttribute('href', dataUri);
       linkElement.setAttribute('download', exportFileDefaultName);
       linkElement.click();
     }
-  }, [applications, getSelectedApplications, isSelectionMode, selectedCount]);
+  }, [finalFilteredApplications, getSelectedApplications, selectedCount]);
 
   const openSettings = React.useCallback(() => {
     setSettingsOpen(true);
+  }, []);
+
+  const handleOpenImport = React.useCallback(() => {
+    setIsImportModalOpen(true);
+  }, []);
+
+  const handleCloseImport = React.useCallback(() => {
+    setIsImportModalOpen(false);
   }, []);
 
   // Initialize App Commands
@@ -320,6 +386,7 @@ const App: React.FC = () => {
     openModal,
     setViewMode,
     handleExport,
+    openImportModal: handleOpenImport,
     openSettings,
     setSettingsTab,
     setIsBulkOperationsOpen,
@@ -350,6 +417,7 @@ const App: React.FC = () => {
     if (removed === 0) {
       return;
     }
+    ids.forEach(id => clearApplicationDraft(id));
     const removedIds = new Set(ids);
     if ([...selectedIds].some(id => removedIds.has(id))) {
       clearSelection();
@@ -359,8 +427,8 @@ const App: React.FC = () => {
       showToast('warning', 'The application you were editing was deleted.');
     }
     const noun = removed === 1 ? 'application' : 'applications';
-    showToast('success', `Deleted ${removed} ${noun}. Undo with Ctrl+Z.`);
-  }, [deleteApplications, selectedIds, clearSelection, editingApplication, closeModal, showToast]);
+    showToast('success', `Deleted ${removed} ${noun}.`, undefined, undefined, { label: 'Undo', onClick: undo });
+  }, [deleteApplications, selectedIds, clearSelection, editingApplication, closeModal, showToast, undo]);
 
   const requestDelete = React.useCallback((id: string) => {
     const app = applications.find(item => item.id === id);
@@ -400,8 +468,8 @@ const App: React.FC = () => {
     const closedEditor = Boolean(editingApplication && replacedIds.has(editingApplication.id));
     if (closedEditor) closeModal();
     const editorNote = closedEditor ? ' Closed the editor so it would not overwrite this change.' : '';
-    showToast('success', `${message}${editorNote} Undo with Ctrl+Z.`);
-  }, [replaceApplications, editingApplication, closeModal, showToast]);
+    showToast('success', `${message}${editorNote}`, undefined, undefined, { label: 'Undo', onClick: undo });
+  }, [replaceApplications, editingApplication, closeModal, showToast, undo]);
 
   const requestRenameUniversity = React.useCallback((universityName: string) => {
     setRenameUniversityName(universityName);
@@ -444,9 +512,9 @@ const App: React.FC = () => {
     apply();
   }, [renameUniversityName, applications, showToast, showConfirmation, applyApplicationBatch]);
 
-  const requestSetUniversityStatus = React.useCallback((universityName: string, status: ApplicationStatus) => {
+  const requestSetUniversityStatus = React.useCallback((universityName: string, status: ApplicationStatus | string) => {
     const plan = planUniversityStatus(applications, universityName, status);
-    const label = STATUS_LABELS[status];
+    const label = statusRegistry.getStatusLabel(status);
     if (!plan.ok) {
       showToast(
         plan.reason === 'missing' ? 'warning' : 'info',
@@ -463,34 +531,33 @@ const App: React.FC = () => {
         : `Mark all ${plan.changed.length} programs at ${plan.school} as ${label}? You can undo with Ctrl+Z.`,
       () => {
         const replacements = plan.changed.map(app => {
-          const withStatus = { ...app, status };
-          const auto = executeRules(withStatus, 'status_changed', { newStatus: status, oldStatus: app.status });
+          const withStatus = { ...app, status: status as ApplicationStatus };
+          const auto = executeRules(withStatus, 'status_changed', { newStatus: status as ApplicationStatus, oldStatus: app.status });
           return auto ? { ...withStatus, ...auto } : withStatus;
         });
         const noun = replacements.length === 1 ? 'program' : 'programs';
         applyApplicationBatch(replacements, `Updated ${replacements.length} ${noun} at ${plan.school} to ${label}.`);
       },
     );
-  }, [applications, showConfirmation, showToast, executeRules, applyApplicationBatch]);
+  }, [applications, statusRegistry, showConfirmation, showToast, executeRules, applyApplicationBatch]);
 
-  const handleBulkStatusChange = React.useCallback((status: ApplicationStatus) => {
+  const handleBulkStatusChange = React.useCallback((status: ApplicationStatus | string) => {
     const selected = getSelectedApplications();
     if (!selected.length) {
       return;
     }
 
-    selected.forEach(app => {
-      const updatedApp = { ...app, status };
-      updateApplication(updatedApp);
-      const updates = executeRules(updatedApp, 'status_changed', { newStatus: status, oldStatus: app.status });
-      if (updates) {
-        updateApplication({ ...updatedApp, ...updates });
-      }
+    const replacements = selected.map(app => {
+      const updatedApp = { ...app, status: status as ApplicationStatus };
+      const updates = executeRules(updatedApp, 'status_changed', { newStatus: status as ApplicationStatus, oldStatus: app.status });
+      return updates ? { ...updatedApp, ...updates } : updatedApp;
     });
 
-    showToast('success', `Updated ${selected.length} application(s) to ${status}`);
+    const noun = replacements.length === 1 ? 'application' : 'applications';
+    const label = statusRegistry.getStatusLabel(status);
+    applyApplicationBatch(replacements, `Updated ${replacements.length} ${noun} to ${label}.`);
     clearSelection();
-  }, [clearSelection, executeRules, getSelectedApplications, showToast, updateApplication]);
+  }, [applyApplicationBatch, clearSelection, executeRules, getSelectedApplications, statusRegistry]);
 
   const handleBulkDelete = React.useCallback(() => {
     if (!selectedCount) {
@@ -513,6 +580,7 @@ const App: React.FC = () => {
   }, [selectedCount]);
 
   const handleBulkUpdate = React.useCallback((updates: Partial<Application> | ((app: Application) => Partial<Application>), ids: string[]) => {
+    const replacements: Application[] = [];
     ids.forEach(id => {
       const app = applications.find(a => a.id === id);
       if (app) {
@@ -538,132 +606,51 @@ const App: React.FC = () => {
             newStatus: mergedApp.status,
             oldStatus: app.status,
           });
-          updateApplication(autoUpdates ? { ...mergedApp, ...autoUpdates } : mergedApp);
+          replacements.push(autoUpdates ? { ...mergedApp, ...autoUpdates } : mergedApp);
         } else {
-          updateApplication(mergedApp);
+          replacements.push(mergedApp);
         }
       }
     });
+    if (replacements.length > 0) {
+      const noun = replacements.length === 1 ? 'application' : 'applications';
+      applyApplicationBatch(replacements, `Updated ${replacements.length} ${noun}.`);
+    }
     clearSelection();
     setIsBulkOperationsOpen(false);
-  }, [applications, updateApplication, clearSelection, executeRules]);
+  }, [applications, applyApplicationBatch, clearSelection, executeRules]);
 
-  const handleImport = React.useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    // Validate file size (max 10MB)
-    const maxSize = 10 * 1024 * 1024; // 10MB
-    if (file.size > maxSize) {
-      showToast('error', `File is too large. Maximum size is 10MB. Your file is ${(file.size / 1024 / 1024).toFixed(2)}MB.`, 'Import Error');
-      e.target.value = '';
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      try {
-        const result = event.target?.result as string;
-        if (!result || result.trim().length === 0) {
-          throw new Error('File is empty');
-        }
-
-        let json: unknown;
-
-        if (file.name.toLowerCase().endsWith('.csv')) {
-          json = parseCSV(result);
-        } else {
-          json = JSON.parse(result);
-        }
-
-        // Enhanced validation
-        if (!Array.isArray(json)) {
-          throw new Error('File must contain an array of applications');
-        }
-
-        if (json.length === 0) {
-          throw new Error('File contains no applications');
-        }
-
-        // Detect presentation (flat/label-key) exports that cannot be imported
-        if (!file.name.toLowerCase().endsWith('.csv')) {
-          const firstItem = (json as unknown[])[0];
-          if (firstItem && typeof firstItem === 'object' && 'University Name' in firstItem) {
-            throw new Error('This file was exported as a presentation report and cannot be imported — please use a backup JSON file instead.');
-          }
-        }
-
-        // Validate each application
-        const validationErrors: string[] = [];
-        const validApplications = (json as unknown[]).filter((item: unknown, index: number) => {
-          if (!item || typeof item !== 'object') {
-            validationErrors.push(`Item ${index + 1}: Not a valid object`);
-            return false;
-          }
-          if (!('universityName' in item || 'university' in item)) {
-            validationErrors.push(`Item ${index + 1}: Missing university name`);
-            return false;
-          }
-          if (!('programName' in item || 'program' in item)) {
-            validationErrors.push(`Item ${index + 1}: Missing program name`);
-            return false;
-          }
-          return true;
+  const handleConfirmImport = React.useCallback((payload: ImportConfirmPayload) => {
+    try {
+      if (payload.mode === 'replace') {
+        importApplications(payload.applications);
+        const count = payload.applications.length;
+        showToast(
+          'success',
+          `Replaced data with ${count} application${count === 1 ? '' : 's'}. Undo with Ctrl+Z.`,
+          'Import Success'
+        );
+      } else {
+        const summary = mergeApplications(payload.applications, {
+          strategy: payload.duplicateStrategy,
+          matchById: payload.sourceFormat === 'json',
+          mappedFields: payload.mappedFields,
         });
-
-        if (validApplications.length === 0) {
-          throw new Error(`No valid applications found. Errors: ${validationErrors.slice(0, 3).join('; ')}`);
-        }
-
-        if (validationErrors.length > 0 && validApplications.length < json.length) {
-          showToast('warning', `${validationErrors.length} invalid application(s) were skipped. ${validApplications.length} valid application(s) will be imported.`, 'Import Warning', 8000);
-        }
-
-        if (file.name.toLowerCase().endsWith('.csv')) {
-          showConfirmation(
-            'Import CSV Data',
-            `Found ${validApplications.length} valid application(s). This will ADD them to your current list. Proceed?`,
-            () => {
-              try {
-                mergeApplications(validApplications as Application[]);
-                showToast('success', `Successfully imported ${validApplications.length} application(s)`, 'Import Success');
-              } catch (error) {
-                showToast('error', error instanceof Error ? error.message : 'Failed to import applications', 'Import Error');
-              }
-            },
-            false // Not dangerous
-          );
-        } else {
-          showConfirmation(
-            'Import JSON Data',
-            `Found ${validApplications.length} valid application(s). This will OVERWRITE your current data. Are you sure you want to proceed?`,
-            () => {
-              try {
-                importApplications(validApplications as Application[]);
-                showToast('success', `Successfully imported ${validApplications.length} application(s)`, 'Import Success');
-              } catch (error) {
-                showToast('error', error instanceof Error ? error.message : 'Failed to import applications', 'Import Error');
-              }
-            },
-            true // Dangerous
-          );
-        }
-      } catch (error) {
-        console.error('Error parsing file:', error);
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-        showToast('error', `Error importing file: ${errorMessage}`, 'Import Error');
+        const parts: string[] = [];
+        if (summary.added > 0) parts.push(`${summary.added} added`);
+        if (summary.updated > 0) parts.push(`${summary.updated} updated`);
+        if (summary.skipped > 0) parts.push(`${summary.skipped} skipped`);
+        const detail = parts.length > 0 ? parts.join(', ') : 'No changes';
+        showToast('success', `Import complete (${detail}). Undo with Ctrl+Z.`, 'Import Success');
       }
-      // Reset input value to allow selecting the same file again
-      e.target.value = '';
-    };
-
-    reader.onerror = () => {
-      showToast('error', 'Failed to read file. Please try again.', 'Import Error');
-      e.target.value = '';
-    };
-
-    reader.readAsText(file);
-  }, [showToast, showConfirmation, mergeApplications, importApplications]);
+    } catch (error) {
+      showToast(
+        'error',
+        error instanceof Error ? error.message : 'Failed to import applications',
+        'Import Error'
+      );
+    }
+  }, [importApplications, mergeApplications, showToast]);
 
   const updateApplicationWithAutomation = React.useCallback((updatedApp: Application) => {
     const app = applications.find(a => a.id === updatedApp.id);
@@ -719,6 +706,54 @@ const App: React.FC = () => {
     showToast('success', 'Application captured successfully!', 'Quick Capture');
   }, [executeRules, addApplication, showToast]);
 
+  const handleOpenQuickCaptureModal = useCallback(() => {
+    setQuickCaptureText('');
+    setIsQuickCaptureOpen(true);
+  }, []);
+
+  const handleTriggerImport = useCallback(() => {
+    globalImportInputRef.current?.click();
+  }, []);
+
+  const handleOnboardingAddApplication = useCallback((app: Application) => {
+    const updates = executeRules(app, 'application_created');
+    const finalApp = updates ? { ...app, ...updates } : app;
+    addApplication(finalApp);
+    showToast('success', `Added ${app.universityName} — ${app.programName}`);
+  }, [executeRules, addApplication, showToast]);
+
+  const handleLoadSampleData = useCallback(() => {
+    if (applications.some(isSampleApplication)) {
+      showToast('info', 'Sample workspace is already loaded.');
+      return;
+    }
+    const samples = createSampleApplications(defaultProgramType);
+    mergeApplications(samples);
+    showToast('success', `Loaded ${samples.length} sample applications tagged "Sample Data".`, 'Sample Workspace');
+  }, [applications, defaultProgramType, mergeApplications, showToast]);
+
+  const handleRemoveSampleData = useCallback(() => {
+    const sampleIds = applications.filter(isSampleApplication).map(app => app.id);
+    if (sampleIds.length === 0) return;
+    removeApplications(sampleIds);
+  }, [applications, removeApplications]);
+
+  const handleSkipOnboarding = useCallback(() => {
+    setOnboardingCompleted(true);
+    setIsOnboardingOpen(false);
+  }, [setOnboardingCompleted]);
+
+  const handleCompleteOnboarding = useCallback((preferredView: 'list' | 'kanban') => {
+    setViewMode(preferredView);
+    setOnboardingCompleted(true);
+    setIsOnboardingOpen(false);
+    showToast('success', 'Workspace setup complete!');
+  }, [setViewMode, setOnboardingCompleted, showToast]);
+
+  const handleRestartOnboarding = useCallback(() => {
+    setIsOnboardingOpen(true);
+  }, []);
+
   const handleAddNew = useCallback(() => openModal(null), [openModal]);
   const handleShowHelp = useCallback(() => setIsHelpOpen(true), []);
   const handleCloseHelp = useCallback(() => setIsHelpOpen(false), []);
@@ -747,6 +782,7 @@ const App: React.FC = () => {
   const handleCloseAutomationRules = useCallback(() => setIsAutomationRulesOpen(false), []);
 
   return (
+    <StatusRegistryProvider value={statusRegistry}>
     <MotionConfig reducedMotion="user">
       <TitleBar />
       <div className={`min-h-screen text-[#f4f4f5] font-sans p-4 sm:p-6 lg:p-8 ${desktopRuntime ? 'pt-14 sm:pt-16 lg:pt-16' : ''} relative z-10`}>
@@ -757,54 +793,138 @@ const App: React.FC = () => {
           defaultProgramType={defaultProgramType}
           onSetDefaultProgramType={setDefaultProgramType}
           onExport={handleExportWithConfig}
-          onImport={handleImport}
+          onImport={handleOpenImport}
           viewMode={viewMode}
           onViewChange={setViewMode}
           onShowHelp={handleShowHelp}
           onOpenSettings={openSettings}
           onQuickCapture={handleQuickCapture}
           onOpenAI={handleOpenAI}
-          applications={applications}
+          applications={applicationsToFilter}
           onSearch={handleAdvancedSearch}
+          alertsState={alertsState}
+          onUndo={undo}
+          onRedo={redo}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          isOnboardingActive={isOnboardingOpen}
         />
 
-        <BulkSelectionProvider value={{
-          isSelectionMode,
-          selectedIds,
-          onToggleSelection: toggleSelection,
-          onEnterSelectionMode: toggleSelectionMode,
-        }}>
-          <ApplicationActionsProvider value={{
-            openModal,
-            requestDelete,
-            requestDeleteUniversity,
-            requestRenameUniversity,
-            requestSetUniversityStatus,
-            updateApplication,
-            duplicateApplication,
+        {storageRecovery.isQuarantined && !storageRecovery.isRecoveryModalOpen && (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 text-sm text-red-200">
+              <MaterialIcon name="warning" className="text-red-400 text-[20px] shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold">Auto-save is paused until data recovery is resolved.</span>{' '}
+                <span className="text-red-200/80">
+                  {storageRecovery.error || 'The stored application file was quarantined.'}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={storageRecovery.openRecoveryModal}
+              className="px-3.5 py-1.5 rounded-lg bg-[#dc2626] hover:bg-[#b91c1c] text-white text-xs font-medium shrink-0 transition-colors"
+            >
+              Open Recovery
+            </button>
+          </div>
+        )}
+
+        {storageRecovery.isNewerVersion && !compatibilityBannerDismissed && (
+          <div
+            role="status"
+            aria-label="Schema compatibility notice"
+            className="mb-4 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 flex items-start sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 text-sm text-amber-100">
+              <MaterialIcon name="info" className="text-amber-400 text-[20px] shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold">
+                  Newer workspace format detected (v{storageRecovery.loadedVersion}).
+                </span>{' '}
+                <span className="text-amber-200/85">
+                  This client supports up to v{storageRecovery.currentVersion}. You can continue editing safely — saving will preserve v{storageRecovery.loadedVersion} and any newer fields.
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCompatibilityBannerDismissed(true)}
+              className="p-1 rounded-lg text-amber-300/80 hover:text-amber-100 hover:bg-amber-500/20 transition-colors shrink-0"
+              aria-label="Dismiss compatibility warning"
+            >
+              <MaterialIcon name="close" className="text-[18px]" />
+            </button>
+          </div>
+        )}
+
+        {isOnboardingOpen ? (
+          <OnboardingWizard
+            defaultProgramType={defaultProgramType}
+            onSetDefaultProgramType={setDefaultProgramType}
+            applications={applications}
+            initialViewMode={viewMode}
+            onAddApplication={handleOnboardingAddApplication}
+            onOpenQuickCapture={handleOpenQuickCaptureModal}
+            onTriggerImport={handleOpenImport}
+            onLoadSampleData={handleLoadSampleData}
+            onRemoveSampleData={handleRemoveSampleData}
+            onSkip={handleSkipOnboarding}
+            onComplete={handleCompleteOnboarding}
+            hasOpenChildModal={isQuickCaptureOpen || confirmation.isOpen || settingsOpen || isHelpOpen || isModalOpen || isImportModalOpen}
+          />
+        ) : (
+          <BulkSelectionProvider value={{
+            isSelectionMode,
+            selectedIds,
+            onToggleSelection: toggleSelection,
+            onEnterSelectionMode: toggleSelectionMode,
           }}>
-            <MainContent
-              viewMode={viewMode}
-              applications={applications}
-              filteredAndSortedApplications={finalFilteredApplications}
-              sortConfig={sortConfig}
-              requestSort={requestSort}
-              searchQuery={searchQuery}
-              hasActiveAdvancedSearch={advancedSearchState.active}
-              setSearchQuery={setSearchQuery}
-              handleDragEnd={handleDragEnd}
-              selectedCount={selectedCount}
-              toggleSelectionMode={toggleSelectionMode}
-              selectAll={selectAll}
-              clearSelection={clearSelection}
-              onBulkStatusChange={handleBulkStatusChange}
-              onBulkDelete={handleBulkDelete}
-              onBulkCompare={handleBulkCompare}
-              ai={ai}
-              onConfigureAI={handleOpenAISettings}
-            />
-          </ApplicationActionsProvider>
-        </BulkSelectionProvider>
+            <ApplicationActionsProvider value={{
+              openModal,
+              requestDelete,
+              requestDeleteUniversity,
+              requestRenameUniversity,
+              requestSetUniversityStatus,
+              updateApplication,
+              duplicateApplication,
+              openImportModal: handleOpenImport,
+            }}>
+              <MainContent
+                viewMode={viewMode}
+                applications={applications}
+                filteredAndSortedApplications={finalFilteredApplications}
+                sortConfig={sortConfig}
+                requestSort={requestSort}
+                searchQuery={searchQuery}
+                hasActiveAdvancedSearch={advancedSearchState.active || Boolean(activeFilter)}
+                setSearchQuery={setSearchQuery}
+                handleDragEnd={handleDragEnd}
+                selectedCount={selectedCount}
+                toggleSelectionMode={toggleSelectionMode}
+                selectAll={selectAll}
+                clearSelection={clearSelection}
+                onBulkStatusChange={handleBulkStatusChange}
+                onBulkDelete={handleBulkDelete}
+                onBulkCompare={handleBulkCompare}
+                ai={ai}
+                onConfigureAI={handleOpenAISettings}
+                globalRecommenders={recommenders}
+                addGlobalRecommender={addGlobalRecommender}
+                updateGlobalRecommender={updateGlobalRecommender}
+                deleteGlobalRecommender={deleteGlobalRecommender}
+                assignGlobalRecommenderToApplications={assignGlobalRecommenderToApplications}
+                onQuickCapture={handleOpenQuickCaptureModal}
+                onImportClick={handleOpenImport}
+                onRemoveSampleData={handleRemoveSampleData}
+              />
+            </ApplicationActionsProvider>
+          </BulkSelectionProvider>
+        )}
 
 
       </div>
@@ -831,8 +951,13 @@ const App: React.FC = () => {
           onClose={closeModal}
           onSave={handleSave}
           onDelete={requestDelete}
+          onDuplicate={duplicateApplication}
           applicationToEdit={editingApplication || undefined}
+          initialDeadline={initialDeadline}
+          initialStatus={initialStatus}
           applications={applications}
+          globalRecommenders={recommenders}
+          onAddGlobalRecommender={addGlobalRecommender}
         />
         <FacultyContactModal
           isOpen={isFacultyModalOpen}
@@ -843,6 +968,7 @@ const App: React.FC = () => {
         <HelpModal
           isOpen={isHelpOpen}
           onClose={handleCloseHelp}
+          onRestartOnboarding={handleRestartOnboarding}
         />
       </Suspense>
 
@@ -886,6 +1012,7 @@ const App: React.FC = () => {
             onOpenViewPresets={handleOpenViewPresets}
             initialTab={settingsTab}
             ai={ai}
+            onRestartOnboarding={handleRestartOnboarding}
           />
         )}
       </Suspense>
@@ -917,13 +1044,26 @@ const App: React.FC = () => {
           isOpen={true}
           onClose={handleCloseExportConfig}
           applications={selectedCount > 0 ? getSelectedApplications() : finalFilteredApplications}
-          onExport={(format, selectedFields) => {
+          initialFormat={exportInitialFormat}
+          onExport={(format, selectedFields, icsOptions) => {
             const mappedFormat = format === 'markdown' ? 'md' : format;
-            handleExport(mappedFormat, selectedFields);
+            handleExport(mappedFormat, selectedFields, icsOptions);
             setIsExportConfigOpen(false);
           }}
         />
       )}
+
+      {/* Import Wizard Modal */}
+      <Suspense fallback={null}>
+        {isImportModalOpen && (
+          <ImportModal
+            isOpen={true}
+            onClose={handleCloseImport}
+            existingApplications={applications}
+            onConfirmImport={handleConfirmImport}
+          />
+        )}
+      </Suspense>
 
       {/* Kanban Config Modal */}
       {isKanbanConfigOpen && (
@@ -963,17 +1103,20 @@ const App: React.FC = () => {
 
       {/* Advanced Filter Builder */}
       <Suspense fallback={null}>
-      {isAdvancedFilterOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center liquid-glass-modal">
-          <div className="liquid-glass-modal-content rounded-2xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-auto p-6">
+      <NativeDialog
+        isOpen={isAdvancedFilterOpen}
+        onClose={() => setIsAdvancedFilterOpen(false)}
+        aria-labelledby="advanced-filter-modal-title"
+        panelClassName="liquid-glass-modal-content rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-auto p-6"
+      >
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Advanced Filter Builder</h2>
+              <h2 id="advanced-filter-modal-title" className="text-2xl font-bold text-[#f4f4f5]">Advanced Filter Builder</h2>
               <button
                 onClick={() => setIsAdvancedFilterOpen(false)}
                 className="p-2 hover:bg-[#27272a] rounded-lg text-[#a1a1aa] hover:text-[#f4f4f5]"
                 aria-label="Close advanced filter builder"
               >
-                <span className="material-symbols-outlined">close</span>
+                <MaterialIcon name="close" />
               </button>
             </div>
             <AdvancedFilterBuilder
@@ -1000,14 +1143,24 @@ const App: React.FC = () => {
                 </button>
               </div>
             )}
-          </div>
-        </div>
-      )}
+      </NativeDialog>
       </Suspense>
 
       <ToastContainer toasts={toasts} onRemove={removeToast} />
+      <StorageRecoveryModal
+        isOpen={storageRecovery.isRecoveryModalOpen}
+        error={storageRecovery.error}
+        quarantinedSnapshot={storageRecovery.quarantinedSnapshot}
+        snapshots={storageRecovery.snapshots}
+        isBusy={storageRecovery.isBusy}
+        onRestore={storageRecovery.restoreSnapshot}
+        onExport={storageRecovery.exportSnapshot}
+        onStartFresh={storageRecovery.startFresh}
+        onClose={storageRecovery.dismissRecoveryModal}
+      />
       </div>
     </MotionConfig>
+    </StatusRegistryProvider>
   );
 };
 

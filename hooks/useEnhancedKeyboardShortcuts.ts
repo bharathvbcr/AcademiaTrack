@@ -96,15 +96,22 @@ export const useEnhancedKeyboardShortcuts = (
 
     return registryShortcuts
       .filter(shortcut => registryById.has(shortcut.commandId))
-      .map(shortcut => ({
-        ...shortcut,
-        keys: normalizeShortcut(customById.get(shortcut.commandId) ?? shortcut.keys),
-      }))
-      .filter(shortcut => shortcut.keys.length > 0);
+      .map(shortcut => {
+        const command = registryById.get(shortcut.commandId);
+        const alternateKeys = (command?.alternateShortcuts ?? [])
+          .map(normalizeShortcut)
+          .filter(keys => keys.length > 0);
+        return {
+          ...shortcut,
+          keys: normalizeShortcut(customById.get(shortcut.commandId) ?? shortcut.keys),
+          alternateKeys,
+        };
+      })
+      .filter(shortcut => shortcut.keys.length > 0 || shortcut.alternateKeys.length > 0);
   }, [commands, customShortcuts, getCommandShortcuts]);
 
   const allShortcuts = useMemo(() => {
-    if (!commands.length) return [] as CommandShortcut[];
+    if (!commands.length) return [] as Array<CommandShortcut & { alternateKeys: string[] }>;
     return commandShortcuts;
   }, [commandShortcuts, commands]);
 
@@ -162,7 +169,10 @@ export const useEnhancedKeyboardShortcuts = (
       }
 
       const shortcuts = allShortcuts;
-      const activeShortcut = shortcuts.find(shortcut => isShortcutMatch(event, shortcut.keys));
+      const activeShortcut = shortcuts.find(shortcut =>
+        (shortcut.keys.length > 0 && isShortcutMatch(event, shortcut.keys)) ||
+        shortcut.alternateKeys.some(alt => isShortcutMatch(event, alt))
+      );
       if (!activeShortcut) {
         return;
       }

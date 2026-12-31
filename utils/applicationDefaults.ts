@@ -27,13 +27,14 @@ function asArray<T>(value: T[] | undefined | null): T[] {
 }
 
 function fillDoc(existing: unknown, required: boolean): DocumentSlot {
-  if (existing && typeof existing === 'object') {
+  if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
     const slot = existing as Partial<DocumentSlot>;
+    const submitted = slot.submitted ?? null;
     return {
       ...slot,
       required: slot.required ?? required,
-      status: slot.status ?? DocumentStatus.NotStarted,
-      submitted: slot.submitted ?? null,
+      status: slot.status ?? (submitted ? DocumentStatus.Submitted : DocumentStatus.NotStarted),
+      submitted,
     };
   }
   if (existing === true || (typeof existing === 'string' && existing.length > 0)) {
@@ -57,6 +58,9 @@ export function ensureApplicationDefaults(app: Application): Application {
   const offer = app.financialOffer;
   return {
     ...app,
+    id: typeof app.id === 'string' && app.id.trim() ? app.id.trim() : crypto.randomUUID(),
+    universityName: typeof app.universityName === 'string' ? app.universityName.trim() : '',
+    programName: typeof app.programName === 'string' && app.programName.trim() ? app.programName.trim() : 'General',
     status: app.status || ApplicationStatus.NotStarted,
     programType: app.programType || ProgramType.PhD,
     customProgramType: app.customProgramType ?? '',
@@ -70,6 +74,7 @@ export function ensureApplicationDefaults(app: Application): Application {
     admissionTerm: app.admissionTerm ?? null,
     admissionYear: app.admissionYear ?? null,
     applicationFee: app.applicationFee ?? 0,
+    currency: app.currency || 'USD',
     feeWaiverStatus: app.feeWaiverStatus || ApplicationFeeWaiverStatus.NotRequested,
     portalLink: app.portalLink ?? '',
     notes: app.notes ?? '',
@@ -107,11 +112,30 @@ export function ensureApplicationDefaults(app: Application): Application {
       received: offer?.received ?? false,
       stipendAmount: offer?.stipendAmount ?? 0,
       stipendFrequency: offer?.stipendFrequency ?? StipendFrequency.Yearly,
+      ...(offer?.currency ? { currency: offer.currency } : {}),
       tuitionWaiver: offer?.tuitionWaiver ?? 0,
       healthInsurance: offer?.healthInsurance ?? HealthInsuranceCoverage.None,
       assistantship: offer?.assistantship ?? AssistantshipType.None,
       assistantshipHours: offer?.assistantshipHours ?? 0,
       notes: offer?.notes ?? '',
     },
+  };
+}
+
+/**
+ * Creates a fresh default Application record with optional caller overrides.
+ */
+export function createDefaultApplication(overrides: Partial<Application> = {}): Application {
+  const base = ensureApplicationDefaults({
+    id: '',
+    universityName: '',
+    programName: '',
+    ...overrides,
+  } as Application);
+  return {
+    ...base,
+    id: overrides.id ?? '',
+    universityName: overrides.universityName ?? '',
+    programName: overrides.programName ?? '',
   };
 }

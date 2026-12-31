@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { WindowControls } from '../types/interfaces';
 import { DESKTOP_BRIDGE_READY_EVENT, isDesktopRuntime, isMacOS } from '../lib/desktopBridge';
+import appLogoUrl from '../src/assets/logo';
 
 const getWindowControls = (): WindowControls | null =>
   typeof window === 'undefined' ? null : window.desktop?.windowControls ?? null;
@@ -88,7 +89,7 @@ const TitleBar: React.FC = () => {
       >
         <img
           data-tauri-drag-region
-          src="./AcademiaTrack.png"
+          src={appLogoUrl}
           alt="AcademiaTrack"
           className="w-5 h-5 object-contain shrink-0"
         />

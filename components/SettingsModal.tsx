@@ -1,18 +1,20 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import NativeDialog from './NativeDialog';
 import Tooltip from './Tooltip';
 import { useEnhancedKeyboardShortcuts, KeyboardShortcut } from '../hooks/useEnhancedKeyboardShortcuts';
 import { useViewState } from '../hooks/useViewState';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { useCustomFields } from '../hooks/useCustomFields';
 import { useTemplates } from '../hooks/useTemplates';
 import { useThemeCustomization } from '../hooks/useThemeCustomization';
-import { BackupInfo, CustomFieldDefinition } from '../types';
+import { BackupInfo, CustomFieldDefinition, ProgramType, TestStatus } from '../types';
+import { PROGRAM_TYPE_OPTIONS, TEST_STATUS_OPTIONS } from '../constants';
 import AISettingsPanel from './AISettingsPanel';
 import { UseAIReturn } from '../hooks/useAI';
+import appLogoUrl from '../src/assets/logo';
 import {
   MaterialIcon,
+  formActiveTabClass,
   formInputClass,
   formInputSmClass,
   formPrimaryBtnClass,
@@ -29,6 +31,7 @@ interface SettingsModalProps {
   onOpenViewPresets?: () => void;
   initialTab?: 'shortcuts' | 'views' | 'general' | 'fields' | 'kanban' | 'automation' | 'ai';
   ai?: UseAIReturn;
+  onRestartOnboarding?: () => void;
 }
 
 const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -40,9 +43,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onOpenViewPresets,
   initialTab,
   ai,
+  onRestartOnboarding,
 }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
+  const titleId = useId();
   const { shortcuts, updateShortcut, resetShortcuts, enabled, setEnabled } = useEnhancedKeyboardShortcuts({}, { listen: false });
   const {
     customThemes,
@@ -54,9 +57,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     setFontSize,
     setFontFamily,
     setDensity: setViewDensity,
-    applyActiveTheme,
   } = useThemeCustomization();
-  const { templates, deleteTemplate } = useTemplates();
+  const { templates, createTemplate, deleteTemplate } = useTemplates();
+  const [isAddingTemplate, setIsAddingTemplate] = useState(false);
+  const [newTemplateName, setNewTemplateName] = useState('');
+  const [newTemplateDescription, setNewTemplateDescription] = useState('');
+  const [newTemplateProgramType, setNewTemplateProgramType] = useState<ProgramType>(ProgramType.PhD);
+  const [newTemplateFee, setNewTemplateFee] = useState('75');
+  const [newTemplateGreStatus, setNewTemplateGreStatus] = useState<TestStatus>(TestStatus.Required);
+  const [newTemplateIsR1, setNewTemplateIsR1] = useState(false);
 
   const [editingShortcut, setEditingShortcut] = useState<string | null>(null);
   const [autoSaveEnabled, setAutoSaveEnabled] = useLocalStorage<boolean>('auto-save-enabled', true);
@@ -81,10 +90,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       setActiveTab(initialTab);
     }
   }, [initialTab]);
-
-  React.useEffect(() => {
-    applyActiveTheme();
-  }, [activeThemeId, fontSize, fontFamily, viewDensity, applyActiveTheme]);
 
   const loadBackups = React.useCallback(async () => {
     if (!window.desktop) {
@@ -197,14 +202,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center liquid-glass-modal">
-      <div className="liquid-glass-modal-content rounded-2xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-hidden flex flex-col">
+    <NativeDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      aria-labelledby={titleId}
+      panelClassName="liquid-glass-modal-content rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+    >
         {/* Header */}
         <div className="p-6 border-b border-[#27272a]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <img src="./AcademiaTrack.png" alt="AcademiaTrack" className="w-8 h-8 object-contain" />
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Settings</h2>
+              <img src={appLogoUrl} alt="AcademiaTrack" className="w-8 h-8 object-contain" />
+              <h2 id={titleId} className="text-2xl font-bold text-[#f4f4f5]">Settings</h2>
             </div>
             <Tooltip content="Close Settings">
               <button
@@ -225,7 +234,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               key={tab}
               onClick={() => setActiveTab(tab)}
               className={`px-6 py-3 font-medium text-sm capitalize transition-colors ${activeTab === tab
-                ? 'text-[#dc2626] border-b-2 border-[#dc2626]'
+                ? formActiveTabClass
                 : 'text-[#a1a1aa] hover:text-[#f4f4f5]'
                 }`}
             >
@@ -420,7 +429,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     <input
                       type="checkbox"
                       checked={deadlineNotificationsEnabled}
-                      onChange={(e) => setDeadlineNotificationsEnabled(e.target.checked)}
+                      onChange={(e) => {
+                        const enabled = e.target.checked;
+                        setDeadlineNotificationsEnabled(enabled);
+                        void window.desktop?.setDeadlineNotificationsEnabled?.(enabled)?.catch(error => {
+                          console.error('Failed to sync deadline notification preference:', error);
+                        });
+                        window.dispatchEvent(
+                          new CustomEvent('academiatrack:deadline-notifications-changed', {
+                            detail: { enabled },
+                          })
+                        );
+                      }}
                       className={formCheckboxClass}
                     />
                     <span>Show notifications for deadlines</span>
@@ -530,7 +550,137 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
               <div className="border-t border-[#27272a] pt-6">
-                <h3 className="text-lg font-semibold">Application Templates</h3>
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-lg font-semibold">Application Templates</h3>
+                    <p className="text-sm text-[#a1a1aa]">Create reusable defaults for new applications.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsAddingTemplate(prev => !prev)}
+                    className={`${formPrimaryBtnClass} px-3 py-1.5 text-sm flex items-center gap-1.5`}
+                  >
+                    <MaterialIcon name={isAddingTemplate ? 'close' : 'add'} className="text-sm" />
+                    {isAddingTemplate ? 'Cancel' : 'New Template'}
+                  </button>
+                </div>
+                {isAddingTemplate && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const trimmedName = newTemplateName.trim();
+                      if (!trimmedName) return;
+                      const parsedFee = Math.max(0, Number(newTemplateFee) || 0);
+                      createTemplate(trimmedName, newTemplateDescription.trim(), {
+                        programType: newTemplateProgramType,
+                        applicationFee: parsedFee,
+                        gre: { status: newTemplateGreStatus },
+                        isR1: newTemplateIsR1,
+                      });
+                      setNewTemplateName('');
+                      setNewTemplateDescription('');
+                      setNewTemplateProgramType(ProgramType.PhD);
+                      setNewTemplateFee('75');
+                      setNewTemplateGreStatus(TestStatus.Required);
+                      setNewTemplateIsR1(false);
+                      setIsAddingTemplate(false);
+                    }}
+                    className="mt-4 p-4 rounded-lg border border-[#27272a] bg-[#18181b] space-y-3"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="settings-template-name" className="block text-xs font-medium text-[#a1a1aa] mb-1">
+                          Template Name
+                        </label>
+                        <input
+                          id="settings-template-name"
+                          type="text"
+                          required
+                          value={newTemplateName}
+                          onChange={(e) => setNewTemplateName(e.target.value)}
+                          placeholder="e.g., Bioengineering PhD"
+                          className={formInputSmClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="settings-template-program-type" className="block text-xs font-medium text-[#a1a1aa] mb-1">
+                          Program Type
+                        </label>
+                        <select
+                          id="settings-template-program-type"
+                          value={newTemplateProgramType}
+                          onChange={(e) => setNewTemplateProgramType(e.target.value as ProgramType)}
+                          className={formInputSmClass}
+                        >
+                          {PROGRAM_TYPE_OPTIONS.map(option => (
+                            <option key={option} value={option} className="bg-[#18181b]">{option}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="settings-template-fee" className="block text-xs font-medium text-[#a1a1aa] mb-1">
+                          Default Application Fee ($)
+                        </label>
+                        <input
+                          id="settings-template-fee"
+                          type="number"
+                          min="0"
+                          value={newTemplateFee}
+                          onChange={(e) => setNewTemplateFee(e.target.value)}
+                          className={formInputSmClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="settings-template-gre" className="block text-xs font-medium text-[#a1a1aa] mb-1">
+                          GRE Requirement
+                        </label>
+                        <select
+                          id="settings-template-gre"
+                          value={newTemplateGreStatus}
+                          onChange={(e) => setNewTemplateGreStatus(e.target.value as TestStatus)}
+                          className={formInputSmClass}
+                        >
+                          {TEST_STATUS_OPTIONS.map(status => (
+                            <option key={status} value={status} className="bg-[#18181b]">{status}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="settings-template-description" className="block text-xs font-medium text-[#a1a1aa] mb-1">
+                        Description (optional)
+                      </label>
+                      <input
+                        id="settings-template-description"
+                        type="text"
+                        value={newTemplateDescription}
+                        onChange={(e) => setNewTemplateDescription(e.target.value)}
+                        placeholder="Short note about when to use this template"
+                        className={formInputSmClass}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between pt-1">
+                      <label className="flex items-center gap-2 text-sm text-[#f4f4f5]">
+                        <input
+                          type="checkbox"
+                          checked={newTemplateIsR1}
+                          onChange={(e) => setNewTemplateIsR1(e.target.checked)}
+                          className={formCheckboxClass}
+                        />
+                        <span>Default to R1 Research University</span>
+                      </label>
+                      <button
+                        type="submit"
+                        disabled={!newTemplateName.trim()}
+                        className={`${formPrimaryBtnClass} px-3 py-1.5 text-sm disabled:opacity-50`}
+                      >
+                        Save Template
+                      </button>
+                    </div>
+                  </form>
+                )}
                 <div className="mt-3 space-y-2">
                   {templates.length === 0 ? (
                     <p className="text-sm text-[#a1a1aa]">No templates available.</p>
@@ -543,6 +693,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
                       </div>
                       <button
+                        type="button"
                         onClick={() => deleteTemplate(template.id)}
                         disabled={template.id === 'phd-cs' || template.id === 'masters-funded'}
                         className="px-2 py-1 text-xs border border-red-500/40 text-red-300 rounded hover:bg-red-500/10 disabled:opacity-40"
@@ -553,6 +704,27 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   ))}
                 </div>
               </div>
+              {onRestartOnboarding && (
+                <div className="border-t border-[#27272a] pt-6">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <h3 className="text-lg font-semibold">Workspace Setup</h3>
+                      <p className="text-sm text-[#a1a1aa]">Re-run the guided onboarding wizard to configure defaults, templates, or sample data.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onRestartOnboarding();
+                      }}
+                      className={`${formSecondaryBtnClass} px-3 py-1.5 text-sm flex items-center gap-1.5 shrink-0`}
+                    >
+                      <MaterialIcon name="rocket_launch" className="text-sm" />
+                      Restart Onboarding
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -796,8 +968,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             Close
           </button>
         </div>
-      </div>
-    </div>
+    </NativeDialog>
   );
 };
 

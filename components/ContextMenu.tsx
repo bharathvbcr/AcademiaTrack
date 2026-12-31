@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Application, ApplicationStatus } from '../types';
-import { STATUS_OPTIONS, STATUS_LABELS } from '../constants';
+import { useStatusRegistryContext } from '../contexts/StatusRegistryContext';
 import { sanitizeURL } from '../utils';
 import { MaterialIcon } from './ApplicationFormUI';
 
@@ -13,10 +13,10 @@ interface ContextMenuProps {
     onDelete: (id: string) => void;
     onDeleteUniversity?: (universityName: string) => void;
     onRenameUniversity?: (universityName: string) => void;
-    onSetUniversityStatus?: (universityName: string, status: ApplicationStatus) => void;
+    onSetUniversityStatus?: (universityName: string, status: ApplicationStatus | string) => void;
     universityProgramCount?: number;
     onUpdate: (app: Application) => void;
-    onStatusChange: (app: Application, status: ApplicationStatus) => void;
+    onStatusChange: (app: Application, status: ApplicationStatus | string) => void;
 }
 
 const menuItemClass =
@@ -37,6 +37,7 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
     onStatusChange,
 }) => {
     const menuRef = useRef<HTMLDivElement>(null);
+    const { statuses } = useStatusRegistryContext();
     const [showStatusSubmenu, setShowStatusSubmenu] = React.useState(false);
     const [showUniversityStatusSubmenu, setShowUniversityStatusSubmenu] = React.useState(false);
 
@@ -106,15 +107,15 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
                 </button>
                 {showStatusSubmenu && (
                     <div className="absolute left-full top-0 ml-1 w-44 liquid-glass-modal-content rounded-lg shadow-xl py-1 max-h-60 overflow-y-auto custom-scrollbar">
-                        {STATUS_OPTIONS.map(status => (
+                        {statuses.map(statusItem => (
                             <button
-                                key={status}
-                                onClick={() => { onStatusChange(application, status); onClose(); }}
+                                key={statusItem.id}
+                                onClick={() => { onStatusChange(application, statusItem.status); onClose(); }}
                                 className={`w-full text-left px-3 py-2 text-sm hover:bg-[#27272a] transition-colors ${
-                                    application.status === status ? 'bg-[#27272a] font-medium text-[#f4f4f5]' : 'text-[#a1a1aa]'
+                                    application.status === statusItem.status ? 'bg-[#27272a] font-medium text-[#f4f4f5]' : 'text-[#a1a1aa]'
                                 }`}
                             >
-                                {STATUS_LABELS[status]}
+                                {statusItem.name}
                             </button>
                         ))}
                     </div>
@@ -169,14 +170,14 @@ const ContextMenu: React.FC<ContextMenuProps> = ({
                     </button>
                     {showUniversityStatusSubmenu && (
                         <div className="absolute left-full top-0 ml-1 w-44 liquid-glass-modal-content rounded-lg shadow-xl py-1 max-h-60 overflow-y-auto custom-scrollbar">
-                            {STATUS_OPTIONS.map(status => (
+                            {statuses.map(statusItem => (
                                 <button
-                                    key={status}
+                                    key={statusItem.id}
                                     type="button"
-                                    onClick={() => { onSetUniversityStatus(application.universityName, status); onClose(); }}
+                                    onClick={() => { onSetUniversityStatus(application.universityName, statusItem.status); onClose(); }}
                                     className="w-full text-left px-3 py-2 text-sm text-[#a1a1aa] hover:bg-[#27272a] transition-colors"
                                 >
-                                    {STATUS_LABELS[status]}
+                                    {statusItem.name}
                                 </button>
                             ))}
                         </div>

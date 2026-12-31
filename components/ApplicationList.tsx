@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Application, ApplicationStatus, TestStatus } from '../types';
-import { getDeadlineInfo, STATUS_LABELS, STATUS_OPTIONS, TAG_PRESETS } from '../constants';
+import { getDeadlineInfo, TAG_PRESETS } from '../constants';
+import { useStatusRegistryContext } from '../contexts/StatusRegistryContext';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { universityKey } from '../utils/universityBatch';
 import { cardContainerVariants, cardVariants } from '../hooks/useAnimations';
@@ -12,6 +13,7 @@ import EmptyState from './EmptyState';
 import ContextMenu from './ContextMenu';
 import StatusBadge from './StatusBadge';
 import { MaterialIcon } from './ApplicationFormUI';
+import InteractiveCard, { InteractiveCardPrimaryButton } from './InteractiveCard';
 
 interface ApplicationListProps {
   applications: Application[];
@@ -19,9 +21,10 @@ interface ApplicationListProps {
   onDelete: (id: string) => void;
   onDeleteUniversity?: (universityName: string) => void;
   onRenameUniversity?: (universityName: string) => void;
-  onSetUniversityStatus?: (universityName: string, status: ApplicationStatus) => void;
+  onSetUniversityStatus?: (universityName: string, status: ApplicationStatus | string) => void;
   onUpdate: (app: Application) => void;
   onDuplicate: (id: string) => void;
+  onOpenImport?: () => void;
   hasActiveFilter: boolean;
   groupByUniversity?: boolean;
   // Bulk selection props (optional for backward compatibility)
@@ -30,6 +33,8 @@ interface ApplicationListProps {
   onToggleSelection?: (id: string) => void;
   onEnterSelectionMode?: () => void;
   visibleColumns?: string[];
+  onQuickCapture?: () => void;
+  onImportClick?: () => void;
 }
 
 const headerActionClass = 'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-full text-[#f4f4f5] border border-[#27272a] hover:bg-[#27272a] focus:outline-none focus:ring-2 focus:ring-[#dc2626]';
@@ -47,36 +52,36 @@ const CardActions: React.FC<{
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onUpdate({ ...app, isPinned: !app.isPinned }); }}
-          className={`p-2 liquid-glass rounded-full shadow-sm transition-colors ${app.isPinned
+          className={`p-2 liquid-glass rounded-full shadow-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626] ${app.isPinned
             ? 'text-amber-500 hover:bg-amber-500/10'
             : 'text-[#a1a1aa] hover:bg-[#27272a]/60'
             }`}
           title={app.isPinned ? 'Unpin' : 'Pin to top'}
           aria-label={app.isPinned ? 'Unpin application' : 'Pin application to top'}
         >
-          <MaterialIcon name="push_pin" className="text-lg" />
+          <MaterialIcon name="push_pin" className="text-lg" aria-hidden="true" />
         </button>
       </Tooltip>
       <Tooltip content="Edit Application">
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onEdit(app); }}
-          className="p-2 liquid-glass text-[#a1a1aa] rounded-full shadow-sm hover:bg-[#27272a] hover:text-white transition-colors"
+          className="p-2 liquid-glass text-[#a1a1aa] rounded-full shadow-sm hover:bg-[#27272a] hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626]"
           title="Edit"
           aria-label="Edit application"
         >
-          <MaterialIcon name="edit" className="text-lg" />
+          <MaterialIcon name="edit" className="text-lg" aria-hidden="true" />
         </button>
       </Tooltip>
       <Tooltip content="Duplicate Application">
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onDuplicate(app.id); }}
-          className="p-2 liquid-glass text-[#a1a1aa] rounded-full shadow-sm hover:bg-[#27272a] hover:text-white transition-colors"
+          className="p-2 liquid-glass text-[#a1a1aa] rounded-full shadow-sm hover:bg-[#27272a] hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626]"
           title="Duplicate"
           aria-label="Duplicate application"
         >
-          <MaterialIcon name="content_copy" className="text-lg" />
+          <MaterialIcon name="content_copy" className="text-lg" aria-hidden="true" />
         </button>
       </Tooltip>
     </div>
@@ -84,11 +89,11 @@ const CardActions: React.FC<{
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); onDelete(app.id); }}
-        className="p-2 liquid-glass text-[#a1a1aa] rounded-full shadow-sm hover:bg-red-900/20 hover:text-red-500 transition-colors"
+        className="p-2 liquid-glass text-[#a1a1aa] rounded-full shadow-sm hover:bg-red-900/20 hover:text-red-500 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#dc2626]"
         title="Delete"
         aria-label="Delete application"
       >
-        <MaterialIcon name="delete" className="text-lg" />
+        <MaterialIcon name="delete" className="text-lg" aria-hidden="true" />
       </button>
     </Tooltip>
   </div>
@@ -128,6 +133,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
   onSetUniversityStatus,
   onUpdate,
   onDuplicate,
+  onOpenImport,
   hasActiveFilter,
   groupByUniversity = false,
   isSelectionMode = false,
@@ -135,7 +141,10 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
   onToggleSelection,
   onEnterSelectionMode,
   visibleColumns,
+  onQuickCapture,
+  onImportClick,
 }) => {
+  const { statuses, getStatusLabel } = useStatusRegistryContext();
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -184,21 +193,16 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
     });
   }, []);
 
-  const handleStatusChange = useCallback((app: Application, status: ApplicationStatus) => {
-    onUpdate({ ...app, status });
+  const handleStatusChange = useCallback((app: Application, status: ApplicationStatus | string) => {
+    onUpdate({ ...app, status: status as ApplicationStatus });
   }, [onUpdate]);
 
-  const handleCardKeyDown = useCallback((event: React.KeyboardEvent, app: Application) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      handleCardClick(app);
-      return;
-    }
+  const handlePrimaryButtonKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>, app: Application) => {
     if (!isSelectionMode && (event.key === 'Delete' || event.key === 'Backspace')) {
       event.preventDefault();
       onDelete(app.id);
     }
-  }, [handleCardClick, isSelectionMode, onDelete]);
+  }, [isSelectionMode, onDelete]);
 
   const isColumnVisible = useCallback((columnId: string) => {
     return !visibleColumns || visibleColumns.includes(columnId);
@@ -237,27 +241,37 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
     return [...groups.values()];
   }, [applications, groupByUniversity]);
 
-  const [useVirtualScrolling, setUseVirtualScrolling] = useState(applications.length > 50);
+  const [virtualScrollingDisabled, setVirtualScrollingDisabled] = useState(false);
+  const useVirtualScrolling = !virtualScrollingDisabled && applications.length > 50 && !groupByUniversity;
 
   if (applications.length === 0) {
+    if (hasActiveFilter) {
+      return (
+        <EmptyState
+          icon="filter_list_off"
+          title="No matching applications found"
+          message="Try adjusting your search or filters to find what you're looking for."
+          tips={[
+            "Clear your search query to see all applications",
+            "Try different filter combinations",
+            "Check if your filters are too restrictive"
+          ]}
+        />
+      );
+    }
+
     return (
       <EmptyState
-        icon={hasActiveFilter ? "filter_list_off" : "post_add"}
-        title={hasActiveFilter ? "No matching applications found" : "No applications yet"}
-        message={hasActiveFilter
-          ? "Try adjusting your search or filters to find what you're looking for."
-          : "Start tracking your academic journey by adding your first application."}
-        actionLabel={!hasActiveFilter ? "Add Your First Application" : undefined}
-        onAction={!hasActiveFilter ? onEdit.bind(null, null as any) : undefined}
-        tips={!hasActiveFilter ? [
-          "Use Quick Capture (Ctrl+Shift+C) to quickly add applications",
-          "Import existing data from CSV or JSON files",
-          "Create templates for common application types"
-        ] : [
-          "Clear your search query to see all applications",
-          "Try different filter combinations",
-          "Check if your filters are too restrictive"
-        ]}
+        compact
+        icon="post_add"
+        title="No applications yet"
+        message="Start tracking your graduate applications by adding a program, using Quick Capture, or importing an existing list."
+        actionLabel="Add New"
+        onAction={onEdit.bind(null, null as any)}
+        secondaryActionLabel={onQuickCapture ? "Quick Capture" : undefined}
+        onSecondaryAction={onQuickCapture}
+        tertiaryActionLabel={(onImportClick || onOpenImport) ? "Import" : undefined}
+        onTertiaryAction={onImportClick ?? onOpenImport}
       />
     );
   }
@@ -280,7 +294,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
   );
 
   // Use virtual scrolling for large lists. Grouped universities stay in sections.
-  if (useVirtualScrolling && applications.length > 50 && !groupByUniversity) {
+  if (useVirtualScrolling) {
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
@@ -288,7 +302,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
             Virtual scrolling enabled ({applications.length} items)
           </div>
           <button
-            onClick={() => setUseVirtualScrolling(false)}
+            onClick={() => setVirtualScrollingDisabled(true)}
             className="text-sm text-blue-400 hover:underline"
           >
             Disable
@@ -305,45 +319,37 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
             const progress = progressMap.get(app.id) ?? 0;
 
             return (
-              <div
+              <InteractiveCard
                 key={app.id}
                 style={style}
-                onClick={() => handleCardClick(app)}
                 onContextMenu={(e) => handleContextMenu(e, app)}
-                onKeyDown={(e) => handleCardKeyDown(e, app)}
-                tabIndex={0}
-                role="button"
-                aria-label={`Application for ${app.universityName}, ${app.programName}`}
-                className={`group relative liquid-glass-card rounded-2xl p-5 border-2 shadow-sm cursor-pointer transition-shadow hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#dc2626] ${isSelected
+                className={`liquid-glass-card rounded-2xl p-5 border-2 shadow-sm transition-shadow hover:shadow-md ${isSelected
                   ? 'border-[#dc2626] ring-2 ring-[#dc2626]/20'
                   : app.isPinned
                     ? 'border-amber-500/50'
                     : 'border-[#27272a]'
                   }`}
               >
-                {/* Selection Checkbox */}
+                {/* Decorative selection indicator controlled by primary button */}
                 {isSelectionMode && (
                   <div
-                    className="absolute top-4 left-4 z-10"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (onToggleSelection) onToggleSelection(app.id);
-                    }}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-4 left-4"
                   >
                     <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${isSelected
-                      ? 'bg-red-500 border-red-500 text-white'
+                      ? 'bg-accent-fill border-accent-fill text-white'
                       : 'border-[#3f3f46] bg-[#18181b]'
                       }`}>
-                      {isSelected && <MaterialIcon name="check" className="text-sm" />}
+                      {isSelected && <MaterialIcon name="check" className="text-sm" aria-hidden="true" />}
                     </div>
                   </div>
                 )}
 
                 {/* Pin indicator for pinned cards */}
                 {app.isPinned && !isSelectionMode && (
-                  <div className="absolute top-4 left-4">
+                  <div className="absolute top-4 left-4" aria-hidden="true">
                     <span className="text-amber-400">
-                      <MaterialIcon name="push_pin" className="text-lg" />
+                      <MaterialIcon name="push_pin" className="text-lg" aria-hidden="true" />
                     </span>
                   </div>
                 )}
@@ -373,15 +379,38 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
                       const info = getDeadlineInfo(app.deadline);
                       return (
                         <span className={`text-xs font-medium flex items-center gap-1 px-2 py-1 rounded-md ${info.colorClass}`}>
-                          <MaterialIcon name="schedule" className="text-sm" />
+                          <MaterialIcon name="schedule" className="text-sm" aria-hidden="true" />
                           {info.label}
                         </span>
                       );
                     })()}
                   </div>
-                  {isColumnVisible('universityName') && (
-                    <h3 className="text-lg font-bold text-[#f4f4f5] leading-tight mb-1 line-clamp-1" title={app.universityName}>
-                      {app.universityName}
+                  {isColumnVisible('universityName') ? (
+                    <h3 className="text-lg font-bold text-[#f4f4f5] leading-tight mb-1" title={app.universityName}>
+                      <InteractiveCardPrimaryButton
+                        onClick={() => handleCardClick(app)}
+                        onKeyDown={(e) => handlePrimaryButtonKeyDown(e, app)}
+                        aria-pressed={isSelectionMode ? isSelected : undefined}
+                        className="block w-full max-w-full rounded-sm"
+                      >
+                        <span className="block truncate">{app.universityName}</span>
+                        {isColumnVisible('programName') && app.programName && (
+                          <span className="sr-only">, {app.programName}</span>
+                        )}
+                      </InteractiveCardPrimaryButton>
+                    </h3>
+                  ) : (
+                    <h3>
+                      <InteractiveCardPrimaryButton
+                        onClick={() => handleCardClick(app)}
+                        onKeyDown={(e) => handlePrimaryButtonKeyDown(e, app)}
+                        aria-pressed={isSelectionMode ? isSelected : undefined}
+                      >
+                        <span className="sr-only">
+                          {app.universityName}
+                          {isColumnVisible('programName') && app.programName ? `, ${app.programName}` : ''}
+                        </span>
+                      </InteractiveCardPrimaryButton>
                     </h3>
                   )}
                   {isColumnVisible('programName') && (
@@ -394,7 +423,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
                 <div className="space-y-3 pt-4 border-t border-[#27272a]">
                   <div className="flex items-center justify-between text-xs text-[#a1a1aa]">
                     {isColumnVisible('programType') && <span className="flex items-center gap-1.5">
-                      <MaterialIcon name="school" className="text-sm" />
+                      <MaterialIcon name="school" className="text-sm" aria-hidden="true" />
                       {app.programType}
                     </span>}
                     {isColumnVisible('progress') && <span className="flex items-center gap-1.5">
@@ -410,7 +439,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
                     />
                   </div>}
                 </div>
-              </div>
+              </InteractiveCard>
             );
           }}
         />
@@ -460,7 +489,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
       {sections.map((section) => {
       const displayName = section.name.trim() || 'Untitled university';
       const collapsed = groupByUniversity && collapsedKeys.includes(section.key);
-      const statusLabels = [...new Set(section.apps.map(app => STATUS_LABELS[app.status]))];
+      const statusLabels = [...new Set(section.apps.map(app => getStatusLabel(app.status)))];
       const statusSummary = statusLabels.length === 1 ? statusLabels[0] : 'Mixed status';
       return (
       <section key={section.key} className="space-y-4">
@@ -518,18 +547,18 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
                 </button>
                 {openStatusKey === section.key && (
                   <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-44 max-h-60 overflow-y-auto liquid-glass-modal-content rounded-lg shadow-xl py-1">
-                    {STATUS_OPTIONS.map(status => (
+                    {statuses.map(statusItem => (
                       <button
-                        key={status}
+                        key={statusItem.id}
                         type="button"
                         role="menuitem"
                         onClick={() => {
                           setOpenStatusKey(null);
-                          onSetUniversityStatus(section.name, status);
+                          onSetUniversityStatus(section.name, statusItem.status);
                         }}
                         className="w-full text-left px-3 py-2 text-sm text-[#f4f4f5] hover:bg-[#27272a]"
                       >
-                        {STATUS_LABELS[status]}
+                        {statusItem.name}
                       </button>
                     ))}
                   </div>
@@ -561,47 +590,40 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
           const progress = progressMap.get(app.id) ?? 0;
 
           return (
-            <motion.div
+            <InteractiveCard
               key={app.id}
-              variants={cardVariants}
-              whileHover="hover"
-              whileTap="tap"
-              onClick={() => handleCardClick(app)}
+              motionProps={{
+                variants: cardVariants,
+                whileHover: 'hover',
+              }}
               onContextMenu={(e) => handleContextMenu(e, app)}
-              onKeyDown={(e) => handleCardKeyDown(e, app)}
-              tabIndex={0}
-              role="button"
-              aria-label={`Application for ${app.universityName}, ${app.programName}`}
-              className={`group relative liquid-glass-card rounded-2xl p-5 border-2 shadow-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:ring-offset-2 ${isSelected
+              className={`liquid-glass-card rounded-2xl p-5 border-2 shadow-sm ${isSelected
                 ? 'border-[#dc2626] ring-2 ring-[#dc2626]/20'
                 : app.isPinned
                   ? 'border-amber-500/50'
                   : 'border-[#27272a]'
                 }`}
             >
-              {/* Selection Checkbox */}
+              {/* Decorative selection indicator controlled by primary button */}
               {isSelectionMode && (
                 <div
-                  className="absolute top-4 left-4 z-10"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (onToggleSelection) onToggleSelection(app.id);
-                  }}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-4 left-4"
                 >
                   <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${isSelected
                     ? 'bg-[#dc2626] border-[#dc2626] text-white'
                     : 'border-[#27272a] liquid-glass'
                     }`}>
-                    {isSelected && <MaterialIcon name="check" className="text-sm" />}
+                    {isSelected && <MaterialIcon name="check" className="text-sm" aria-hidden="true" />}
                   </div>
                 </div>
               )}
 
               {/* Pin indicator for pinned cards */}
               {app.isPinned && !isSelectionMode && (
-                <div className="absolute top-4 left-4">
+                <div className="absolute top-4 left-4" aria-hidden="true">
                   <span className="text-amber-400">
-                    <MaterialIcon name="push_pin" className="text-lg" />
+                    <MaterialIcon name="push_pin" className="text-lg" aria-hidden="true" />
                   </span>
                 </div>
               )}
@@ -625,7 +647,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
                       const preset = TAG_PRESETS.find(p => p.name === tag);
                       return (
                         <span key={tag} className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-xs ${preset?.bgClass || 'bg-[#27272a] text-[#f4f4f5]'}`}>
-                          {preset?.icon && <span className="material-symbols-outlined text-xs">{preset.icon}</span>}
+                          {preset?.icon && <MaterialIcon name={preset.icon} className="text-xs" aria-hidden="true" />}
                           {tag}
                         </span>
                       );
@@ -638,15 +660,38 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
                     const info = getDeadlineInfo(app.deadline);
                     return (
                       <span className={`text-xs font-medium flex items-center gap-1 px-2 py-1 rounded-md ${info.colorClass}`}>
-                        <MaterialIcon name="schedule" className="text-sm" />
+                        <MaterialIcon name="schedule" className="text-sm" aria-hidden="true" />
                         {info.label}
                       </span>
                     );
                   })()}
                 </div>
-                {isColumnVisible('universityName') && (
-                  <h3 className="text-lg font-bold text-[#f4f4f5] leading-tight mb-1 line-clamp-1" title={app.universityName}>
-                    {app.universityName}
+                {isColumnVisible('universityName') ? (
+                  <h3 className="text-lg font-bold text-[#f4f4f5] leading-tight mb-1" title={app.universityName}>
+                    <InteractiveCardPrimaryButton
+                      onClick={() => handleCardClick(app)}
+                      onKeyDown={(e) => handlePrimaryButtonKeyDown(e, app)}
+                      aria-pressed={isSelectionMode ? isSelected : undefined}
+                      className="block w-full max-w-full rounded-sm"
+                    >
+                      <span className="block truncate">{app.universityName}</span>
+                      {isColumnVisible('programName') && app.programName && (
+                        <span className="sr-only">, {app.programName}</span>
+                      )}
+                    </InteractiveCardPrimaryButton>
+                  </h3>
+                ) : (
+                  <h3>
+                    <InteractiveCardPrimaryButton
+                      onClick={() => handleCardClick(app)}
+                      onKeyDown={(e) => handlePrimaryButtonKeyDown(e, app)}
+                      aria-pressed={isSelectionMode ? isSelected : undefined}
+                    >
+                      <span className="sr-only">
+                        {app.universityName}
+                        {isColumnVisible('programName') && app.programName ? `, ${app.programName}` : ''}
+                      </span>
+                    </InteractiveCardPrimaryButton>
                   </h3>
                 )}
                 {isColumnVisible('programName') && (
@@ -659,12 +704,12 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
               <div className="space-y-3 pt-4 border-t border-[#27272a]">
                 <div className="flex items-center justify-between text-xs text-[#a1a1aa]">
                   {isColumnVisible('programType') && <span className="flex items-center gap-1.5">
-                    <MaterialIcon name="school" className="text-sm" />
+                    <MaterialIcon name="school" className="text-sm" aria-hidden="true" />
                     {app.programType}
                   </span>}
                   {isColumnVisible('applicationFee') && app.applicationFee > 0 && (
                     <span className="flex items-center gap-1.5">
-                      <MaterialIcon name="payments" className="text-sm" />
+                      <MaterialIcon name="payments" className="text-sm" aria-hidden="true" />
                       ${app.applicationFee}
                     </span>
                   )}
@@ -680,7 +725,7 @@ const ApplicationList: React.FC<ApplicationListProps> = React.memo(({
                   />
                 </div>}
               </div>
-            </motion.div>
+            </InteractiveCard>
           );
         })}
       </motion.div>}

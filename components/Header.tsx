@@ -5,8 +5,11 @@ import { PROGRAM_TYPE_OPTIONS } from '../constants';
 import Tooltip from './Tooltip';
 import { useClickOutside } from '../hooks/useClickOutside';
 import AdvancedSearchBar from './AdvancedSearchBar';
+import AlertCenter from './AlertCenter';
+import { UseAlertsReturn } from '../hooks/useAlerts';
 import { ViewMode } from '../hooks/useViewState';
-import { MaterialIcon } from './ApplicationFormUI';
+import { MaterialIcon, type IconName } from './ApplicationFormUI';
+import appLogoUrl from '../src/assets/logo';
 
 type ViewSection = 'apps' | 'schedule' | 'resources';
 
@@ -16,7 +19,7 @@ interface HeaderProps {
   defaultProgramType: ProgramType;
   onSetDefaultProgramType: (type: ProgramType) => void;
   onExport: (format: 'csv' | 'json' | 'ics' | 'md' | 'pdf') => void;
-  onImport: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onImport: () => void;
   viewMode: ViewMode;
   onViewChange: (mode: ViewMode) => void;
   onShowHelp?: () => void;
@@ -25,11 +28,17 @@ interface HeaderProps {
   onOpenAI?: () => void;
   applications: Application[];
   onSearch: (results: Application[], query: string) => void;
+  alertsState?: UseAlertsReturn;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  isOnboardingActive?: boolean;
 }
 
 interface ViewIconButtonProps {
   mode: ViewMode;
-  icon: string;
+  icon: IconName;
   label: string;
   viewMode: ViewMode;
   onPointerDown: (event: React.PointerEvent<HTMLButtonElement>, mode: ViewMode) => void;
@@ -75,12 +84,26 @@ const Header: React.FC<HeaderProps> = ({
   onOpenAI,
   applications,
   onSearch,
+  alertsState,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
+  isOnboardingActive = false,
 }) => {
+  const isMinimalHeader = isOnboardingActive || applications.length === 0;
   const [quickInput, setQuickInput] = useState('');
   const quickInputRef = useRef<HTMLInputElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const moreMenuButtonRef = useRef<HTMLButtonElement>(null);
   const pointerSelectedViewRef = useRef<ViewMode | null>(null);
+  const sectionRefs = useRef<Record<ViewSection, HTMLDivElement | null>>({
+    apps: null,
+    schedule: null,
+    resources: null,
+  });
+  const pendingFocusRef = useRef<{ section: ViewSection; target: 'first' | 'last' | 'toggle' } | null>(null);
+  const suppressedFocusSectionRef = useRef<ViewSection | null>(null);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [isAddNewHovered, setIsAddNewHovered] = useState(false);
@@ -93,6 +116,46 @@ const Header: React.FC<HeaderProps> = ({
     setShowMoreMenu(false);
     setShowExportMenu(false);
   });
+
+  useEffect(() => {
+    if (!showMoreMenu) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setShowMoreMenu(false);
+        setShowExportMenu(false);
+        moreMenuButtonRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showMoreMenu]);
+
+  useEffect(() => {
+    if (!isAddNewHovered) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (hoverTimeoutRef.current) {
+          clearTimeout(hoverTimeoutRef.current);
+          hoverTimeoutRef.current = null;
+        }
+        setQuickInput('');
+        setIsInputFocused(false);
+        setIsAddNewHovered(false);
+        quickInputRef.current?.blur();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isAddNewHovered]);
 
   // Cleanup timeout on unmount
   useEffect(() => {
@@ -139,8 +202,9 @@ const Header: React.FC<HeaderProps> = ({
     };
   }, []);
 
-  // Track mouse hover for expanding toolbar
+  // Track mouse hover and keyboard focus for expanding toolbar
   const [hoveredSection, setHoveredSection] = useState<ViewSection | null>(null);
+  const [focusedSection, setFocusedSection] = useState<ViewSection | null>(null);
 
   // Track last used views without scheduling an extra render on every view change.
   const lastAppViewRef = useRef<ViewMode>('list');
@@ -165,9 +229,74 @@ const Header: React.FC<HeaderProps> = ({
   const isScheduleView = ['timeline', 'calendar'].includes(viewMode);
   const isResourceView = ['faculty', 'recommenders'].includes(viewMode);
 
-  const showApps = isAppView || hoveredSection === 'apps';
-  const showSchedule = isScheduleView || hoveredSection === 'schedule';
-  const showResources = isResourceView || hoveredSection === 'resources';
+  const showApps = isAppView || hoveredSection === 'apps' || focusedSection === 'apps';
+  const showSchedule = isScheduleView || hoveredSection === 'schedule' || focusedSection === 'schedule';
+  const showResources = isResourceView || hoveredSection === 'resources' || focusedSection === 'resources';
+
+  const isSectionActive = (section: ViewSection): boolean => {
+    if (section === 'apps') return isAppView;
+    if (section === 'schedule') return isScheduleView;
+    return isResourceView;
+  };
+
+  const isSectionExpanded = (section: ViewSection): boolean => {
+    if (section === 'apps') return showApps;
+    if (section === 'schedule') return showSchedule;
+    return showResources;
+  };
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+
+    const container = sectionRefs.current[pending.section];
+    if (!container) return;
+
+    const buttons = container.querySelectorAll<HTMLButtonElement>('button');
+    if (buttons.length === 0) return;
+
+    pendingFocusRef.current = null;
+    if (pending.target === 'last') {
+      buttons[buttons.length - 1].focus();
+    } else {
+      buttons[0].focus();
+    }
+  }, [showApps, showSchedule, showResources]);
+
+  const handleSectionFocus = (section: ViewSection, event: React.FocusEvent<HTMLDivElement>) => {
+    if (suppressedFocusSectionRef.current === section) {
+      suppressedFocusSectionRef.current = null;
+      return;
+    }
+
+    if (!isSectionExpanded(section)) {
+      const relatedTarget = event.relatedTarget as Node | null;
+      const isReverseEntry = Boolean(
+        relatedTarget &&
+        (event.currentTarget.compareDocumentPosition(relatedTarget) & Node.DOCUMENT_POSITION_FOLLOWING)
+      );
+      pendingFocusRef.current = { section, target: isReverseEntry ? 'last' : 'first' };
+    }
+
+    setFocusedSection(section);
+  };
+
+  const handleSectionBlur = (section: ViewSection, event: React.FocusEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setFocusedSection((current) => (current === section ? null : current));
+    }
+  };
+
+  const handleSectionKeyDown = (section: ViewSection, event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape' && !isSectionActive(section) && isSectionExpanded(section)) {
+      event.preventDefault();
+      event.stopPropagation();
+      suppressedFocusSectionRef.current = section;
+      pendingFocusRef.current = { section, target: 'toggle' };
+      setFocusedSection((current) => (current === section ? null : current));
+      setHoveredSection((current) => (current === section ? null : current));
+    }
+  };
 
   const handleViewChange = (mode: ViewMode) => {
     setHoveredSection(getSectionForView(mode));
@@ -196,7 +325,7 @@ const Header: React.FC<HeaderProps> = ({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-3">
         <div className="flex items-center gap-3">
           <img
-            src="./AcademiaTrack.png"
+            src={appLogoUrl}
             alt="AcademiaTrack"
             className="w-10 h-10 object-contain"
           />
@@ -210,19 +339,25 @@ const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
-
-          {/* Expanding Toolbar */}
-          <nav
-            className="flex liquid-glass-nav p-1.5 rounded-xl items-center gap-1 transition-all duration-300 relative overflow-hidden"
-            aria-label="View tabs"
-          >
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          {!isMinimalHeader && (
+            <>
+              {/* Expanding Toolbar */}
+              <nav
+                className="flex liquid-glass-nav p-1.5 rounded-xl items-center gap-1 transition-all duration-300 relative overflow-hidden"
+                aria-label="View tabs"
+              >
             {/* Applications Section */}
             <div
+              ref={(el) => { sectionRefs.current.apps = el; }}
+              role="group"
               className="flex items-center"
               aria-label="Applications view group"
               onMouseEnter={() => setHoveredSection('apps')}
               onMouseLeave={() => setHoveredSection(null)}
+              onFocus={(event) => handleSectionFocus('apps', event)}
+              onBlur={(event) => handleSectionBlur('apps', event)}
+              onKeyDown={(event) => handleSectionKeyDown('apps', event)}
             >
               {showApps ? (
                 <div className="flex items-center gap-1 animate-fadeIn px-1">
@@ -245,10 +380,15 @@ const Header: React.FC<HeaderProps> = ({
 
             {/* Schedule Section */}
             <div
+              ref={(el) => { sectionRefs.current.schedule = el; }}
+              role="group"
               className="flex items-center"
               aria-label="Schedule view group"
               onMouseEnter={() => setHoveredSection('schedule')}
               onMouseLeave={() => setHoveredSection(null)}
+              onFocus={(event) => handleSectionFocus('schedule', event)}
+              onBlur={(event) => handleSectionBlur('schedule', event)}
+              onKeyDown={(event) => handleSectionKeyDown('schedule', event)}
             >
               {showSchedule ? (
                 <div className="flex items-center gap-1 animate-fadeIn px-1">
@@ -270,10 +410,15 @@ const Header: React.FC<HeaderProps> = ({
 
             {/* Resources Section */}
             <div
+              ref={(el) => { sectionRefs.current.resources = el; }}
+              role="group"
               className="flex items-center"
               aria-label="Resources view group"
               onMouseEnter={() => setHoveredSection('resources')}
               onMouseLeave={() => setHoveredSection(null)}
+              onFocus={(event) => handleSectionFocus('resources', event)}
+              onBlur={(event) => handleSectionBlur('resources', event)}
+              onKeyDown={(event) => handleSectionKeyDown('resources', event)}
             >
               {showResources ? (
                 <div className="flex items-center gap-1 animate-fadeIn px-1">
@@ -292,12 +437,17 @@ const Header: React.FC<HeaderProps> = ({
             </div>
           </nav>
 
-          <div className="h-8 w-px bg-[#27272a] mx-2 hidden sm:block"></div>
+          <div className="h-8 w-px bg-[#27272a] mx-1 hidden sm:block"></div>
 
           {/* More Menu */}
           <div className="relative" ref={moreMenuRef}>
             <Tooltip content="More Options">
               <button
+                ref={moreMenuButtonRef}
+                type="button"
+                aria-expanded={showMoreMenu}
+                aria-haspopup="true"
+                aria-controls="more-options-menu"
                 onClick={() => { setShowMoreMenu(!showMoreMenu); setShowExportMenu(false); }}
                 className="flex items-center justify-center w-10 h-10 border border-[#27272a] rounded-xl text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
                 aria-label="More options"
@@ -306,7 +456,7 @@ const Header: React.FC<HeaderProps> = ({
               </button>
             </Tooltip>
             {showMoreMenu && (
-              <div className="absolute right-0 mt-2 w-64 liquid-glass-modal-content rounded-xl py-2 z-20">
+              <div id="more-options-menu" className="absolute right-0 mt-2 w-64 liquid-glass-modal-content rounded-xl py-2 z-20">
 
                 {/* Default Program Selector */}
                 <div className="px-4 py-2">
@@ -350,6 +500,9 @@ const Header: React.FC<HeaderProps> = ({
                 {/* Export submenu */}
                 <div className="relative group">
                   <button
+                    type="button"
+                    aria-expanded={showExportMenu}
+                    aria-controls="export-submenu"
                     onClick={() => setShowExportMenu(!showExportMenu)}
                     className="w-full text-left px-4 py-2.5 text-sm text-[#f4f4f5] hover:bg-[#27272a] flex items-center justify-between"
                   >
@@ -360,7 +513,7 @@ const Header: React.FC<HeaderProps> = ({
                     <MaterialIcon name={showExportMenu ? 'expand_less' : 'expand_more'} className="text-sm text-[#a1a1aa]" />
                   </button>
                   {showExportMenu && (
-                    <div className="pl-10 bg-[#18181b]">
+                    <div id="export-submenu" className="pl-10 bg-[#18181b]">
                       <button onClick={() => { onExport('csv'); setShowMoreMenu(false); setShowExportMenu(false); }} className="w-full text-left px-4 py-2 text-sm text-[#f4f4f5] hover:bg-[#27272a]">CSV</button>
                       <button onClick={() => { onExport('json'); setShowMoreMenu(false); setShowExportMenu(false); }} className="w-full text-left px-4 py-2 text-sm text-[#f4f4f5] hover:bg-[#27272a]">JSON</button>
                       <button onClick={() => { onExport('md'); setShowMoreMenu(false); setShowExportMenu(false); }} className="w-full text-left px-4 py-2 text-sm text-[#f4f4f5] hover:bg-[#27272a]">Markdown (.md)</button>
@@ -374,7 +527,7 @@ const Header: React.FC<HeaderProps> = ({
 
                 {/* Import */}
                 <button
-                  onClick={() => { fileInputRef.current?.click(); setShowMoreMenu(false); }}
+                  onClick={() => { onImport(); setShowMoreMenu(false); }}
                   className="w-full text-left px-4 py-2.5 text-sm text-[#f4f4f5] hover:bg-[#27272a] flex items-center gap-3"
                 >
                   <MaterialIcon name="upload" className="text-lg text-[#a1a1aa]" />
@@ -383,22 +536,86 @@ const Header: React.FC<HeaderProps> = ({
               </div>
             )}
           </div>
+            </>
+          )}
 
-          <label htmlFor="file-import" className="sr-only">
-            Import data file
-          </label>
-          <input
-            id="file-import"
-            type="file"
-            ref={fileInputRef}
-            onChange={onImport}
-            accept=".json,.csv"
-            className="hidden"
-            title="Import data file"
-          />
+          {!isOnboardingActive && (onUndo || onRedo) && (
+            <div className="flex items-center border border-[#27272a] rounded-xl" role="group" aria-label="History controls">
+              {onUndo && (
+                <Tooltip content="Undo (Ctrl+Z)">
+                  <button
+                    type="button"
+                    onClick={onUndo}
+                    disabled={!canUndo}
+                    className={`flex items-center justify-center w-9 h-10 rounded-l-xl transition-colors ${
+                      canUndo
+                        ? 'text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]'
+                        : 'text-[#52525b] opacity-50 cursor-not-allowed'
+                    }`}
+                    aria-label="Undo"
+                  >
+                    <MaterialIcon name="undo" className="text-lg" />
+                  </button>
+                </Tooltip>
+              )}
+              {onUndo && onRedo && <div className="h-5 w-px bg-[#27272a]" aria-hidden="true" />}
+              {onRedo && (
+                <Tooltip content="Redo (Ctrl+Y / Ctrl+Shift+Z)">
+                  <button
+                    type="button"
+                    onClick={onRedo}
+                    disabled={!canRedo}
+                    className={`flex items-center justify-center w-9 h-10 rounded-r-xl transition-colors ${
+                      canRedo
+                        ? 'text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a]'
+                        : 'text-[#52525b] opacity-50 cursor-not-allowed'
+                    }`}
+                    aria-label="Redo"
+                  >
+                    <MaterialIcon name="redo" className="text-lg" />
+                  </button>
+                </Tooltip>
+              )}
+            </div>
+          )}
 
-          {/* Primary Actions - Always visible on top */}
-          {onOpenAI && (
+          {isMinimalHeader && !isOnboardingActive && (
+            <>
+              {onShowHelp && (
+                <Tooltip content="Help & Documentation">
+                  <button
+                    type="button"
+                    onClick={onShowHelp}
+                    className="flex items-center justify-center w-10 h-10 border border-[#27272a] rounded-xl text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
+                    aria-label="Help and documentation"
+                  >
+                    <MaterialIcon name="help" className="text-lg" />
+                  </button>
+                </Tooltip>
+              )}
+              {onOpenSettings && (
+                <Tooltip content="Settings">
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className="flex items-center justify-center w-10 h-10 border border-[#27272a] rounded-xl text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
+                    aria-label="Open settings"
+                  >
+                    <MaterialIcon name="settings" className="text-lg" />
+                  </button>
+                </Tooltip>
+              )}
+            </>
+          )}
+
+          {/* Primary Actions */}
+          {!isMinimalHeader && alertsState && (
+            <AlertCenter
+              alertsState={alertsState}
+              onOpenSettings={onOpenSettings}
+            />
+          )}
+          {!isMinimalHeader && onOpenAI && (
             <Tooltip content="AI Assistant">
               <button
                 onClick={onOpenAI}
@@ -409,26 +626,42 @@ const Header: React.FC<HeaderProps> = ({
               </button>
             </Tooltip>
           )}
-          <Tooltip content="Add New Faculty Contact">
-            <button
-              onClick={onAddFaculty}
-              className="flex items-center gap-2 px-3 py-2 border border-[#dc2626]/20 bg-[rgba(220,38,38,0.1)] rounded-xl text-sm font-medium text-[#f4f4f5] hover:bg-[rgba(220,38,38,0.2)] transition-colors"
-            >
-              <MaterialIcon name="person_add" className="text-lg text-[#a1a1aa]" />
-              <span className="hidden lg:inline">Faculty</span>
-            </button>
-          </Tooltip>
+          {!isMinimalHeader && (
+            <Tooltip content="Add New Faculty Contact">
+              <button
+                type="button"
+                aria-label="Add Faculty Contact"
+                onClick={onAddFaculty}
+                className="flex items-center gap-2 px-3 py-2 border border-[#dc2626]/20 bg-[rgba(220,38,38,0.1)] rounded-xl text-sm font-medium text-[#f4f4f5] hover:bg-[rgba(220,38,38,0.2)] transition-colors"
+              >
+                <MaterialIcon name="person_add" className="text-lg text-[#a1a1aa]" />
+                <span className="hidden lg:inline">Faculty</span>
+              </button>
+            </Tooltip>
+          )}
 
-          {/* Quick Capture — visible on touch / small screens; hover expand on desktop */}
-          {onQuickCapture && (
+          {/* Quick Capture — toggleable button visible on all screen sizes */}
+          {!isMinimalHeader && onQuickCapture && (
             <Tooltip content="Quick Capture (Ctrl+Shift+C)">
               <button
                 type="button"
+                aria-expanded={isAddNewHovered}
+                aria-controls="quick-capture-panel"
                 onClick={() => {
-                  setIsAddNewHovered(true);
-                  requestAnimationFrame(() => quickInputRef.current?.focus());
+                  if (hoverTimeoutRef.current) {
+                    clearTimeout(hoverTimeoutRef.current);
+                    hoverTimeoutRef.current = null;
+                  }
+                  if (isAddNewHovered) {
+                    setIsAddNewHovered(false);
+                    setIsInputFocused(false);
+                    quickInputRef.current?.blur();
+                  } else {
+                    setIsAddNewHovered(true);
+                    requestAnimationFrame(() => quickInputRef.current?.focus());
+                  }
                 }}
-                className="flex items-center justify-center w-10 h-10 border border-[#27272a] rounded-xl text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors sm:hidden"
+                className="flex items-center justify-center w-10 h-10 border border-[#27272a] rounded-xl text-[#a1a1aa] hover:text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
                 aria-label="Quick capture application"
               >
                 <MaterialIcon name="bolt" className="text-lg" />
@@ -437,9 +670,10 @@ const Header: React.FC<HeaderProps> = ({
           )}
 
           {/* Expandable Add New Button with Quick Capture */}
-          <div
-            ref={buttonRef}
-            className="relative"
+          {!isOnboardingActive && (
+            <div
+              ref={buttonRef}
+              className="relative"
             onMouseEnter={() => {
               // Clear any pending timeout
               if (hoverTimeoutRef.current) {
@@ -474,9 +708,10 @@ const Header: React.FC<HeaderProps> = ({
               </motion.button>
             </Tooltip>
 
-            {/* Quick Capture Input - Expands on hover (absolute positioned to avoid layout shift) */}
+            {/* Quick Capture Input - Expands on hover or toggle (absolute positioned to avoid layout shift) */}
             {onQuickCapture && (
               <div
+                id="quick-capture-panel"
                 className={`absolute top-0 transition-all duration-300 ease-in-out overflow-hidden z-20 ${expandDirection === 'left' ? 'right-full mr-2' : 'left-full ml-2'
                   } ${isAddNewHovered ? 'w-64 opacity-100 pointer-events-auto' : 'w-0 opacity-0 pointer-events-none'
                   }`}
@@ -505,6 +740,8 @@ const Header: React.FC<HeaderProps> = ({
                   <input
                     ref={quickInputRef}
                     type="text"
+                    aria-label="Quick capture application"
+                    tabIndex={isAddNewHovered ? 0 : -1}
                     value={quickInput}
                     onChange={(e) => setQuickInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -541,7 +778,7 @@ const Header: React.FC<HeaderProps> = ({
                       }, 300);
                     }}
                     placeholder="Quick add: MIT, PhD CS, Dec 15"
-                    className="w-full px-4 py-2 pr-10 border border-[#27272a] bg-[#18181b] rounded-xl text-sm text-[#f4f4f5] placeholder:text-[#a1a1aa]/50 focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:border-transparent"
+                    className="w-full px-4 py-2 pr-10 border border-[#27272a] bg-[#18181b] rounded-xl text-sm text-[#f4f4f5] placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-[#dc2626] focus:border-transparent"
                   />
                   <MaterialIcon
                     name="bolt"
@@ -550,18 +787,21 @@ const Header: React.FC<HeaderProps> = ({
                 </div>
               </div>
             )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Second Row: Compact Search Bar */}
-      <div className="max-w-2xl">
-        <AdvancedSearchBar
-          applications={applications}
-          onSearch={onSearch}
-          placeholder="Search applications..."
-        />
-      </div>
+      {!isMinimalHeader && (
+        <div className="max-w-2xl">
+          <AdvancedSearchBar
+            applications={applications}
+            onSearch={onSearch}
+            placeholder="Search applications..."
+          />
+        </div>
+      )}
     </header>
   );
 };

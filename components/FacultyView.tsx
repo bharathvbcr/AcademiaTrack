@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Application, FacultyContact, FacultyContactStatus } from '../types';
 import { FACULTY_CONTACT_STATUS_OPTIONS, FACULTY_CONTACT_STATUS_COLORS } from '../constants';
 import { sanitizeURL } from '../utils';
+import { formatLocalDate } from '../utils/dateUtils';
 import { MaterialIcon, formInputClass, formActionBtnClass } from './ApplicationFormUI';
 import { useConfirmation } from '../hooks/useConfirmation';
 import ConfirmationModal from './ConfirmationModal';
@@ -146,7 +147,7 @@ const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplicati
         }
     };
 
-    const getSortIcon = (field: typeof sortBy) => {
+    const getSortIcon = (field: typeof sortBy): 'unfold_more' | 'arrow_upward' | 'arrow_downward' => {
         if (sortBy !== field) return 'unfold_more';
         return sortOrder === 'asc' ? 'arrow_upward' : 'arrow_downward';
     };
@@ -206,7 +207,7 @@ const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplicati
             {/* Faculty Table */}
             {filteredFaculty.length === 0 ? (
                 <div className="text-center py-12 liquid-glass-card rounded-2xl">
-                    <MaterialIcon name="person_search" className="text-6xl text-[#a1a1aa]/50" />
+                    <MaterialIcon name="person_search" className="text-6xl text-text-muted" />
                     <p className="mt-4 text-[#a1a1aa]">
                         {allFaculty.length === 0
                             ? 'No faculty contacts yet. Add faculty contacts to your applications to see them here.'
@@ -306,9 +307,7 @@ const FacultyView: React.FC<FacultyViewProps> = ({ applications, updateApplicati
                                             </select>
                                         </td>
                                         <td className="px-4 py-3 text-sm text-[#a1a1aa]">
-                                            {faculty.contactDate
-                                                ? new Date(faculty.contactDate).toLocaleDateString()
-                                                : '-'}
+                                            {formatLocalDate(faculty.contactDate)}
                                         </td>
                                         <td className="px-4 py-3 text-right">
                                             <div className="flex items-center justify-end gap-1">

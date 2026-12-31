@@ -11,9 +11,6 @@ interface ProgramDetailsSectionProps {
     handleChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => void;
     handleUniversityChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     handleUniversitySelect: (uni: UniversityResult) => void;
-    universitySuggestions: UniversityResult[];
-    showSuggestions: boolean;
-    setShowSuggestions: (show: boolean) => void;
     handleLocationChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     handleLocationSelect: (loc: LocationDetails) => void;
     locationSuggestions: LocationDetails[];
@@ -27,9 +24,6 @@ const ProgramDetailsSection: React.FC<ProgramDetailsSectionProps> = ({
     handleChange,
     handleUniversityChange,
     handleUniversitySelect,
-    universitySuggestions,
-    showSuggestions,
-    setShowSuggestions,
     handleLocationChange,
     handleLocationSelect,
     locationSuggestions,
@@ -127,7 +121,7 @@ const ProgramDetailsSection: React.FC<ProgramDetailsSectionProps> = ({
                                 className="w-full text-left px-4 py-2 text-sm text-[#f4f4f5] hover:bg-[#27272a] transition-colors"
                             >
                                 <div className="font-medium">{loc.city}</div>
-                                <div className="text-xs text-[#a1a1aa]/70">
+                                <div className="text-xs text-text-muted">
                                     {[loc.state, loc.country].filter(Boolean).join(', ')}
                                 </div>
                             </button>

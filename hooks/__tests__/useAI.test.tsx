@@ -10,7 +10,10 @@ describe('useAI', () => {
 
   it('only stops the generation owned by the caller', async () => {
     let activeSignal: AbortSignal | null = null;
-    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/health')) {
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }
       const signal = (init?.signal as AbortSignal | undefined) ?? null;
       if (signal) {
         activeSignal = signal;

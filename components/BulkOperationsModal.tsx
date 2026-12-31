@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import React, { useId, useState } from 'react';
+import NativeDialog from './NativeDialog';
 import { Application, ApplicationStatus, DocumentStatus, ApplicationFeeWaiverStatus, ProgramType, FinancialOffer } from '../types';
 import { STATUS_OPTIONS, DOCUMENT_STATUS_OPTIONS, FEE_WAIVER_STATUS_OPTIONS, TAG_PRESETS, PROGRAM_TYPE_OPTIONS, ADMISSION_TERM_OPTIONS, TAG_REMOVE_PREFIX } from '../constants';
 import { useCustomFields } from '../hooks/useCustomFields';
+import { parseLocalDate, shiftLocalDate, startOfToday, todayLocalDateString, toLocalDateString } from '../utils/dateUtils';
 import {
+  formActiveTabClass,
   formCheckboxClass,
   formInputClass,
   formInputSmClass,
@@ -45,8 +46,7 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
   selectedApplications,
   onUpdate,
 }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
+  const titleId = useId();
   const [activeTab, setActiveTab] = useState<'status' | 'fields' | 'documents' | 'tags' | 'dates' | 'recommenders' | 'ranking' | 'location' | 'program' | 'custom' | 'reminders' | 'faculty' | 'financial'>('status');
   const [updates, setUpdates] = useState<Omit<Partial<Application>, 'documents'> & { documents?: Partial<Application['documents']> }>({});
 
@@ -90,10 +90,9 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
           dateShifts.forEach(shift => {
             const currentValue = app[shift.field];
             if (currentValue) {
-              const date = new Date(currentValue);
-              if (!isNaN(date.getTime())) {
-                date.setDate(date.getDate() + shift.days);
-                newUpdates[shift.field] = date.toISOString();
+              const shifted = shiftLocalDate(currentValue, shift.days);
+              if (shifted) {
+                newUpdates[shift.field] = shifted;
               }
             }
           });
@@ -122,16 +121,21 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
 
         // Apply Reminder Addition
         if (hasReminderAdd) {
-          const reminderDate = new Date();
+          let reminderDateStr: string;
           if (reminderToAdd.date) {
-            reminderDate.setTime(new Date(reminderToAdd.date).getTime());
-          } else if (reminderToAdd.daysOffset !== 0) {
-            reminderDate.setDate(reminderDate.getDate() + reminderToAdd.daysOffset);
+            const parsed = parseLocalDate(reminderToAdd.date);
+            reminderDateStr = parsed ? toLocalDateString(parsed) : todayLocalDateString();
+          } else {
+            const reminderDate = startOfToday();
+            if (reminderToAdd.daysOffset !== 0) {
+              reminderDate.setDate(reminderDate.getDate() + reminderToAdd.daysOffset);
+            }
+            reminderDateStr = toLocalDateString(reminderDate);
           }
           const newReminder = {
             id: crypto.randomUUID(),
             text: reminderToAdd.text,
-            date: reminderDate.toISOString().split('T')[0],
+            date: reminderDateStr,
             completed: false,
           };
           newUpdates.reminders = [...(app.reminders || []), newReminder];
@@ -171,13 +175,17 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center liquid-glass-modal">
-      <div className="liquid-glass-modal-content rounded-2xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-hidden flex flex-col">
+    <NativeDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      aria-labelledby={titleId}
+      panelClassName="liquid-glass-modal-content rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+    >
         {/* Header */}
         <div className="p-6 border-b border-[#27272a]">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Bulk Operations</h2>
+              <h2 id={titleId} className="text-2xl font-bold text-[#f4f4f5]">Bulk Operations</h2>
               <p className="text-sm text-[#a1a1aa] mt-1">
                 Updating {selectedApplications.length} application{selectedApplications.length !== 1 ? 's' : ''}
               </p>
@@ -199,7 +207,7 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
               key={tab}
               onClick={() => setActiveTab(tab)}
               className={`px-4 py-3 font-medium text-xs capitalize transition-colors whitespace-nowrap ${activeTab === tab
-                ? 'text-[#dc2626] border-b-2 border-[#dc2626]'
+                ? formActiveTabClass
                 : 'text-[#a1a1aa] hover:text-[#f4f4f5]'
                 }`}
             >
@@ -827,8 +835,7 @@ const BulkOperationsModal: React.FC<BulkOperationsModalProps> = ({
             Apply to {selectedApplications.length} Application{selectedApplications.length !== 1 ? 's' : ''}
           </button>
         </div>
-      </div>
-    </div>
+    </NativeDialog>
   );
 };
 

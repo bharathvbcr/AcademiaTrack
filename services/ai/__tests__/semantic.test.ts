@@ -158,6 +158,173 @@ describe('chatWithSemanticLayer', () => {
         expect(fetchMock).not.toHaveBeenCalled();
         expect(providerChat).toHaveBeenCalledOnce();
     });
+
+    it('falls back quickly after a single /health probe when sidecar is unreachable', async () => {
+        let healthCalls = 0;
+        const fetchMock = vi.fn(async (url: string) => {
+            if (url.endsWith('/health')) {
+                healthCalls += 1;
+                throw new TypeError('Failed to fetch');
+            }
+            throw new Error('should not call semantic chat endpoint');
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const providerChat = vi.spyOn(ollamaProvider, 'chat').mockResolvedValue('Fast fallback');
+
+        const start = performance.now();
+        const full = await chatWithSemanticLayer(ollamaProvider, baseSettings, { messages });
+        const elapsedMs = performance.now() - start;
+
+        expect(full).toBe('Fast fallback');
+        expect(healthCalls).toBe(1);
+        expect(elapsedMs).toBeLessThan(50);
+        expect(providerChat).toHaveBeenCalledOnce();
+    });
+
+    it('reuses semanticStatus.ready to call /v1/chat/stream with zero /health probes', async () => {
+        const fetchMock = vi.fn(async (url: string) => {
+            expect(url).toContain('/v1/chat/stream');
+            expect(url).not.toContain('/health');
+            return new Response(semanticSseBody('Ready cached stream.'), { status: 200 });
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const providerChat = vi.spyOn(ollamaProvider, 'chat').mockResolvedValue('Direct');
+
+        const tokens: string[] = [];
+        const full = await chatWithSemanticLayer(ollamaProvider, baseSettings, {
+            messages,
+            onToken: (d) => tokens.push(d),
+            semanticStatus: {
+                desired: true,
+                health: { enabled: true, ready: true },
+                sidecar: null,
+                ready: true,
+                label: 'Ready',
+            },
+        });
+
+        expect(full).toBe('Ready cached stream.');
+        expect(tokens.join('')).toBe('Ready cached stream.');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(providerChat).not.toHaveBeenCalled();
+    });
+
+    it('falls back to direct provider when semanticStatus.ready stream returns 503', async () => {
+        const fetchMock = vi.fn(async (url: string) => {
+            expect(url).toContain('/v1/chat/stream');
+            expect(url).not.toContain('/health');
+            return new Response('Service Unavailable', { status: 503 });
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const providerChat = vi.spyOn(ollamaProvider, 'chat').mockResolvedValue('Fallback after 503');
+
+        const metaCalls: Array<{ viaSemanticLayer: boolean }> = [];
+        const full = await chatWithSemanticLayer(ollamaProvider, baseSettings, {
+            messages,
+            onToken: () => {},
+            onMeta: (m) => metaCalls.push(m),
+            semanticStatus: {
+                desired: true,
+                health: { enabled: true, ready: true },
+                sidecar: null,
+                ready: true,
+                label: 'Ready',
+            },
+        });
+
+        expect(full).toBe('Fallback after 503');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(providerChat).toHaveBeenCalledOnce();
+        expect(metaCalls).toEqual([{ viaSemanticLayer: false }]);
+    });
+
+    it('skips probing and semantic chat when semanticStatus reports health.enabled === false', async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal('fetch', fetchMock);
+        const providerChat = vi.spyOn(ollamaProvider, 'chat').mockResolvedValue('Direct when disabled');
+
+        const full = await chatWithSemanticLayer(ollamaProvider, baseSettings, {
+            messages,
+            semanticStatus: {
+                desired: true,
+                health: { enabled: false, ready: false },
+                sidecar: null,
+                ready: false,
+                label: 'Sidecar disabled',
+            },
+        });
+
+        expect(full).toBe('Direct when disabled');
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(providerChat).toHaveBeenCalledOnce();
+    });
+
+    it('keeps waiting for unreachable sidecar when sidecar phase is starting', async () => {
+        let healthCalls = 0;
+        const fetchMock = vi.fn(async (url: string) => {
+            if (url.endsWith('/health')) {
+                healthCalls += 1;
+                if (healthCalls < 2) {
+                    throw new TypeError('Connection refused');
+                }
+                return new Response(JSON.stringify({ enabled: true, ready: true }), { status: 200 });
+            }
+            return new Response(
+                JSON.stringify({
+                    response: 'Started sidecar answer.',
+                    cache_hit: false,
+                    model_id: 'llama3.1',
+                    semantic_latency_ms: 12,
+                    breakdown_ms: {},
+                    cache_similarity: 0,
+                }),
+                { status: 200 },
+            );
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const full = await chatWithSemanticLayer(ollamaProvider, baseSettings, {
+            messages,
+            semanticStatus: {
+                desired: true,
+                health: null,
+                sidecar: {
+                    phase: 'starting',
+                    port: 8765,
+                    spawnedByApp: true,
+                    healthEnabled: false,
+                    healthReady: false,
+                },
+                ready: false,
+                label: 'Starting sidecar…',
+            },
+        });
+
+        expect(full).toBe('Started sidecar answer.');
+        expect(healthCalls).toBe(2);
+    });
+
+    it('propagates caller AbortError during health probe without falling back', async () => {
+        const controller = new AbortController();
+        const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+            return new Promise<Response>((_resolve, reject) => {
+                init?.signal?.addEventListener('abort', () => {
+                    reject(new DOMException('Aborted', 'AbortError'));
+                });
+            });
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        const providerChat = vi.spyOn(ollamaProvider, 'chat').mockResolvedValue('Should not run');
+
+        const promise = chatWithSemanticLayer(ollamaProvider, baseSettings, {
+            messages,
+            signal: controller.signal,
+        });
+        controller.abort();
+
+        await expect(promise).rejects.toMatchObject({ name: 'AbortError' });
+        expect(providerChat).not.toHaveBeenCalled();
+    });
 });
 
 describe('semanticBridge message routing', () => {
@@ -166,6 +333,29 @@ describe('semanticBridge message routing', () => {
         expect(resolveSemanticEnabled({ ...baseSettings, semanticEnabled: false })).toBe(false);
         expect(resolveSemanticEnabled({ ...baseSettings, semanticEnabled: true })).toBe(true);
         expect(readBuildTimeSemanticDefault()).toBe(true);
+    });
+
+    it('probeSemanticHealth aborts a hung /health request at the per-request timeout', async () => {
+        const { probeSemanticHealth } = await import('../semanticBridge');
+        let observedSignal: AbortSignal | undefined;
+        const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+            observedSignal = init?.signal ?? undefined;
+            return new Promise<Response>((_resolve, reject) => {
+                init?.signal?.addEventListener('abort', () => {
+                    reject(new DOMException('Aborted', 'AbortError'));
+                });
+            });
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        const start = performance.now();
+        const result = await probeSemanticHealth('http://127.0.0.1:8765', undefined, 40);
+        const elapsedMs = performance.now() - start;
+
+        expect(result).toBeNull();
+        expect(observedSignal?.aborted).toBe(true);
+        expect(elapsedMs).toBeGreaterThanOrEqual(30);
+        expect(elapsedMs).toBeLessThan(300);
     });
 
     it('consumeSemanticSseStream parses token and done events', async () => {

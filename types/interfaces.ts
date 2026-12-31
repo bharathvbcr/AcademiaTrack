@@ -96,8 +96,11 @@ export interface UniversityResult {
     domains: string[];
 }
 
+export type FerpaWaiverStatus = 'Waived' | 'Not Waived' | 'Unknown';
+
 export interface Recommender {
     id: string | number;
+    globalRecommenderId?: string;
     name: string;
     title: string;
     email: string;
@@ -105,6 +108,9 @@ export interface Recommender {
     status: RecommenderStatus;
     dateRequested: string | null;
     dateSubmitted: string | null;
+    lastRemindedDate?: string | null;
+    portalLink?: string;
+    ferpaWaiver?: FerpaWaiverStatus;
     notes: string;
 }
 
@@ -112,6 +118,7 @@ export interface FinancialOffer {
     received: boolean;
     stipendAmount: number;
     stipendFrequency: StipendFrequency;
+    currency?: string; // Optional ISO 4217 currency override (falls back to Application.currency or USD)
     tuitionWaiver: number; // Percentage (0-100)
     healthInsurance: HealthInsuranceCoverage;
     assistantship: AssistantshipType;
@@ -123,6 +130,7 @@ export interface Scholarship {
     id: string | number;
     name: string;
     amount: number;
+    currency?: string; // Optional ISO 4217 currency override (falls back to Application.currency or USD)
     duration: string; // e.g., "1 year", "Renewable"
     deadline: string | null;
     status: ScholarshipStatus;
@@ -173,6 +181,7 @@ export interface Application {
     admissionTerm: 'Spring' | 'Fall' | 'Summer' | null;
     admissionYear: string | null;
     applicationFee: number;
+    currency?: string; // ISO 4217 currency code (default: 'USD')
     feeWaiverStatus: ApplicationFeeWaiverStatus;
     portalLink: string;
 
@@ -243,6 +252,59 @@ export interface BackupResult {
     data?: unknown;
 }
 
+export type DocumentLoadStatus =
+    | 'ok'
+    | 'empty'
+    | 'migrated'
+    | 'newer_version'
+    | 'quarantined';
+
+export interface RecoverySnapshot {
+    id: string;
+    kind: 'auto-backup' | 'backup' | 'quarantine';
+    label: string;
+    timestamp: string;
+    size: number;
+    valid: boolean;
+    applicationCount?: number;
+    schemaVersion?: number;
+    error?: string;
+}
+
+export interface DocumentPayload {
+    version: number;
+    applications: Application[];
+    lastUpdated: string;
+    [key: string]: unknown;
+}
+
+export interface LoadDocumentResult {
+    status: DocumentLoadStatus;
+    document: DocumentPayload | null;
+    envelope: Record<string, unknown> | null;
+    fingerprint: string;
+    loadedVersion: number;
+    currentVersion: number;
+    error?: string;
+    quarantinedSnapshot?: RecoverySnapshot;
+    recoverySnapshots?: RecoverySnapshot[];
+}
+
+export interface SaveDocumentRequest {
+    applications: Application[];
+    envelope?: Record<string, unknown> | null;
+    expectedFingerprint: string;
+    loadedVersion?: number;
+    force?: boolean;
+}
+
+export interface SaveDocumentResult {
+    fingerprint: string;
+    version: number;
+    lastUpdated: string;
+    envelope: Record<string, unknown>;
+}
+
 export interface WindowControls {
     minimize: () => Promise<void>;
     maximize: () => Promise<void>;
@@ -251,12 +313,61 @@ export interface WindowControls {
     onMaximizeChange: (callback: (isMaximized: boolean) => void) => () => void;
 }
 
+export type AlertKind =
+    | 'deadline'
+    | 'decision_deadline'
+    | 'reminder'
+    | 'interview'
+    | 'system';
+
+export type NotificationPermissionState = 'granted' | 'denied' | 'prompt';
+
+export interface AlertRecord {
+    id: string;
+    dedupeKey: string;
+    applicationId: string;
+    universityName: string;
+    programName: string;
+    kind: AlertKind;
+    title: string;
+    body: string;
+    dueDate: string;
+    daysUntil: number;
+    createdAt: string;
+    deliveredOs: boolean;
+    deliveryError?: string;
+    read: boolean;
+    dismissed: boolean;
+}
+
+export interface AlertCenterPayload {
+    alerts: AlertRecord[];
+    unreadCount: number;
+    notificationsEnabled: boolean;
+    permissionState: NotificationPermissionState;
+}
+
 export interface DesktopAPI {
     selectFile: () => Promise<string | null>;
     openFile: (path: string) => Promise<void>;
+    loadDocument?: () => Promise<LoadDocumentResult>;
+    saveDocument?: (request: SaveDocumentRequest) => Promise<SaveDocumentResult>;
+    startFreshDocument?: (expectedFingerprint: string) => Promise<LoadDocumentResult>;
+    listRecoverySnapshots?: () => Promise<RecoverySnapshot[]>;
+    readRecoverySnapshot?: (filename: string) => Promise<string>;
     loadData: () => Promise<unknown>;
     saveData: (data: unknown) => Promise<void>;
-    showNotification: (title: string, body: string) => void;
+    showNotification: (title: string, body: string) => Promise<boolean> | void;
+    checkNotificationPermission?: () => Promise<NotificationPermissionState>;
+    requestNotificationPermission?: () => Promise<NotificationPermissionState>;
+    getAlerts?: () => Promise<AlertCenterPayload>;
+    markAlertRead?: (alertId: string) => Promise<AlertCenterPayload>;
+    markAllAlertsRead?: () => Promise<AlertCenterPayload>;
+    dismissAlert?: (alertId: string) => Promise<AlertCenterPayload>;
+    dismissAllAlerts?: () => Promise<AlertCenterPayload>;
+    setDeadlineNotificationsEnabled?: (enabled: boolean) => Promise<AlertCenterPayload>;
+    checkAlertsNow?: () => Promise<AlertCenterPayload>;
+    onAlertsUpdated?: (callback: (payload: AlertCenterPayload) => void) => () => void;
     getVersionInfo: () => Promise<{
         version: string;
         name: string;

@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
+import { MaterialIcon } from './ApplicationFormUI';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Application, ApplicationStatus } from '../types';
+import { Application, ApplicationStatus, GlobalRecommender } from '../types';
 import { SortConfig, SortKey } from '../hooks/useSortAndFilter';
 import { DropResult } from '@hello-pangea/dnd';
 import { pageVariants } from '../hooks/useAnimations';
@@ -17,6 +18,7 @@ import { ViewMode } from '../hooks/useViewState';
 import { UseAIReturn } from '../hooks/useAI';
 import { useBulkSelectionContext } from '../contexts/BulkSelectionContext';
 import { useApplicationActionsContext } from '../contexts/ApplicationActionsContext';
+import { isSampleApplication } from '../utils/sampleApplications';
 
 const DashboardSummary = lazy(() => import('./DashboardSummary'));
 const DashboardAIBriefing = lazy(() => import('./DashboardAIBriefing'));
@@ -42,13 +44,26 @@ interface MainContentProps {
     toggleSelectionMode: () => void;
     selectAll: () => void;
     clearSelection: () => void;
-    onBulkStatusChange: (status: ApplicationStatus) => void;
+    onBulkStatusChange: (status: ApplicationStatus | string) => void;
     onBulkDelete: () => void;
     onBulkCompare: () => void;
     /** Local-first AI subsystem, used by the dashboard briefing card. */
     ai: UseAIReturn;
     /** Opens Settings on the AI tab so the user can configure a local model. */
     onConfigureAI: () => void;
+    globalRecommenders?: GlobalRecommender[];
+    addGlobalRecommender?: (
+        recommender: Omit<GlobalRecommender, 'id' | 'applicationIds'>
+    ) => GlobalRecommender;
+    updateGlobalRecommender?: (recommender: GlobalRecommender) => void;
+    deleteGlobalRecommender?: (id: string, mode?: 'unlink' | 'remove') => void;
+    assignGlobalRecommenderToApplications?: (
+        globalRecommenderId: string,
+        applicationIds: string[]
+    ) => number;
+    onQuickCapture?: () => void;
+    onImportClick?: () => void;
+    onRemoveSampleData?: () => void;
 }
 
 const LoadingFallback: React.FC<{ text?: string }> = ({ text }) => (
@@ -83,10 +98,26 @@ const MainContent: React.FC<MainContentProps> = ({
     onBulkCompare,
     ai,
     onConfigureAI,
+    globalRecommenders,
+    addGlobalRecommender,
+    updateGlobalRecommender,
+    deleteGlobalRecommender,
+    assignGlobalRecommenderToApplications,
+    onQuickCapture,
+    onImportClick,
+    onRemoveSampleData,
 }) => {
     const { isSelectionMode, selectedIds, onToggleSelection, onEnterSelectionMode } = useBulkSelectionContext();
-    const { openModal, requestDelete, requestDeleteUniversity, requestRenameUniversity, requestSetUniversityStatus, updateApplication, duplicateApplication } = useApplicationActionsContext();
+    const { openModal, requestDelete, requestDeleteUniversity, requestRenameUniversity, requestSetUniversityStatus, updateApplication, duplicateApplication, openImportModal } = useApplicationActionsContext();
+    const handleAddApplicationWithStatus = React.useCallback(
+        (status: ApplicationStatus | string) => openModal(null, { initialStatus: status }),
+        [openModal]
+    );
     const [groupByUniversity, setGroupByUniversity] = useLocalStorage('list-group-by-university', false);
+    const sampleCount = React.useMemo(
+        () => applications.filter(isSampleApplication).length,
+        [applications]
+    );
     // Read + parse the persisted view-state once and keep a stable reference so
     // memoized children (ApplicationList) aren't re-rendered by a new array on
     // every parent render.
@@ -127,12 +158,15 @@ const MainContent: React.FC<MainContentProps> = ({
                             groupByUniversity={groupByUniversity}
                             onUpdate={updateApplication}
                             onDuplicate={duplicateApplication}
+                            onOpenImport={openImportModal}
                             hasActiveFilter={searchQuery.length > 0 || hasActiveAdvancedSearch}
                             isSelectionMode={isSelectionMode}
                             selectedIds={selectedIds}
                             onToggleSelection={onToggleSelection}
                             onEnterSelectionMode={onEnterSelectionMode}
                             visibleColumns={visibleColumns}
+                            onQuickCapture={onQuickCapture}
+                            onImportClick={onImportClick}
                         />
                     </>
                 );
@@ -146,6 +180,7 @@ const MainContent: React.FC<MainContentProps> = ({
                             onUpdate={updateApplication}
                             onDuplicate={duplicateApplication}
                             onDelete={requestDelete}
+                            onAddApplication={handleAddApplicationWithStatus}
                         />
                     </Suspense>
                 );
@@ -172,6 +207,11 @@ const MainContent: React.FC<MainContentProps> = ({
                             applications={applications}
                             updateApplication={updateApplication}
                             openModal={openModal}
+                            globalRecommenders={globalRecommenders}
+                            addGlobalRecommender={addGlobalRecommender}
+                            updateGlobalRecommender={updateGlobalRecommender}
+                            deleteGlobalRecommender={deleteGlobalRecommender}
+                            assignGlobalRecommenderToApplications={assignGlobalRecommenderToApplications}
                         />
                     </Suspense>
                 );
@@ -193,6 +233,15 @@ const MainContent: React.FC<MainContentProps> = ({
                         <CalendarView
                             applications={filteredAndSortedApplications}
                             onEdit={openModal}
+                            onCreateApplication={(deadline) => openModal(null, { initialDeadline: deadline })}
+                            onAddReminder={(applicationId, reminder) => {
+                                const target = applications.find(app => app.id === applicationId);
+                                if (!target) return;
+                                updateApplication({
+                                    ...target,
+                                    reminders: [...(target.reminders ?? []), reminder],
+                                });
+                            }}
                         />
                     </Suspense>
                 );
@@ -234,10 +283,28 @@ const MainContent: React.FC<MainContentProps> = ({
                 )}
             </AnimatePresence>
 
+            {sampleCount > 0 && onRemoveSampleData && (
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-sm">
+                    <div className="flex items-center gap-2.5 text-amber-200">
+                        <MaterialIcon name="science" className="text-lg text-amber-400" />
+                        <span>
+                            <strong>Sample workspace active:</strong> {sampleCount} sample application{sampleCount === 1 ? '' : 's'} tagged &ldquo;Sample Data&rdquo;. Removing sample data will keep your manually added programs.
+                        </span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onRemoveSampleData}
+                        className="px-3 py-1.5 text-xs font-medium rounded-lg border border-amber-400/40 bg-amber-500/15 text-amber-100 hover:bg-amber-500/25 transition-colors shrink-0"
+                    >
+                        Remove Sample Data
+                    </button>
+                </div>
+            )}
+
             {viewMode !== 'list' && applications.length > 0 && (
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 liquid-glass-card rounded-xl text-sm">
                     <span className="font-medium text-[#f4f4f5] flex items-center gap-2">
-                        <span className="material-symbols-outlined text-base text-[#dc2626]">view_module</span>
+                        <MaterialIcon name="view_module" className="text-base text-accent-text" />
                         {viewLabels[viewMode]} view
                     </span>
                     <span className="text-[#a1a1aa]">
@@ -270,13 +337,26 @@ const MainContent: React.FC<MainContentProps> = ({
             {/* Animated View Container */}
             <AnimatePresence mode="wait">
                 <motion.div
-                    key={viewMode}
+                    key={applications.length === 0 ? 'empty' : viewMode}
                     variants={pageVariants}
                     initial="initial"
                     animate="enter"
                     exit="exit"
                 >
-                    {renderViewContent()}
+                    {applications.length === 0 && !(searchQuery.length > 0 || hasActiveAdvancedSearch) ? (
+                        <ApplicationList
+                            applications={[]}
+                            onEdit={openModal}
+                            onDelete={requestDelete}
+                            onUpdate={updateApplication}
+                            onDuplicate={duplicateApplication}
+                            hasActiveFilter={false}
+                            onQuickCapture={onQuickCapture}
+                            onImportClick={onImportClick}
+                        />
+                    ) : (
+                        renderViewContent()
+                    )}
                 </motion.div>
             </AnimatePresence>
         </main>

@@ -1,53 +1,38 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
-import { MaterialIcon, formCardClass } from './ApplicationFormUI';
+import NativeDialog from './NativeDialog';
+import { MaterialIcon, formActiveTabClass, formCardClass, type IconName } from './ApplicationFormUI';
+import appLogoUrl from '../src/assets/logo';
 
 interface HelpModalProps {
     isOpen: boolean;
     onClose: () => void;
+    onRestartOnboarding?: () => void;
 }
 
 type TabId = 'getting-started' | 'features' | 'shortcuts' | 'faq';
 
-const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
-    useLockBodyScroll(isOpen);
-    useEscapeKey(isOpen, onClose);
+const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose, onRestartOnboarding }) => {
     const [activeTab, setActiveTab] = useState<TabId>('getting-started');
 
-    const tabs: { id: TabId; label: string; icon: string }[] = [
+    const tabs: { id: TabId; label: string; icon: IconName }[] = [
         { id: 'getting-started', label: 'Getting Started', icon: 'rocket_launch' },
         { id: 'features', label: 'Features', icon: 'auto_awesome' },
         { id: 'shortcuts', label: 'Shortcuts', icon: 'keyboard' },
         { id: 'faq', label: 'FAQ', icon: 'help' },
     ];
 
-    if (!isOpen) return null;
-
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="absolute inset-0 liquid-glass-modal"
-                onClick={onClose}
-                aria-hidden="true"
-            />
-            <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className="relative liquid-glass-modal-content rounded-3xl w-full max-w-4xl max-h-[85vh] overflow-hidden flex flex-col"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="help-modal-title"
-            >
+        <NativeDialog
+            isOpen={isOpen}
+            onClose={onClose}
+            aria-labelledby="help-modal-title"
+            panelClassName="liquid-glass-modal-content rounded-3xl w-full max-w-4xl max-h-[85vh] overflow-hidden flex flex-col"
+        >
                 {/* Header */}
                 <div className="flex items-center justify-between p-6 border-b border-[#27272a]">
                     <h2 id="help-modal-title" className="text-2xl font-bold text-[#f4f4f5] flex items-center gap-3">
-                        <MaterialIcon name="help" className="text-[#dc2626]" />
+                        <MaterialIcon name="help" className="text-accent-text" aria-hidden="true" />
                         Help & Documentation
                     </h2>
                     <button
@@ -66,7 +51,7 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id)}
                             className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${activeTab === tab.id
-                                ? 'border-[#dc2626] text-[#dc2626]'
+                                ? formActiveTabClass
                                 : 'border-transparent text-[#a1a1aa] hover:text-[#f4f4f5]'
                                 }`}
                         >
@@ -77,16 +62,28 @@ const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                 </div>
 
                 {/* Content */}
-                <div className="flex-1 overflow-y-auto p-6">
+                <div
+                    className="flex-1 overflow-y-auto p-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#dc2626]"
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Help documentation content"
+                >
                     <AnimatePresence mode="wait">
-                        {activeTab === 'getting-started' && <GettingStartedTab key="getting-started" />}
+                        {activeTab === 'getting-started' && (
+                            <GettingStartedTab
+                                key="getting-started"
+                                onRestartOnboarding={onRestartOnboarding ? () => {
+                                    onClose();
+                                    onRestartOnboarding();
+                                } : undefined}
+                            />
+                        )}
                         {activeTab === 'features' && <FeaturesTab key="features" />}
                         {activeTab === 'shortcuts' && <ShortcutsTab key="shortcuts" />}
                         {activeTab === 'faq' && <FAQTab key="faq" />}
                     </AnimatePresence>
                 </div>
-            </motion.div>
-        </div>
+        </NativeDialog>
     );
 };
 
@@ -101,22 +98,34 @@ const TabContent: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     </motion.div>
 );
 
-const Section: React.FC<{ title: string; icon: string; children: React.ReactNode }> = ({ title, icon, children }) => (
+const Section: React.FC<{ title: string; icon: IconName; children: React.ReactNode }> = ({ title, icon, children }) => (
     <div className={`${formCardClass} p-5`}>
         <h3 className="text-lg font-semibold text-[#f4f4f5] mb-3 flex items-center gap-2">
-            <MaterialIcon name={icon} className="text-[#dc2626]" />
+            <MaterialIcon name={icon} className="text-accent-text" />
             {title}
         </h3>
         {children}
     </div>
 );
 
-const GettingStartedTab = () => (
+const GettingStartedTab: React.FC<{ onRestartOnboarding?: () => void }> = ({ onRestartOnboarding }) => (
     <TabContent>
         <div className="text-[#a1a1aa]">
-            <div className="flex items-center gap-3 mb-4">
-                <img src="./AcademiaTrack.png" alt="AcademiaTrack" className="w-12 h-12 object-contain" />
-                <p className="text-lg">Welcome to <strong className="text-[#f4f4f5]">AcademiaTrack</strong>! This application helps you manage your graduate school applications in one place.</p>
+            <div className="flex items-center justify-between gap-4 mb-4">
+                <div className="flex items-center gap-3">
+                    <img src={appLogoUrl} alt="AcademiaTrack" className="w-12 h-12 object-contain" />
+                    <p className="text-lg">Welcome to <strong className="text-[#f4f4f5]">AcademiaTrack</strong>! This application helps you manage your graduate school applications in one place.</p>
+                </div>
+                {onRestartOnboarding && (
+                    <button
+                        type="button"
+                        onClick={onRestartOnboarding}
+                        className="shrink-0 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-xl bg-[#dc2626] text-white hover:bg-[#b91c1c] transition-colors"
+                    >
+                        <MaterialIcon name="rocket_launch" className="text-base" />
+                        Restart Onboarding
+                    </button>
+                )}
             </div>
         </div>
 

@@ -1,5 +1,6 @@
 import { Application } from '../types';
 import { getFieldLabel, getFieldValue } from './exportFields';
+import { todayLocalDateString } from './dateUtils';
 
 export const exportToMarkdown = (applications: Application[], selectedFields?: string[]): string => {
   const fields = selectedFields || ['universityName', 'programName', 'programType', 'department', 'location', 'status', 'deadline', 'applicationFee', 'tags'];
@@ -30,7 +31,7 @@ export const downloadMarkdown = (applications: Application[], selectedFields?: s
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.setAttribute('download', filename || `applications-${new Date().toISOString().split('T')[0]}.md`);
+  link.setAttribute('download', filename || `applications-${todayLocalDateString()}.md`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

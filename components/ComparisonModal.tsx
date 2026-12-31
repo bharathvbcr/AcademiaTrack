@@ -1,10 +1,9 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { Application } from '../types';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import NativeDialog from './NativeDialog';
 import { formatCurrency } from '../utils/formatters';
 import { formatLocalDate } from '../utils/dateUtils';
-import { STATUS_COLORS } from '../constants';
+import StatusBadge from './StatusBadge';
 import { MaterialIcon } from './ApplicationFormUI';
 
 interface ComparisonModalProps {
@@ -19,24 +18,19 @@ const cellClass = 'px-5 py-3.5 text-sm text-[#a1a1aa]';
 const sectionRowClass = 'bg-[#09090b]/60';
 
 const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, applications }) => {
-    useLockBodyScroll(isOpen);
-    useEscapeKey(isOpen, onClose);
-    if (!isOpen) return null;
+    const titleId = useId();
 
     return (
-        <div className="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
-            <div className="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-                <div
-                    className="fixed inset-0 liquid-glass-modal transition-opacity"
-                    aria-hidden="true"
-                    onClick={onClose}
-                />
-
-                <div className="inline-block align-bottom liquid-glass-modal-content rounded-2xl text-left overflow-hidden transform transition-all sm:my-8 sm:align-middle sm:w-full sm:max-w-6xl">
+        <NativeDialog
+            isOpen={isOpen}
+            onClose={onClose}
+            aria-labelledby={titleId}
+            panelClassName="liquid-glass-modal-content rounded-2xl text-left overflow-hidden w-full max-w-6xl max-h-[90vh] flex flex-col"
+        >
                     <div className="h-0.5 bg-gradient-to-r from-[#dc2626]/60 via-[#dc2626]/40 to-transparent" />
                     <div className="px-5 pt-5 pb-4 sm:px-6 border-b border-[#27272a] flex justify-between items-center gap-4">
                         <div>
-                            <h3 className="text-xl font-bold text-[#f4f4f5]" id="modal-title">
+                            <h3 className="text-xl font-bold text-[#f4f4f5]" id={titleId}>
                                 Compare Applications
                             </h3>
                             <p className="text-sm text-[#a1a1aa] mt-0.5">
@@ -54,7 +48,7 @@ const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, appl
 
                     {applications.length < 2 ? (
                         <div className="px-6 py-16 text-center">
-                            <span className="material-symbols-outlined text-4xl text-[#a1a1aa] mb-3 block">compare</span>
+                            <MaterialIcon name="compare" className="text-4xl text-[#a1a1aa] mb-3 mx-auto block" />
                             <p className="text-[#f4f4f5] font-medium">Select at least 2 applications to compare</p>
                             <p className="text-sm text-[#a1a1aa] mt-1">Enter selection mode and pick the schools you want to evaluate.</p>
                         </div>
@@ -88,9 +82,7 @@ const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, appl
                                         <td className={stickyLabelClass}>Status</td>
                                         {applications.map(app => (
                                             <td key={app.id} className={cellClass}>
-                                                <span className={`px-2 py-1 rounded-full text-xs font-medium ${STATUS_COLORS[app.status]}`}>
-                                                    {app.status}
-                                                </span>
+                                                <StatusBadge status={app.status} />
                                             </td>
                                         ))}
                                     </tr>
@@ -128,12 +120,12 @@ const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, appl
                                                         <span className="font-semibold text-emerald-400">
                                                             {formatCurrency(app.financialOffer.stipendAmount)}
                                                         </span>
-                                                        <span className="text-xs text-[#71717a]">
+                                                        <span className="text-xs text-text-muted">
                                                             /{app.financialOffer.stipendFrequency}
                                                         </span>
                                                     </div>
                                                 ) : (
-                                                    <span className="text-[#71717a]">—</span>
+                                                    <span className="text-text-muted">—</span>
                                                 )}
                                             </td>
                                         ))}
@@ -146,7 +138,7 @@ const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, appl
                                                 {app.financialOffer ? (
                                                     <span>{app.financialOffer.tuitionWaiver}%</span>
                                                 ) : (
-                                                    <span className="text-[#71717a]">—</span>
+                                                    <span className="text-text-muted">—</span>
                                                 )}
                                             </td>
                                         ))}
@@ -174,9 +166,7 @@ const ComparisonModal: React.FC<ComparisonModalProps> = ({ isOpen, onClose, appl
                             Close
                         </button>
                     </div>
-                </div>
-            </div>
-        </div>
+        </NativeDialog>
     );
 };
 

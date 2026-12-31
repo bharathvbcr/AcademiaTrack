@@ -1,10 +1,7 @@
-import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import React, { useId, useState, useMemo } from 'react';
+import NativeDialog from './NativeDialog';
 import { useViewState, ViewMode } from '../hooks/useViewState';
-import { ToggleSwitch, MaterialIcon, formPrimaryBtnClass, formSecondaryBtnClass, formIconBtnClass, formCardClass, formMutedTextClass } from './ApplicationFormUI';
+import { ToggleSwitch, MaterialIcon, formPrimaryBtnClass, formSecondaryBtnClass, formIconBtnClass, formCardClass, formMutedTextClass, type IconName } from './ApplicationFormUI';
 
 interface ColumnConfigModalProps {
   isOpen: boolean;
@@ -13,7 +10,7 @@ interface ColumnConfigModalProps {
 }
 
 // Available columns for list view
-const AVAILABLE_COLUMNS = [
+const AVAILABLE_COLUMNS: Array<{ id: string; label: string; icon: IconName; defaultVisible: boolean }> = [
   { id: 'universityName', label: 'University Name', icon: 'school', defaultVisible: true },
   { id: 'programName', label: 'Program Name', icon: 'book', defaultVisible: true },
   { id: 'programType', label: 'Program Type', icon: 'category', defaultVisible: true },
@@ -30,8 +27,7 @@ const AVAILABLE_COLUMNS = [
 ];
 
 const ColumnConfigModal: React.FC<ColumnConfigModalProps> = ({ isOpen, onClose, viewMode }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
+  const titleId = useId();
   const { getViewState, saveViewState } = useViewState(viewMode);
   const viewState = getViewState();
   
@@ -92,31 +88,16 @@ const ColumnConfigModal: React.FC<ColumnConfigModalProps> = ({ isOpen, onClose, 
     });
   }, [columnOrder]);
 
-  if (!isOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-        <motion.div
-          onClick={onClose}
-          className="fixed inset-0 liquid-glass-modal"
-          variants={backdropVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-        />
-
-        <motion.div
-          className="relative liquid-glass-modal-content rounded-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden flex flex-col"
-          variants={modalVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          onClick={(e) => e.stopPropagation()}
-        >
+    <NativeDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      aria-labelledby={titleId}
+      panelClassName="liquid-glass-modal-content rounded-2xl max-w-2xl w-full max-h-[80vh] overflow-hidden flex flex-col"
+    >
           <div className="p-6 border-b border-[#27272a]">
             <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Column Configuration</h2>
+              <h2 id={titleId} className="text-2xl font-bold text-[#f4f4f5]">Column Configuration</h2>
               <button
                 onClick={onClose}
                 className={formIconBtnClass}
@@ -200,9 +181,7 @@ const ColumnConfigModal: React.FC<ColumnConfigModalProps> = ({ isOpen, onClose, 
               </button>
             </div>
           </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+    </NativeDialog>
   );
 };
 

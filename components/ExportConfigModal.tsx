@@ -1,17 +1,19 @@
-import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { backdropVariants, modalVariants } from '../hooks/useAnimations';
-import { useLockBodyScroll } from '../hooks/useLockBodyScroll';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import React, { useId, useState, useMemo, useEffect } from 'react';
+import NativeDialog from './NativeDialog';
 import { Application } from '../types';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { MaterialIcon, formInputSmClass, formSecondaryBtnClass, formPrimaryBtnClass, formIconBtnClass, formMutedTextClass, formCheckboxClass } from './ApplicationFormUI';
+import { ICSExportOptions } from '../utils/calendarExport';
+import { extractScheduleEvents } from '../utils/scheduleEvents';
+
+export type ExportModalFormat = 'csv' | 'markdown' | 'pdf' | 'json' | 'ics';
 
 interface ExportConfigModalProps {
   isOpen: boolean;
   onClose: () => void;
   applications: Application[];
-  onExport: (format: 'csv' | 'markdown' | 'pdf' | 'json', selectedFields: string[]) => void;
+  initialFormat?: ExportModalFormat;
+  onExport: (format: ExportModalFormat, selectedFields: string[], icsOptions?: ICSExportOptions) => void;
 }
 
 // Available export fields with categories
@@ -51,15 +53,34 @@ const EXPORT_FIELDS = [
   { id: 'preferredFaculty', label: 'Preferred Faculty', category: 'Contacts', defaultSelected: false },
 ];
 
-const ExportConfigModal: React.FC<ExportConfigModalProps> = ({ isOpen, onClose, applications, onExport }) => {
-  useLockBodyScroll(isOpen);
-  useEscapeKey(isOpen, onClose);
+const ExportConfigModal: React.FC<ExportConfigModalProps> = ({
+  isOpen,
+  onClose,
+  applications,
+  initialFormat,
+  onExport,
+}) => {
+  const titleId = useId();
   const [selectedFields, setSelectedFields] = useState<string[]>(
     EXPORT_FIELDS.filter(f => f.defaultSelected).map(f => f.id)
   );
-  const [exportFormat, setExportFormat] = useState<'csv' | 'markdown' | 'pdf' | 'json'>('csv');
+  const [exportFormat, setExportFormat] = useState<ExportModalFormat>(initialFormat ?? 'csv');
+  const [excludeClosedDeadlines, setExcludeClosedDeadlines] = useState(true);
+  const [includeAlarms, setIncludeAlarms] = useState(true);
+  const [includeContactDetails, setIncludeContactDetails] = useState(false);
   const [presetName, setPresetName] = useState('');
   const [savedPresets, setSavedPresets] = useLocalStorage<Array<{ name: string; fields: string[] }>>('export-presets', []);
+
+  useEffect(() => {
+    if (isOpen && initialFormat) {
+      setExportFormat(initialFormat);
+    }
+  }, [isOpen, initialFormat]);
+
+  const icsEventCount = useMemo(() => {
+    if (exportFormat !== 'ics') return 0;
+    return extractScheduleEvents(applications, { excludeClosedDeadlines }).length;
+  }, [applications, excludeClosedDeadlines, exportFormat]);
 
   const fieldsByCategory = useMemo(() => {
     const categories: Record<string, typeof EXPORT_FIELDS> = {};
@@ -114,6 +135,15 @@ const ExportConfigModal: React.FC<ExportConfigModalProps> = ({ isOpen, onClose, 
   };
 
   const handleExport = () => {
+    if (exportFormat === 'ics') {
+      onExport('ics', [], {
+        excludeClosedDeadlines,
+        includeAlarms,
+        includeContactDetails,
+      });
+      onClose();
+      return;
+    }
     if (selectedFields.length === 0) {
       alert('Please select at least one field to export.');
       return;
@@ -122,31 +152,16 @@ const ExportConfigModal: React.FC<ExportConfigModalProps> = ({ isOpen, onClose, 
     onClose();
   };
 
-  if (!isOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-        <motion.div
-          onClick={onClose}
-          className="fixed inset-0 liquid-glass-modal"
-          variants={backdropVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-        />
-
-        <motion.div
-          className="relative liquid-glass-modal-content rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
-          variants={modalVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          onClick={(e) => e.stopPropagation()}
-        >
+    <NativeDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      aria-labelledby={titleId}
+      panelClassName="liquid-glass-modal-content rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+    >
           <div className="p-6 border-b border-[#27272a]">
             <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-bold text-[#f4f4f5]">Export Configuration</h2>
+              <h2 id={titleId} className="text-2xl font-bold text-[#f4f4f5]">Export Configuration</h2>
               <button
                 onClick={onClose}
                 className={formIconBtnClass}
@@ -167,10 +182,11 @@ const ExportConfigModal: React.FC<ExportConfigModalProps> = ({ isOpen, onClose, 
               <label className="block text-sm font-semibold text-[#a1a1aa] mb-2">
                 Export Format
               </label>
-              <div className="grid grid-cols-4 gap-2">
-                {(['csv', 'markdown', 'pdf', 'json'] as const).map(format => (
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {(['csv', 'markdown', 'pdf', 'json', 'ics'] as const).map(format => (
                   <button
                     key={format}
+                    type="button"
                     onClick={() => setExportFormat(format)}
                     className={`px-4 py-2 rounded-lg border-2 transition-all ${
                       exportFormat === format
@@ -184,115 +200,172 @@ const ExportConfigModal: React.FC<ExportConfigModalProps> = ({ isOpen, onClose, 
               </div>
             </div>
 
-            {/* Field Selection */}
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <label className="block text-sm font-semibold text-[#a1a1aa]">
-                  Select Fields to Export
-                </label>
-                <div className="flex gap-2">
-                  <button
-                    onClick={handleSelectAll}
-                    className={`${formSecondaryBtnClass} px-2 py-1 text-xs`}
-                  >
-                    Select All
-                  </button>
-                  <button
-                    onClick={handleDeselectAll}
-                    className={`${formSecondaryBtnClass} px-2 py-1 text-xs`}
-                  >
-                    Deselect All
-                  </button>
+            {exportFormat === 'ics' ? (
+              <div className="border border-[#27272a] rounded-lg p-4 space-y-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#f4f4f5]">Calendar (.ics) Options</h3>
+                  <p className={`text-xs ${formMutedTextClass} mt-1`}>
+                    Includes application deadlines, preferred deadlines, accepted decision dates, faculty interviews, incomplete reminders, and scholarship deadlines ({icsEventCount} event{icsEventCount === 1 ? '' : 's'}).
+                  </p>
                 </div>
+
+                <label className="flex items-start gap-3 p-2.5 hover:bg-[#27272a]/50 rounded-lg cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={excludeClosedDeadlines}
+                    onChange={(e) => setExcludeClosedDeadlines(e.target.checked)}
+                    className={`${formCheckboxClass} mt-0.5`}
+                  />
+                  <div>
+                    <span className="text-sm font-medium text-[#f4f4f5] block">Exclude closed deadlines</span>
+                    <span className={`text-xs ${formMutedTextClass}`}>
+                      Omit submission deadlines for Submitted, Rejected, Withdrawn, and Skipping applications.
+                    </span>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-3 p-2.5 hover:bg-[#27272a]/50 rounded-lg cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeAlarms}
+                    onChange={(e) => setIncludeAlarms(e.target.checked)}
+                    className={`${formCheckboxClass} mt-0.5`}
+                  />
+                  <div>
+                    <span className="text-sm font-medium text-[#f4f4f5] block">Include VALARM alerts</span>
+                    <span className={`text-xs ${formMutedTextClass}`}>
+                      Add calendar reminder notifications for deadlines, scholarships, and reminders.
+                    </span>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-3 p-2.5 hover:bg-[#27272a]/50 rounded-lg cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeContactDetails}
+                    onChange={(e) => setIncludeContactDetails(e.target.checked)}
+                    className={`${formCheckboxClass} mt-0.5`}
+                  />
+                  <div>
+                    <span className="text-sm font-medium text-[#f4f4f5] block">Include faculty contact details</span>
+                    <span className={`text-xs ${formMutedTextClass}`}>
+                      Include faculty email addresses and interview notes in exported interview events.
+                    </span>
+                  </div>
+                </label>
               </div>
+            ) : (
+              <>
+                {/* Field Selection */}
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <label className="block text-sm font-semibold text-[#a1a1aa]">
+                      Select Fields to Export
+                    </label>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={handleSelectAll}
+                        className={`${formSecondaryBtnClass} px-2 py-1 text-xs`}
+                      >
+                        Select All
+                      </button>
+                      <button
+                        onClick={handleDeselectAll}
+                        className={`${formSecondaryBtnClass} px-2 py-1 text-xs`}
+                      >
+                        Deselect All
+                      </button>
+                    </div>
+                  </div>
 
-              <div className="space-y-4">
-                {Object.entries(fieldsByCategory).map(([category, fields]) => {
-                  const allSelected = fields.every(f => selectedFields.includes(f.id));
-                  const someSelected = fields.some(f => selectedFields.includes(f.id));
+                  <div className="space-y-4">
+                    {Object.entries(fieldsByCategory).map(([category, fields]) => {
+                      const allSelected = fields.every(f => selectedFields.includes(f.id));
 
-                  return (
-                    <div key={category} className="border border-[#27272a] rounded-lg p-4">
-                      <div className="flex items-center justify-between mb-3">
-                        <h3 className="text-sm font-semibold text-[#f4f4f5]">{category}</h3>
-                        <button
-                          onClick={() => handleSelectCategory(category, !allSelected)}
-                          className={`${formSecondaryBtnClass} px-2 py-1 text-xs`}
+                      return (
+                        <div key={category} className="border border-[#27272a] rounded-lg p-4">
+                          <div className="flex items-center justify-between mb-3">
+                            <h3 className="text-sm font-semibold text-[#f4f4f5]">{category}</h3>
+                            <button
+                              onClick={() => handleSelectCategory(category, !allSelected)}
+                              className={`${formSecondaryBtnClass} px-2 py-1 text-xs`}
+                            >
+                              {allSelected ? 'Deselect All' : 'Select All'}
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                            {fields.map(field => (
+                              <label
+                                key={field.id}
+                                className="flex items-center gap-2 p-2 hover:bg-[#27272a]/50 rounded cursor-pointer"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={selectedFields.includes(field.id)}
+                                  onChange={() => handleToggleField(field.id)}
+                                  className={formCheckboxClass}
+                                />
+                                <span className="text-sm text-[#a1a1aa]">{field.label}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Presets */}
+                {savedPresets.length > 0 && (
+                  <div>
+                    <label className="block text-sm font-semibold text-[#a1a1aa] mb-2">
+                      Saved Presets
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {savedPresets.map((preset, index) => (
+                        <div
+                          key={index}
+                          className="flex items-center gap-2 px-3 py-1.5 bg-[#27272a] rounded-lg"
                         >
-                          {allSelected ? 'Deselect All' : 'Select All'}
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                        {fields.map(field => (
-                          <label
-                            key={field.id}
-                            className="flex items-center gap-2 p-2 hover:bg-[#27272a]/50 rounded cursor-pointer"
+                          <button
+                            onClick={() => handleLoadPreset(preset)}
+                            className="text-sm text-accent-text hover:underline"
                           >
-                            <input
-                              type="checkbox"
-                              checked={selectedFields.includes(field.id)}
-                              onChange={() => handleToggleField(field.id)}
-                              className={formCheckboxClass}
-                            />
-                            <span className="text-sm text-[#a1a1aa]">{field.label}</span>
-                          </label>
-                        ))}
-                      </div>
+                            {preset.name}
+                          </button>
+                          <button
+                            onClick={() => handleDeletePreset(index)}
+                            className="text-red-400 hover:text-red-300"
+                            aria-label={`Delete preset ${preset.name}`}
+                            title="Delete preset"
+                          >
+                            <MaterialIcon name="close" className="text-sm" />
+                          </button>
+                        </div>
+                      ))}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
+                  </div>
+                )}
 
-            {/* Presets */}
-            {savedPresets.length > 0 && (
-              <div>
-                <label className="block text-sm font-semibold text-[#a1a1aa] mb-2">
-                  Saved Presets
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {savedPresets.map((preset, index) => (
-                    <div
-                      key={index}
-                      className="flex items-center gap-2 px-3 py-1.5 bg-[#27272a] rounded-lg"
-                    >
-                      <button
-                        onClick={() => handleLoadPreset(preset)}
-                        className="text-sm text-[#dc2626] hover:underline"
-                      >
-                        {preset.name}
-                      </button>
-                      <button
-                        onClick={() => handleDeletePreset(index)}
-                        className="text-red-400 hover:text-red-300"
-                        aria-label={`Delete preset ${preset.name}`}
-                        title="Delete preset"
-                      >
-                        <MaterialIcon name="close" className="text-sm" />
-                      </button>
-                    </div>
-                  ))}
+                {/* Save Preset */}
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={presetName}
+                    onChange={(e) => setPresetName(e.target.value)}
+                    placeholder="Save current selection as preset..."
+                    className={`${formInputSmClass} flex-1`}
+                  />
+                  <button
+                    onClick={handleSavePreset}
+                    disabled={!presetName.trim()}
+                    className="px-4 py-2 bg-[#27272a] text-[#f4f4f5] rounded-lg hover:bg-[#3f3f46] disabled:opacity-50"
+                  >
+                    Save Preset
+                  </button>
                 </div>
-              </div>
+              </>
             )}
-
-            {/* Save Preset */}
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={presetName}
-                onChange={(e) => setPresetName(e.target.value)}
-                placeholder="Save current selection as preset..."
-                className={`${formInputSmClass} flex-1`}
-              />
-              <button
-                onClick={handleSavePreset}
-                disabled={!presetName.trim()}
-                className="px-4 py-2 bg-[#27272a] text-[#f4f4f5] rounded-lg hover:bg-[#3f3f46] disabled:opacity-50"
-              >
-                Save Preset
-              </button>
-            </div>
           </div>
 
           <div className="p-6 border-t border-[#27272a] flex justify-end gap-2">
@@ -304,15 +377,15 @@ const ExportConfigModal: React.FC<ExportConfigModalProps> = ({ isOpen, onClose, 
             </button>
             <button
               onClick={handleExport}
-              disabled={selectedFields.length === 0}
+              disabled={exportFormat !== 'ics' && selectedFields.length === 0}
               className={`${formPrimaryBtnClass} disabled:opacity-50`}
             >
-              Export ({selectedFields.length} fields)
+              {exportFormat === 'ics'
+                ? `Export Calendar (${icsEventCount} event${icsEventCount === 1 ? '' : 's'})`
+                : `Export (${selectedFields.length} fields)`}
             </button>
           </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+    </NativeDialog>
   );
 };
 

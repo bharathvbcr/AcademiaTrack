@@ -9,7 +9,12 @@ const ShortcutTester: React.FC<{ extra?: { [key: string]: () => void } }> = ({ e
     return <div data-testid="tester">Shortcut Tester</div>;
 };
 
-const CommandInjector: React.FC<{ id: string; shortcut: string; execute: () => void }> = ({ id, shortcut, execute }) => {
+const CommandInjector: React.FC<{
+    id: string;
+    shortcut: string;
+    alternateShortcuts?: string[];
+    execute: () => void;
+}> = ({ id, shortcut, alternateShortcuts, execute }) => {
     const { registerCommand } = useCommandRegistry();
     useEffect(() => {
         registerCommand({
@@ -19,9 +24,10 @@ const CommandInjector: React.FC<{ id: string; shortcut: string; execute: () => v
             type: 'action',
             icon: 'test',
             shortcut,
+            alternateShortcuts,
             execute,
         });
-    }, [id, shortcut, execute, registerCommand]);
+    }, [id, shortcut, alternateShortcuts, execute, registerCommand]);
     return null;
 };
 
@@ -85,5 +91,57 @@ describe('useKeyboardShortcuts', () => {
         fireEvent.keyDown(input, { key: 'k', ctrlKey: true });
         
         expect(mockExecute).not.toHaveBeenCalled();
+    });
+
+    it('triggers command via alternateShortcuts for Ctrl+Shift+Z and Cmd+Shift+Z', () => {
+        const mockRedo = vi.fn();
+        render(
+            <CommandProvider>
+                <CommandInjector
+                    id="redo"
+                    shortcut="Ctrl+Y"
+                    alternateShortcuts={['Ctrl+Shift+Z']}
+                    execute={mockRedo}
+                />
+                <ShortcutTester />
+            </CommandProvider>
+        );
+
+        fireEvent.keyDown(window, { key: 'y', ctrlKey: true });
+        expect(mockRedo).toHaveBeenCalledTimes(1);
+
+        fireEvent.keyDown(window, { key: 'Z', ctrlKey: true, shiftKey: true });
+        expect(mockRedo).toHaveBeenCalledTimes(2);
+
+        fireEvent.keyDown(window, { key: 'z', metaKey: true, shiftKey: true });
+        expect(mockRedo).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not trigger Ctrl/Cmd+Shift+Z alternate shortcut when focused inside an input', () => {
+        const mockRedo = vi.fn();
+        render(
+            <CommandProvider>
+                <CommandInjector
+                    id="redo"
+                    shortcut="Ctrl+Y"
+                    alternateShortcuts={['Ctrl+Shift+Z']}
+                    execute={mockRedo}
+                />
+                <ShortcutTester />
+                <input data-testid="redo-input" />
+                <textarea data-testid="redo-textarea" />
+            </CommandProvider>
+        );
+
+        const input = screen.getByTestId('redo-input');
+        input.focus();
+        fireEvent.keyDown(input, { key: 'Z', ctrlKey: true, shiftKey: true });
+        fireEvent.keyDown(input, { key: 'z', metaKey: true, shiftKey: true });
+
+        const textarea = screen.getByTestId('redo-textarea');
+        textarea.focus();
+        fireEvent.keyDown(textarea, { key: 'Z', ctrlKey: true, shiftKey: true });
+
+        expect(mockRedo).not.toHaveBeenCalled();
     });
 });
